@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Clinique">
+  <rect width="512" height="512" rx="96" fill="#2563eb"/>
+  <path
+    d="M256 384s-128-78-128-176a72 72 0 0 1 128-43 72 72 0 0 1 128 43c0 98-128 176-128 176z"
+    fill="#ffffff"
+  />
+  <path
+    d="M168 256h56l24-48 32 96 28-48h36"
+    fill="none"
+    stroke="#2563eb"
+    stroke-width="18"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+</svg>

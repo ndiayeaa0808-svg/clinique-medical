@@ -1,0 +1,49 @@
+import type { Metadata } from "next";
+
+import { FormAlert } from "@/components/auth/form-alert";
+import { SignInForm } from "@/components/auth/sign-in-form";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { isSupabaseConfigured } from "@/lib/env";
+
+export const metadata: Metadata = {
+  title: "Connexion",
+};
+
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+export default async function LoginPage({ searchParams }: { searchParams: SearchParams }) {
+  const params = await searchParams;
+  const next = typeof params.next === "string" ? params.next : undefined;
+  const passwordReset = params.reset === "success";
+  const sessionExpired = params.expire === "1";
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle as="h1">Connexion</CardTitle>
+        <CardDescription>Accédez à votre espace sécurisé.</CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        {!isSupabaseConfigured() ? (
+          <FormAlert
+            variant="error"
+            message="Supabase n'est pas configuré. Renseignez les variables d'environnement dans .env.local."
+          />
+        ) : null}
+        {passwordReset ? (
+          <FormAlert
+            variant="success"
+            message="Votre mot de passe a été mis à jour. Vous pouvez maintenant vous connecter."
+          />
+        ) : null}
+        {sessionExpired ? (
+          <FormAlert
+            variant="error"
+            message="Votre session a expiré après une période d'inactivité. Reconnectez-vous."
+          />
+        ) : null}
+        <SignInForm redirectTo={next} />
+      </CardContent>
+    </Card>
+  );
+}

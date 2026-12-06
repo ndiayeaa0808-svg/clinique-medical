@@ -1,0 +1,95 @@
+import { NextResponse, type NextRequest } from "next/server";
+
+import { isSupabaseConfigured } from "@/lib/env";
+import {
+  ACCESS_DENIED_ROUTE,
+  AUTH_ROUTES,
+  isStaffRole,
+  pickPrimaryRole,
+  roleForPath,
+  ROLE_HOME,
+} from "@/lib/permissions/roles";
+import { createProxyClient } from "@/lib/supabase/proxy";
+
+/**
+ * Application privée : tout est protégé par défaut, sauf les pages
+ * d'authentification et les routes API qui gèrent elles-mêmes leur sécurité.
+ * Les comptes sans rôle « personnel » sont renvoyés vers /acces-refuse.
+ */
+function isAuthPage(pathname: string): boolean {
+  return AUTH_ROUTES.some(
+    (route) => pathname === route || pathname.startsWith(`${route}/`),
+  );
+}
+
+function isApiRoute(pathname: string): boolean {
+  return pathname.startsWith("/api/");
+}
+
+function redirectTo(request: NextRequest, pathname: string, next?: string) {
+  const url = request.nextUrl.clone();
+  url.pathname = pathname;
+  url.search = "";
+  if (next) {
+    url.searchParams.set("next", next);
+  }
+  return NextResponse.redirect(url);
+}
+
+export async function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  if (pathname === ACCESS_DENIED_ROUTE) {
+    return NextResponse.next();
+  }
+
+  if (!isSupabaseConfigured()) {
+    if (isAuthPage(pathname) || isApiRoute(pathname)) {
+      return NextResponse.next();
+    }
+    return redirectTo(request, "/connexion", pathname);
+  }
+
+  const { supabase, getResponse } = createProxyClient(request);
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    if (isAuthPage(pathname) || isApiRoute(pathname)) {
+      return getResponse();
+    }
+    return redirectTo(request, "/connexion", pathname);
+  }
+
+  const { data: roleRows } = await supabase
+    .from("user_roles")
+    .select("role")
+    .eq("user_id", user.id)
+    .eq("is_active", true);
+
+  const role = pickPrimaryRole((roleRows ?? []).map((row) => row.role));
+
+  if (!isStaffRole(role)) {
+    return redirectTo(request, ACCESS_DENIED_ROUTE);
+  }
+
+  if (isAuthPage(pathname)) {
+    return NextResponse.redirect(new URL(ROLE_HOME[role], request.url));
+  }
+
+  const requiredRole = roleForPath(pathname);
+  // L'administrateur peut accéder au module réception (accueil, caisse, patients).
+  const adminOnReception = role === "admin" && requiredRole === "receptionist";
+  if (requiredRole && requiredRole !== role && !adminOnReception) {
+    return NextResponse.redirect(new URL(ROLE_HOME[role], request.url));
+  }
+
+  return getResponse();
+}
+
+export const config = {
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map|txt|xml|woff|woff2|ttf)$).*)",
+  ],
+};

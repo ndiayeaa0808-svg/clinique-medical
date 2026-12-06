@@ -1,0 +1,150 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
+
+import { AppointmentStatusBadge } from "@/components/patient/appointment-status-badge";
+import { ReceptionStatusActions } from "@/components/reception/appointment-status-actions";
+import { FormAlert } from "@/components/auth/form-alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { requireRole } from "@/lib/auth/session";
+import { getReceptionDay } from "@/lib/services/reception";
+import {
+  addDaysToIsoDate,
+  formatIsoDateLong,
+  formatSlotTime,
+  isValidIsoDate,
+  todayInDakar,
+} from "@/lib/utils/format";
+
+export const metadata: Metadata = {
+  title: "Planning",
+};
+
+type SearchParams = { date?: string; erreur?: string };
+
+export default async function ReceptionPlanningPage({
+  searchParams,
+}: {
+  searchParams: Promise<SearchParams>;
+}) {
+  await requireRole(["receptionist", "admin"]);
+  const query = await searchParams;
+  const today = todayInDakar();
+  const selectedDate = query.date && isValidIsoDate(query.date) ? query.date : today;
+  const redirectTo = `/reception/planning?date=${selectedDate}`;
+  const entries = await getReceptionDay(selectedDate);
+
+  const active = entries.filter(
+    (entry) => entry.status !== "cancelled" && entry.status !== "no_show",
+  );
+
+  return (
+    <div className="grid gap-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="grid gap-1">
+          <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
+            <CalendarDays className="text-primary size-5" />
+            Planning
+          </h1>
+          <p className="text-muted-foreground text-sm">
+            Tous les rendez-vous de la journée, tous praticiens confondus.
+          </p>
+        </div>
+        <form method="get" className="flex items-end gap-2">
+          <div className="grid gap-1">
+            <Label htmlFor="date" className="text-xs">
+              Choisir une date
+            </Label>
+            <Input id="date" type="date" name="date" defaultValue={selectedDate} />
+          </div>
+          <Button type="submit" variant="outline" size="sm">
+            Afficher
+          </Button>
+        </form>
+      </div>
+
+      {query.erreur ? <FormAlert variant="error" message={query.erreur} /> : null}
+
+      <Card>
+        <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
+          <div className="grid gap-1">
+            <CardTitle className="text-base capitalize">{formatIsoDateLong(selectedDate)}</CardTitle>
+            <CardDescription>
+              {active.length} rendez-vous actif{active.length > 1 ? "s" : ""} sur {entries.length}.
+            </CardDescription>
+          </div>
+          <div className="flex items-center gap-1">
+            <Button asChild variant="outline" size="icon" aria-label="Jour précédent">
+              <Link href={`/reception/planning?date=${addDaysToIsoDate(selectedDate, -1)}`}>
+                <ChevronLeft className="size-4" />
+              </Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link href={`/reception/planning?date=${today}`}>Aujourd&apos;hui</Link>
+            </Button>
+            <Button asChild variant="outline" size="icon" aria-label="Jour suivant">
+              <Link href={`/reception/planning?date=${addDaysToIsoDate(selectedDate, 1)}`}>
+                <ChevronRight className="size-4" />
+              </Link>
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {entries.length === 0 ? (
+            <div className="bg-muted/40 rounded-lg border border-dashed p-6 text-center">
+              <p className="text-sm font-medium">Aucun rendez-vous ce jour.</p>
+              <p className="text-muted-foreground mt-1 text-xs">Sélectionnez une autre date.</p>
+            </div>
+          ) : (
+            <ul className="divide-y">
+              {entries.map((entry) => (
+                <li
+                  key={entry.id}
+                  className="grid gap-3 py-4 first:pt-0 last:pb-0 md:grid-cols-[auto_1fr_auto]"
+                >
+                  <span className="bg-muted h-fit w-24 rounded-md py-1 text-center text-sm font-medium tabular-nums">
+                    {formatSlotTime(entry.starts_at)} – {formatSlotTime(entry.ends_at)}
+                  </span>
+                  <div className="grid gap-0.5">
+                    <span className="text-sm font-medium">
+                      {entry.patient
+                        ? `${entry.patient.first_name} ${entry.patient.last_name}`
+                        : "Patient"}
+                      {entry.patient?.patient_number ? (
+                        <span className="text-muted-foreground font-normal">
+                          {" "}
+                          · {entry.patient.patient_number}
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="text-muted-foreground text-xs">
+                      {entry.doctorName ?? "Praticien"}
+                      {entry.specialtyName ? ` · ${entry.specialtyName}` : ""}
+                      {entry.serviceName ? ` · ${entry.serviceName}` : ""}
+                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <AppointmentStatusBadge status={entry.status} />
+                      {entry.reason ? (
+                        <span className="text-muted-foreground text-xs">{entry.reason}</span>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div className="md:justify-self-end">
+                    <ReceptionStatusActions
+                      appointmentId={entry.id}
+                      status={entry.status}
+                      redirectTo={redirectTo}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

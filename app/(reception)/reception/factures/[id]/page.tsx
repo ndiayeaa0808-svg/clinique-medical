@@ -1,0 +1,237 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ChevronLeft, CreditCard, ReceiptText } from "lucide-react";
+
+import { FormAlert } from "@/components/auth/form-alert";
+import { InvoiceStatusBadge } from "@/components/reception/invoice-status-badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { recordPaymentFormAction } from "@/lib/actions/billing";
+import { requireRole } from "@/lib/auth/session";
+import { PAYMENT_METHOD_LABEL, PAYMENT_STATUS_LABEL } from "@/lib/billing/status";
+import { getInvoiceDetail } from "@/lib/services/billing";
+import { formatDate, formatXof } from "@/lib/utils/format";
+
+export const metadata: Metadata = {
+  title: "Facture",
+};
+
+type SearchParams = { cree?: string; paiement?: string; erreur?: string };
+
+const PAYMENT_METHODS = ["cash", "wave", "orange_money", "other"] as const;
+
+export default async function InvoiceDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<SearchParams>;
+}) {
+  await requireRole(["receptionist", "admin"]);
+  const { id } = await params;
+  const query = await searchParams;
+  const detail = await getInvoiceDetail(id);
+
+  if (!detail) {
+    notFound();
+  }
+
+  const { invoice, items, payments, patient, doctorName } = detail;
+  const canPay =
+    invoice.balance_xof > 0 &&
+    invoice.status !== "cancelled" &&
+    invoice.status !== "refunded";
+
+  return (
+    <div className="grid gap-6">
+      <div className="grid gap-2">
+        <Button asChild variant="ghost" size="sm" className="w-fit">
+          <Link href="/reception/factures">
+            <ChevronLeft className="size-4" />
+            Factures
+          </Link>
+        </Button>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="grid gap-1">
+            <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
+              <ReceiptText className="text-primary size-5" />
+              {invoice.invoice_number}
+            </h1>
+            <p className="text-muted-foreground text-sm">
+              Émise le {formatDate(invoice.issued_at)}
+              {patient ? (
+                <>
+                  {" · "}
+                  <Link
+                    href={`/reception/patients/${patient.id}`}
+                    className="underline underline-offset-2"
+                  >
+                    {patient.first_name} {patient.last_name}
+                  </Link>
+                </>
+              ) : null}
+              {doctorName ? ` · ${doctorName}` : ""}
+            </p>
+          </div>
+          <InvoiceStatusBadge status={invoice.status} />
+        </div>
+      </div>
+
+      {query.cree ? <FormAlert variant="success" message="La facture a été créée." /> : null}
+      {query.paiement ? (
+        <FormAlert variant="success" message="Le paiement a été enregistré." />
+      ) : null}
+      {query.erreur ? <FormAlert variant="error" message={query.erreur} /> : null}
+
+      <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Détail</CardTitle>
+            <CardDescription>Prestations facturées.</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4">
+            <ul className="divide-y">
+              {items.map((item) => (
+                <li key={item.id} className="flex items-start justify-between gap-3 py-2 first:pt-0">
+                  <div className="grid gap-0.5">
+                    <span className="text-sm font-medium">{item.description}</span>
+                    <span className="text-muted-foreground text-xs">
+                      {item.quantity} × {formatXof(item.unit_price_xof)}
+                    </span>
+                  </div>
+                  <span className="text-sm font-medium">{formatXof(item.line_total_xof)}</span>
+                </li>
+              ))}
+            </ul>
+
+            <dl className="grid gap-1 border-t pt-3 text-sm">
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">Sous-total</dt>
+                <dd>{formatXof(invoice.subtotal_xof)}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">Remise</dt>
+                <dd>-{formatXof(invoice.discount_xof)}</dd>
+              </div>
+              <div className="flex justify-between font-medium">
+                <dt>Total</dt>
+                <dd>{formatXof(invoice.total_xof)}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">Payé</dt>
+                <dd>{formatXof(invoice.amount_paid_xof)}</dd>
+              </div>
+              <div className="flex justify-between text-base font-semibold">
+                <dt>Solde</dt>
+                <dd>{formatXof(invoice.balance_xof)}</dd>
+              </div>
+            </dl>
+          </CardContent>
+        </Card>
+
+        <div className="grid gap-6">
+          {canPay ? (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <CreditCard className="text-primary size-4" />
+                  Encaisser
+                </CardTitle>
+                <CardDescription>
+                  Solde restant : {formatXof(invoice.balance_xof)}.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form action={recordPaymentFormAction} className="grid gap-4">
+                  <input type="hidden" name="invoiceId" value={invoice.id} />
+                  <div className="grid gap-2">
+                    <Label htmlFor="amountXof">Montant (XOF)</Label>
+                    <Input
+                      id="amountXof"
+                      name="amountXof"
+                      type="number"
+                      min={1}
+                      max={invoice.balance_xof}
+                      step={1}
+                      defaultValue={invoice.balance_xof}
+                      required
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="method">Moyen de paiement</Label>
+                    <select
+                      id="method"
+                      name="method"
+                      defaultValue="cash"
+                      className="border-input h-9 rounded-md border bg-transparent px-3 text-sm"
+                    >
+                      {PAYMENT_METHODS.map((method) => (
+                        <option key={method} value={method}>
+                          {PAYMENT_METHOD_LABEL[method]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="reference">Référence (optionnel)</Label>
+                    <Input id="reference" name="reference" maxLength={120} />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="notes">Note (optionnel)</Label>
+                    <Textarea id="notes" name="notes" rows={2} maxLength={500} />
+                  </div>
+                  <Button type="submit">Enregistrer le paiement</Button>
+                </form>
+              </CardContent>
+            </Card>
+          ) : (
+            <Card>
+              <CardContent className="text-muted-foreground py-6 text-sm">
+                {invoice.balance_xof <= 0
+                  ? "Cette facture est soldée."
+                  : "Cette facture ne peut plus recevoir de paiement."}
+              </CardContent>
+            </Card>
+          )}
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Paiements</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {payments.length === 0 ? (
+                <p className="text-muted-foreground text-sm">Aucun paiement enregistré.</p>
+              ) : (
+                <ul className="divide-y">
+                  {payments.map((payment) => (
+                    <li
+                      key={payment.id}
+                      className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0"
+                    >
+                      <div className="grid gap-0.5">
+                        <span className="text-sm font-medium">
+                          {formatXof(payment.amount_xof)} · {PAYMENT_METHOD_LABEL[payment.method]}
+                        </span>
+                        <span className="text-muted-foreground text-xs">
+                          {formatDate(payment.paid_at)}
+                          {payment.reference ? ` · ${payment.reference}` : ""}
+                        </span>
+                      </div>
+                      <span className="text-muted-foreground text-xs">
+                        {PAYMENT_STATUS_LABEL[payment.status]}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}

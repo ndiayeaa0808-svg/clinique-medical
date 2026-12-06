@@ -1,0 +1,87 @@
+import { expect, test } from "@playwright/test";
+
+const AUTH_ROUTES = [
+  "/connexion",
+  "/mot-de-passe-oublie",
+  "/reinitialiser-mot-de-passe",
+  "/acces-refuse",
+] as const;
+
+const REMOVED_ROUTES = [
+  "/services",
+  "/specialites",
+  "/equipe",
+  "/tarifs",
+  "/blog",
+  "/contact",
+  "/rendez-vous",
+  "/faq",
+  "/mentions-legales",
+  "/confidentialite",
+  "/cgu",
+  "/inscription",
+  "/verifier-email",
+  "/patient",
+] as const;
+
+const PROTECTED_ROUTES = [
+  "/admin",
+  "/admin/rendez-vous",
+  "/medecin",
+  "/reception",
+  "/notifications",
+] as const;
+
+for (const route of AUTH_ROUTES) {
+  test(`page accessible ${route}`, async ({ page }) => {
+    const response = await page.goto(route);
+    expect(response?.status()).toBe(200);
+    await expect(page.locator("main")).toBeVisible();
+  });
+}
+
+for (const route of REMOVED_ROUTES) {
+  test(`route supprimée ${route}`, async ({ page }) => {
+    await page.goto(route);
+    await expect(page).toHaveURL(/\/connexion/);
+  });
+}
+
+for (const route of PROTECTED_ROUTES) {
+  test(`protection de ${route}`, async ({ page }) => {
+    await page.goto(route);
+    await expect(page).toHaveURL(/\/connexion/);
+  });
+}
+
+test("les pages d'authentification s'affichent", async ({ page }) => {
+  await page.goto("/connexion");
+  await expect(page.getByLabel("Adresse email")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Se connecter" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Créer un compte/ })).toHaveCount(0);
+
+  await page.goto("/mot-de-passe-oublie");
+  await expect(page.getByLabel("Adresse email")).toBeVisible();
+});
+
+test("les ressources techniques répondent", async ({ request }) => {
+  const health = await request.get("/api/health");
+  expect(health.status()).toBe(200);
+  expect((await health.json()).status).toBe("ok");
+
+  const manifest = await request.get("/manifest.webmanifest");
+  expect(manifest.status()).toBe(200);
+  const manifestBody = await manifest.json();
+  expect(manifestBody.start_url).toBe("/connexion");
+  expect(Array.isArray(manifestBody.icons)).toBe(true);
+
+  const robots = await request.get("/robots.txt");
+  expect(robots.status()).toBe(200);
+  expect(await robots.text()).toContain("Disallow: /");
+
+  const sitemap = await request.get("/sitemap.xml", { maxRedirects: 0 });
+  expect([307, 308]).toContain(sitemap.status());
+
+  const unknown = await request.get("/cette-page-nexiste-pas", { maxRedirects: 0 });
+  expect([307, 308]).toContain(unknown.status());
+});

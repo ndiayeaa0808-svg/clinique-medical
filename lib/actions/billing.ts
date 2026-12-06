@@ -1,0 +1,132 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+
+import { getSessionContext } from "@/lib/auth/session";
+import { createClient } from "@/lib/supabase/server";
+import { createInvoiceSchema, paymentSchema } from "@/lib/validations/billing";
+import type { PaymentMethod } from "@/types/database";
+
+function read(formData: FormData, key: string): string {
+  const value = formData.get(key);
+  return typeof value === "string" ? value : "";
+}
+
+function redirectWithError(path: string, message: string): never {
+  const target = new URL(path, "http://localhost");
+  target.searchParams.set("erreur", message);
+  redirect(`${target.pathname}${target.search}`);
+}
+
+function firstError(fieldErrors: Record<string, string[]>): string {
+  for (const messages of Object.values(fieldErrors)) {
+    if (messages.length > 0) {
+      return messages[0];
+    }
+  }
+  return "Données invalides.";
+}
+
+function toFieldErrors(error: z.ZodError): Record<string, string[]> {
+  const fieldErrors: Record<string, string[]> = {};
+  for (const issue of error.issues) {
+    const key = issue.path.length > 0 ? String(issue.path[0]) : "form";
+    (fieldErrors[key] ??= []).push(issue.message);
+  }
+  return fieldErrors;
+}
+
+function safeReceptionPath(value: string, fallback: string): string {
+  return value.startsWith("/reception") ? value : fallback;
+}
+
+async function requireReceptionOrError(redirectTo: string) {
+  const session = await getSessionContext();
+  if (!session || (session.role !== "receptionist" && session.role !== "admin")) {
+    redirectWithError(redirectTo, "Accès réservé à la réception.");
+  }
+}
+
+export async function createInvoiceFormAction(formData: FormData): Promise<void> {
+  const patientId = read(formData, "patientId");
+  const redirectTo = safeReceptionPath(
+    `/reception/patients/${patientId}/factures/nouvelle`,
+    "/reception/factures",
+  );
+
+  const parsed = createInvoiceSchema.safeParse({
+    patientId,
+    serviceId: read(formData, "serviceId"),
+    quantity: read(formData, "quantity"),
+    discountXof: read(formData, "discountXof"),
+    dueDays: read(formData, "dueDays"),
+  });
+
+  if (!parsed.success) {
+    redirectWithError(redirectTo, firstError(toFieldErrors(parsed.error)));
+  }
+
+  await requireReceptionOrError(redirectTo);
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("staff_create_invoice", {
+    p_patient_id: parsed.data.patientId,
+    p_service_id: parsed.data.serviceId,
+    p_quantity: parsed.data.quantity,
+    p_discount_xof: Number(parsed.data.discountXof ?? 0),
+    p_due_days: Number(parsed.data.dueDays ?? 0),
+  });
+
+  if (error || !data) {
+    redirectWithError(redirectTo, error?.message ?? "Impossible de créer la facture.");
+  }
+
+  revalidatePath("/reception/factures");
+  revalidatePath(`/reception/patients/${parsed.data.patientId}`);
+  redirect(`/reception/factures/${data.id}?cree=1`);
+}
+
+export async function recordPaymentFormAction(formData: FormData): Promise<void> {
+  const invoiceId = read(formData, "invoiceId");
+  const redirectTo = safeReceptionPath(
+    `/reception/factures/${invoiceId}`,
+    "/reception/factures",
+  );
+
+  const parsed = paymentSchema.safeParse({
+    invoiceId,
+    amountXof: read(formData, "amountXof"),
+    method: read(formData, "method"),
+    reference: read(formData, "reference"),
+    notes: read(formData, "notes"),
+  });
+
+  if (!parsed.success) {
+    redirectWithError(redirectTo, firstError(toFieldErrors(parsed.error)));
+  }
+
+  await requireReceptionOrError(redirectTo);
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("record_invoice_payment", {
+    p_invoice_id: parsed.data.invoiceId,
+    p_amount_xof: parsed.data.amountXof,
+    p_method: parsed.data.method as PaymentMethod,
+    p_reference: parsed.data.reference ? parsed.data.reference : null,
+    p_notes: parsed.data.notes ? parsed.data.notes : null,
+  });
+
+  if (error) {
+    redirectWithError(redirectTo, error.message);
+  }
+
+  revalidatePath("/reception");
+  revalidatePath("/reception/factures");
+  revalidatePath(redirectTo);
+
+  const target = new URL(redirectTo, "http://localhost");
+  target.searchParams.set("paiement", "1");
+  redirect(`${target.pathname}${target.search}`);
+}

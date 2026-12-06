@@ -1,0 +1,200 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+
+import { getSessionContext } from "@/lib/auth/session";
+import { createClient } from "@/lib/supabase/server";
+import type { AppointmentStatus, SexType } from "@/types/database";
+import {
+  createPatientSchema,
+  staffBookAppointmentSchema,
+} from "@/lib/validations/reception";
+
+function read(formData: FormData, key: string): string {
+  const value = formData.get(key);
+  return typeof value === "string" ? value : "";
+}
+
+function redirectWithError(path: string, message: string): never {
+  const target = new URL(path, "http://localhost");
+  target.searchParams.set("erreur", message);
+  redirect(`${target.pathname}${target.search}`);
+}
+
+function firstError(fieldErrors: Record<string, string[]>): string {
+  for (const messages of Object.values(fieldErrors)) {
+    if (messages.length > 0) {
+      return messages[0];
+    }
+  }
+  return "Données invalides.";
+}
+
+function toFieldErrors(error: z.ZodError): Record<string, string[]> {
+  const fieldErrors: Record<string, string[]> = {};
+  for (const issue of error.issues) {
+    const key = issue.path.length > 0 ? String(issue.path[0]) : "form";
+    (fieldErrors[key] ??= []).push(issue.message);
+  }
+  return fieldErrors;
+}
+
+function safeReceptionPath(value: string, fallback: string): string {
+  return value.startsWith("/reception") || value.startsWith("/admin/rendez-vous")
+    ? value
+    : fallback;
+}
+
+async function requireReceptionOrError(redirectTo: string) {
+  const session = await getSessionContext();
+  if (!session || (session.role !== "receptionist" && session.role !== "admin")) {
+    redirectWithError(redirectTo, "Accès réservé à la réception.");
+  }
+  return session;
+}
+
+const receptionStatusSchema = z.enum(["confirmed", "checked_in", "cancelled", "no_show"]);
+
+export async function receptionUpdateAppointmentStatusFormAction(
+  formData: FormData,
+): Promise<void> {
+  const appointmentId = read(formData, "appointmentId");
+  const redirectTo = safeReceptionPath(
+    read(formData, "redirectTo"),
+    "/reception/planning",
+  );
+  const statusParsed = receptionStatusSchema.safeParse(read(formData, "status"));
+
+  if (!statusParsed.success || !appointmentId) {
+    redirectWithError(redirectTo, "Statut invalide.");
+  }
+
+  await requireReceptionOrError(redirectTo);
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("staff_set_appointment_status", {
+    p_appointment_id: appointmentId,
+    p_status: statusParsed.data as AppointmentStatus,
+    p_reason: read(formData, "reason") || null,
+  });
+
+  if (error) {
+    redirectWithError(redirectTo, error.message);
+  }
+
+  for (const path of [
+    "/reception",
+    "/reception/planning",
+    "/reception/file-attente",
+    "/admin/rendez-vous",
+  ]) {
+    revalidatePath(path);
+  }
+
+  redirect(redirectTo);
+}
+
+export async function createPatientFormAction(formData: FormData): Promise<void> {
+  const redirectTo = "/reception/patients/nouveau";
+  const parsed = createPatientSchema.safeParse({
+    firstName: read(formData, "firstName"),
+    lastName: read(formData, "lastName"),
+    dateOfBirth: read(formData, "dateOfBirth"),
+    sex: read(formData, "sex") || "unknown",
+    phone: read(formData, "phone"),
+    email: read(formData, "email"),
+    address: read(formData, "address"),
+    emergencyContactName: read(formData, "emergencyContactName"),
+    emergencyContactPhone: read(formData, "emergencyContactPhone"),
+    patientType: read(formData, "patientType") || "permanent",
+    additionalInfo: read(formData, "additionalInfo"),
+  });
+
+  if (!parsed.success) {
+    redirectWithError(redirectTo, firstError(toFieldErrors(parsed.error)));
+  }
+
+  const session = await requireReceptionOrError(redirectTo);
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("patients")
+    .insert({
+      first_name: parsed.data.firstName,
+      last_name: parsed.data.lastName,
+      date_of_birth: parsed.data.dateOfBirth ? parsed.data.dateOfBirth : null,
+      sex: parsed.data.sex as SexType,
+      phone: parsed.data.phone ? parsed.data.phone : null,
+      email: parsed.data.email ? parsed.data.email : null,
+      address: parsed.data.address ? parsed.data.address : null,
+      emergency_contact_name: parsed.data.emergencyContactName
+        ? parsed.data.emergencyContactName
+        : null,
+      emergency_contact_phone: parsed.data.emergencyContactPhone
+        ? parsed.data.emergencyContactPhone
+        : null,
+      patient_type: parsed.data.patientType,
+      additional_info: parsed.data.additionalInfo ? parsed.data.additionalInfo : null,
+      created_by: session.profile.id,
+    })
+    .select("id")
+    .single();
+
+  if (error || !data) {
+    redirectWithError(redirectTo, error?.message ?? "Impossible de créer le patient.");
+  }
+
+  revalidatePath("/reception/patients");
+  redirect(`/reception/patients/${data.id}?cree=1`);
+}
+
+export async function staffBookAppointmentFormAction(formData: FormData): Promise<void> {
+  const patientId = read(formData, "patientId");
+  const redirectTo = safeReceptionPath(
+    read(formData, "redirectTo"),
+    patientId ? `/reception/patients/${patientId}` : "/reception/planning",
+  );
+
+  const parsed = staffBookAppointmentSchema.safeParse({
+    patientId,
+    serviceId: read(formData, "serviceId"),
+    doctorId: read(formData, "doctorId"),
+    startsAt: read(formData, "startsAt"),
+    reason: read(formData, "reason"),
+  });
+
+  if (!parsed.success) {
+    redirectWithError(redirectTo, firstError(toFieldErrors(parsed.error)));
+  }
+
+  await requireReceptionOrError(redirectTo);
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("staff_book_appointment", {
+    p_patient_id: parsed.data.patientId,
+    p_doctor_id: parsed.data.doctorId,
+    p_service_id: parsed.data.serviceId,
+    p_starts_at: new Date(parsed.data.startsAt).toISOString(),
+    p_reason: parsed.data.reason ? parsed.data.reason : null,
+    p_confirm: true,
+  });
+
+  if (error) {
+    redirectWithError(redirectTo, error.message);
+  }
+
+  for (const path of [
+    "/reception",
+    "/reception/planning",
+    "/reception/file-attente",
+    "/reception/patients",
+    redirectTo,
+  ]) {
+    revalidatePath(path);
+  }
+
+  const target = new URL(redirectTo, "http://localhost");
+  target.searchParams.set("rdv", "1");
+  redirect(`${target.pathname}${target.search}`);
+}

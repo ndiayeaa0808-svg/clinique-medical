@@ -1,0 +1,414 @@
+import "server-only";
+
+import { createClient } from "@/lib/supabase/server";
+import type {
+  AppointmentRow,
+  AppointmentStatusHistoryRow,
+  BlockedSlotRow,
+  ConsultationAmendmentRow,
+  DiagnosisRow,
+  DoctorLeaveRow,
+  DoctorRow,
+  DoctorScheduleRow,
+  MedicalConsultationRow,
+  PatientMedicalRecordRow,
+  PatientRow,
+  PrescriptionItemRow,
+  PrescriptionRow,
+  AllergyRow,
+} from "@/types/database";
+
+export type AgendaEntry = AppointmentRow & {
+  patient: Pick<
+    PatientRow,
+    "id" | "first_name" | "last_name" | "patient_number" | "phone"
+  > | null;
+  serviceName: string | null;
+  hasConsultation: boolean;
+};
+
+export type DoctorPatientSummary = {
+  patient: PatientRow;
+  lastVisit: string | null;
+  upcoming: number;
+  consultationCount: number;
+};
+
+export type DoctorPatientDetail = {
+  patient: PatientRow;
+  medicalRecord: PatientMedicalRecordRow | null;
+  allergies: AllergyRow[];
+  consultations: MedicalConsultationRow[];
+  appointments: AppointmentRow[];
+};
+
+export type ConsultationDetail = {
+  consultation: MedicalConsultationRow;
+  patient: PatientRow | null;
+  diagnoses: DiagnosisRow[];
+  amendments: ConsultationAmendmentRow[];
+  prescriptions: PrescriptionRow[];
+};
+
+export type PrescriptionDetail = {
+  prescription: PrescriptionRow;
+  items: PrescriptionItemRow[];
+  patient: PatientRow | null;
+  consultation: MedicalConsultationRow | null;
+};
+
+export type AppointmentDetail = {
+  appointment: AppointmentRow;
+  patient: PatientRow | null;
+  serviceName: string | null;
+  consultation: MedicalConsultationRow | null;
+  history: AppointmentStatusHistoryRow[];
+};
+
+export async function getCurrentDoctor(): Promise<DoctorRow | null> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return null;
+  }
+
+  const { data } = await supabase
+    .from("doctors")
+    .select("*")
+    .eq("profile_id", user.id)
+    .eq("is_active", true)
+    .maybeSingle();
+
+  return data;
+}
+
+export async function getDoctorAgenda(
+  doctorId: string,
+  fromIso: string,
+  toIso: string,
+): Promise<AgendaEntry[]> {
+  const supabase = await createClient();
+
+  const { data: appointments } = await supabase
+    .from("appointments")
+    .select("*")
+    .eq("doctor_id", doctorId)
+    .is("deleted_at", null)
+    .gte("starts_at", fromIso)
+    .lt("starts_at", toIso)
+    .order("starts_at", { ascending: true });
+
+  const rows = appointments ?? [];
+  if (rows.length === 0) {
+    return [];
+  }
+
+  const patientIds = [...new Set(rows.map((row) => row.patient_id))];
+  const serviceIds = [
+    ...new Set(rows.map((row) => row.service_id).filter((id): id is string => Boolean(id))),
+  ];
+  const appointmentIds = rows.map((row) => row.id);
+
+  const [{ data: patients }, { data: services }, { data: consultations }] = await Promise.all([
+    supabase
+      .from("patients")
+      .select("id, first_name, last_name, patient_number, phone")
+      .in("id", patientIds),
+    serviceIds.length > 0
+      ? supabase.from("services").select("id, name").in("id", serviceIds)
+      : Promise.resolve({ data: [] as { id: string; name: string }[] }),
+    supabase
+      .from("medical_consultations")
+      .select("appointment_id")
+      .in("appointment_id", appointmentIds),
+  ]);
+
+  const patientById = new Map((patients ?? []).map((patient) => [patient.id, patient]));
+  const serviceById = new Map((services ?? []).map((service) => [service.id, service.name]));
+  const consultedAppointments = new Set(
+    (consultations ?? [])
+      .map((row) => row.appointment_id)
+      .filter((id): id is string => Boolean(id)),
+  );
+
+  return rows.map((row) => ({
+    ...row,
+    patient: patientById.get(row.patient_id) ?? null,
+    serviceName: row.service_id ? (serviceById.get(row.service_id) ?? null) : null,
+    hasConsultation: consultedAppointments.has(row.id),
+  }));
+}
+
+export async function getDoctorPatients(doctorId: string): Promise<DoctorPatientSummary[]> {
+  const supabase = await createClient();
+  const nowIso = new Date().toISOString();
+
+  const [{ data: appointments }, { data: consultations }] = await Promise.all([
+    supabase
+      .from("appointments")
+      .select("patient_id, starts_at, status")
+      .eq("doctor_id", doctorId)
+      .is("deleted_at", null)
+      .order("starts_at", { ascending: false }),
+    supabase.from("medical_consultations").select("patient_id").eq("doctor_id", doctorId),
+  ]);
+
+  const patientIds = [
+    ...new Set([
+      ...(appointments ?? []).map((row) => row.patient_id),
+      ...(consultations ?? []).map((row) => row.patient_id),
+    ]),
+  ];
+
+  if (patientIds.length === 0) {
+    return [];
+  }
+
+  const { data: patients } = await supabase
+    .from("patients")
+    .select("*")
+    .in("id", patientIds)
+    .is("deleted_at", null)
+    .order("last_name", { ascending: true })
+    .order("first_name", { ascending: true });
+
+  const lastVisit = new Map<string, string>();
+  const upcoming = new Map<string, number>();
+  for (const row of appointments ?? []) {
+    if (row.status === "cancelled" || row.status === "no_show") {
+      continue;
+    }
+    const current = lastVisit.get(row.patient_id);
+    if (!current || row.starts_at > current) {
+      lastVisit.set(row.patient_id, row.starts_at);
+    }
+    if (row.starts_at >= nowIso && (row.status === "pending" || row.status === "confirmed")) {
+      upcoming.set(row.patient_id, (upcoming.get(row.patient_id) ?? 0) + 1);
+    }
+  }
+
+  const consultationCount = new Map<string, number>();
+  for (const row of consultations ?? []) {
+    consultationCount.set(row.patient_id, (consultationCount.get(row.patient_id) ?? 0) + 1);
+  }
+
+  return (patients ?? []).map((patient) => ({
+    patient,
+    lastVisit: lastVisit.get(patient.id) ?? null,
+    upcoming: upcoming.get(patient.id) ?? 0,
+    consultationCount: consultationCount.get(patient.id) ?? 0,
+  }));
+}
+
+export async function getDoctorPatientDetail(
+  patientId: string,
+): Promise<DoctorPatientDetail | null> {
+  const supabase = await createClient();
+
+  const { data: patient } = await supabase
+    .from("patients")
+    .select("*")
+    .eq("id", patientId)
+    .is("deleted_at", null)
+    .maybeSingle();
+
+  if (!patient) {
+    return null;
+  }
+
+  const [{ data: medicalRecord }, { data: allergies }, { data: consultations }, { data: appointments }] =
+    await Promise.all([
+      supabase
+        .from("patient_medical_records")
+        .select("*")
+        .eq("patient_id", patientId)
+        .maybeSingle(),
+      supabase
+        .from("allergies")
+        .select("*")
+        .eq("patient_id", patientId)
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("medical_consultations")
+        .select("*")
+        .eq("patient_id", patientId)
+        .order("consultation_date", { ascending: false }),
+      supabase
+        .from("appointments")
+        .select("*")
+        .eq("patient_id", patientId)
+        .is("deleted_at", null)
+        .order("starts_at", { ascending: false }),
+    ]);
+
+  return {
+    patient,
+    medicalRecord: medicalRecord ?? null,
+    allergies: allergies ?? [],
+    consultations: consultations ?? [],
+    appointments: appointments ?? [],
+  };
+}
+
+export async function getConsultationDetail(
+  consultationId: string,
+): Promise<ConsultationDetail | null> {
+  const supabase = await createClient();
+
+  const { data: consultation } = await supabase
+    .from("medical_consultations")
+    .select("*")
+    .eq("id", consultationId)
+    .maybeSingle();
+
+  if (!consultation) {
+    return null;
+  }
+
+  const [{ data: patient }, { data: diagnoses }, { data: amendments }, { data: prescriptions }] =
+    await Promise.all([
+      supabase.from("patients").select("*").eq("id", consultation.patient_id).maybeSingle(),
+      supabase
+        .from("diagnoses")
+        .select("*")
+        .eq("consultation_id", consultationId)
+        .order("created_at", { ascending: true }),
+      supabase
+        .from("consultation_amendments")
+        .select("*")
+        .eq("consultation_id", consultationId)
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("prescriptions")
+        .select("*")
+        .eq("consultation_id", consultationId)
+        .order("created_at", { ascending: false }),
+    ]);
+
+  return {
+    consultation,
+    patient: patient ?? null,
+    diagnoses: diagnoses ?? [],
+    amendments: amendments ?? [],
+    prescriptions: prescriptions ?? [],
+  };
+}
+
+export async function getPrescriptionDetail(
+  prescriptionId: string,
+): Promise<PrescriptionDetail | null> {
+  const supabase = await createClient();
+
+  const { data: prescription } = await supabase
+    .from("prescriptions")
+    .select("*")
+    .eq("id", prescriptionId)
+    .maybeSingle();
+
+  if (!prescription) {
+    return null;
+  }
+
+  const [{ data: items }, { data: patient }, { data: consultation }] = await Promise.all([
+    supabase
+      .from("prescription_items")
+      .select("*")
+      .eq("prescription_id", prescriptionId)
+      .order("sort_order", { ascending: true }),
+    supabase.from("patients").select("*").eq("id", prescription.patient_id).maybeSingle(),
+    supabase
+      .from("medical_consultations")
+      .select("*")
+      .eq("id", prescription.consultation_id)
+      .maybeSingle(),
+  ]);
+
+  return {
+    prescription,
+    items: items ?? [],
+    patient: patient ?? null,
+    consultation: consultation ?? null,
+  };
+}
+
+export async function getDoctorAppointmentDetail(
+  appointmentId: string,
+): Promise<AppointmentDetail | null> {
+  const supabase = await createClient();
+
+  const { data: appointment } = await supabase
+    .from("appointments")
+    .select("*")
+    .eq("id", appointmentId)
+    .is("deleted_at", null)
+    .maybeSingle();
+
+  if (!appointment) {
+    return null;
+  }
+
+  const [{ data: patient }, { data: service }, { data: consultation }, { data: history }] =
+    await Promise.all([
+      supabase.from("patients").select("*").eq("id", appointment.patient_id).maybeSingle(),
+      appointment.service_id
+        ? supabase.from("services").select("name").eq("id", appointment.service_id).maybeSingle()
+        : Promise.resolve({ data: null }),
+      supabase
+        .from("medical_consultations")
+        .select("*")
+        .eq("appointment_id", appointmentId)
+        .maybeSingle(),
+      supabase
+        .from("appointment_status_history")
+        .select("*")
+        .eq("appointment_id", appointmentId)
+        .order("created_at", { ascending: true }),
+    ]);
+
+  return {
+    appointment,
+    patient: patient ?? null,
+    serviceName: service?.name ?? null,
+    consultation: consultation ?? null,
+    history: history ?? [],
+  };
+}
+
+export async function getDoctorSchedules(doctorId: string): Promise<DoctorScheduleRow[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("doctor_schedules")
+    .select("*")
+    .eq("doctor_id", doctorId)
+    .eq("is_active", true)
+    .order("day_of_week", { ascending: true })
+    .order("start_time", { ascending: true });
+
+  return data ?? [];
+}
+
+export async function getDoctorLeaves(doctorId: string): Promise<DoctorLeaveRow[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("doctor_leaves")
+    .select("*")
+    .eq("doctor_id", doctorId)
+    .order("start_date", { ascending: false });
+
+  return data ?? [];
+}
+
+export async function getDoctorBlockedSlots(doctorId: string): Promise<BlockedSlotRow[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("blocked_slots")
+    .select("*")
+    .eq("doctor_id", doctorId)
+    .gte("end_at", new Date().toISOString())
+    .order("start_at", { ascending: true });
+
+  return data ?? [];
+}
