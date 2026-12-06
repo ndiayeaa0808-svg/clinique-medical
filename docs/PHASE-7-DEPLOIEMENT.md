@@ -71,11 +71,15 @@ le cache PostgREST. Les migrations sont appliquées dans l'ordre des timestamps.
 
 ### 3.4 Tâches planifiées
 
-`vercel.json` déclare un cron horaire :
+`vercel.json` déclare un cron quotidien (08:00 UTC), compatible avec l'offre
+**Hobby** de Vercel qui n'autorise qu'un déclenchement par jour :
 
 ```json
-{ "crons": [{ "path": "/api/cron/reminders", "schedule": "0 * * * *" }] }
+{ "crons": [{ "path": "/api/cron/reminders", "schedule": "0 8 * * *" }] }
 ```
+
+Pour un rappel horaire, passer sur un plan Pro (expression `0 * * * *`) ou
+déclencher la route par un planificateur externe (GitHub Actions, cron-job.org).
 
 La route exige `Authorization: Bearer <CRON_SECRET>` en production. Sans
 `CRON_SECRET`, elle est refusée en production (autorisée hors production pour les tests).
