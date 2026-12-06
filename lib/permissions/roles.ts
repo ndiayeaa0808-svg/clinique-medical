@@ -70,6 +70,7 @@ export function roleForPath(pathname: string): UserRole | null {
 
 export const AUTH_ROUTES = [
   "/connexion",
+  "/inscription",
   "/mot-de-passe-oublie",
   "/reinitialiser-mot-de-passe",
 ] as const;
