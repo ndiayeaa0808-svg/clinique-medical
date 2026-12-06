@@ -61,6 +61,16 @@ le cache PostgREST. Les migrations sont appliquées dans l'ordre des timestamps.
 - Aucun bucket public : les médias publics passent par Cloudinary.
 - Vérifié automatiquement par `npm run db:audit`.
 
+### 3.2.1 Médias publics (Cloudinary)
+
+- `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` côté serveur.
+- L'administration dispose d'un champ d'upload (logo, image de service, couverture
+  d'article) : le navigateur demande une **signature** à
+  `POST /api/cloudinary/signature` (réservé aux administrateurs) puis envoie le
+  fichier directement à Cloudinary, dans le dossier `clinique/media`.
+- Aucun fichier ne transite par la fonction Vercel ; `res.cloudinary.com` est
+  autorisé par la CSP et `next.config.ts` (`images.remotePatterns`).
+
 ### 3.3 Authentification
 
 - Activer la connexion email/mot de passe et la vérification d'email.
@@ -94,6 +104,23 @@ curl -H "Authorization: Bearer $CRON_SECRET" https://<domaine>/api/cron/reminder
 
 ## 4. Déploiement Vercel
 
+### 4.1 Déploiement continu (GitHub Actions)
+
+Le workflow `.github/workflows/deploy.yml` déploie automatiquement en production
+à chaque push sur `main` :
+
+- secrets GitHub requis : `VERCEL_TOKEN` (Settings → Secrets → Actions) ;
+- identifiants projet en clair dans le workflow : `VERCEL_ORG_ID` et
+  `VERCEL_PROJECT_ID` (récupérables dans `.vercel/project.json` après `vercel link`).
+
+Un déploiement manuel reste possible :
+
+```bash
+npx vercel deploy --prod --yes --token "$VERCEL_TOKEN"
+```
+
+### 4.2 Import manuel (alternative)
+
 1. Importer le dépôt dans Vercel.
 2. Framework détecté : **Next.js** (build `npm run build`, start `next start`).
 3. Renseigner les variables d'environnement du §2 (Production + Preview).
@@ -105,7 +132,7 @@ curl -H "Authorization: Bearer $CRON_SECRET" https://<domaine>/api/cron/reminder
 5. Ajouter le domaine personnalisé et forcer HTTPS.
 6. Configurer les URL de redirection Supabase sur le domaine final.
 
-### 4.1 Vérification post-déploiement
+### 4.3 Vérification post-déploiement
 
 ```bash
 npm run db:verify        # base accessible et conforme
