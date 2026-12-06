@@ -11,8 +11,10 @@ import {
   roleForPath,
   ROLE_HOME,
 } from "@/lib/permissions/roles";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import {
+  clinicSignUpSchema,
   forgotPasswordSchema,
   resetPasswordSchema,
   signInSchema,
@@ -134,6 +136,102 @@ export async function signInAction(
     requested && roleForPath(requested) === role ? requested : ROLE_HOME[role];
 
   redirect(destination);
+}
+
+export async function signUpClinicAction(
+  _prevState: ActionResult,
+  formData: FormData,
+): Promise<ActionResult> {
+  const parsed = clinicSignUpSchema.safeParse({
+    clinicName: read(formData, "clinicName"),
+    city: read(formData, "city"),
+    firstName: read(formData, "firstName"),
+    lastName: read(formData, "lastName"),
+    email: read(formData, "email"),
+    phone: read(formData, "phone"),
+    password: read(formData, "password"),
+    confirmPassword: read(formData, "confirmPassword"),
+  });
+
+  if (!parsed.success) {
+    return {
+      status: "error",
+      message: "Veuillez corriger les champs du formulaire.",
+      fieldErrors: toFieldErrors(parsed.error),
+    };
+  }
+
+  if (!isSupabaseConfigured()) {
+    return { status: "error", message: CONFIG_ERROR };
+  }
+
+  try {
+    const admin = createAdminClient();
+
+    const { data, error } = await admin.auth.admin.createUser({
+      email: parsed.data.email,
+      password: parsed.data.password,
+      email_confirm: true,
+      user_metadata: {
+        first_name: parsed.data.firstName,
+        last_name: parsed.data.lastName,
+        phone: parsed.data.phone ? parsed.data.phone : null,
+      },
+    });
+
+    if (error || !data.user) {
+      const alreadyExists = (error?.message ?? "").toLowerCase().includes("already");
+      return {
+        status: "error",
+        message: alreadyExists
+          ? "Un compte existe déjà avec cette adresse email."
+          : "La création du compte a échoué. Réessayez.",
+      };
+    }
+
+    const { error: provisionError } = await admin.rpc("provision_clinic", {
+      p_user_id: data.user.id,
+      p_clinic_name: parsed.data.clinicName,
+      p_slug: null,
+      p_first_name: parsed.data.firstName,
+      p_last_name: parsed.data.lastName,
+      p_phone: parsed.data.phone ? parsed.data.phone : null,
+      p_city: parsed.data.city ? parsed.data.city : null,
+      p_country: null,
+      p_timezone: null,
+    });
+
+    if (provisionError) {
+      await admin.auth.admin.deleteUser(data.user.id);
+      return {
+        status: "error",
+        message: `La création de la clinique a échoué : ${provisionError.message}`,
+      };
+    }
+  } catch (error) {
+    return {
+      status: "error",
+      message:
+        error instanceof Error
+          ? `Inscription impossible : ${error.message}`
+          : "Inscription impossible. Réessayez.",
+    };
+  }
+
+  const supabase = await createClient();
+  const { error: signInError } = await supabase.auth.signInWithPassword({
+    email: parsed.data.email,
+    password: parsed.data.password,
+  });
+
+  if (signInError) {
+    return {
+      status: "success",
+      message: "Votre clinique a été créée. Connectez-vous avec vos identifiants.",
+    };
+  }
+
+  redirect("/admin");
 }
 
 export async function changeRequiredPasswordAction(

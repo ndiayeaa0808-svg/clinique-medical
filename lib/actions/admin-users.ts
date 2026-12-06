@@ -239,8 +239,16 @@ export async function createUserAction(
     return { status: "error", message: "Permission insuffisante pour créer un compte." };
   }
 
+  if (!session.profile.clinic_id) {
+    return {
+      status: "error",
+      message: "Votre compte n'est rattaché à aucune clinique. Contactez le support.",
+    };
+  }
+
   try {
     const { userId, provisionalPassword } = await createStaffAccount({
+      clinicId: session.profile.clinic_id,
       firstName: parsed.data.firstName,
       lastName: parsed.data.lastName,
       email: parsed.data.email,

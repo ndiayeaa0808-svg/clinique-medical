@@ -73,9 +73,14 @@ export async function updateClinicSettingsFormAction(formData: FormData): Promis
     redirectWithError(redirectTo, parsed.error.issues[0]?.message ?? "Données invalides.");
   }
 
-  await requireAdminOrError(redirectTo);
+  const session = await requireAdminOrError(redirectTo);
+
+  if (!session.profile.clinic_id) {
+    redirectWithError(redirectTo, "Votre compte n'est rattaché à aucune clinique.");
+  }
 
   const values = {
+    clinic_id: session.profile.clinic_id,
     name: parsed.data.name,
     legal_name: parsed.data.legalName ? parsed.data.legalName : null,
     address: parsed.data.address ? parsed.data.address : null,
@@ -127,17 +132,22 @@ export async function updateClinicHourFormAction(formData: FormData): Promise<vo
     redirectWithError(redirectTo, parsed.error.issues[0]?.message ?? "Données invalides.");
   }
 
-  await requireAdminOrError(redirectTo);
+  const session = await requireAdminOrError(redirectTo);
+
+  if (!session.profile.clinic_id) {
+    redirectWithError(redirectTo, "Votre compte n'est rattaché à aucune clinique.");
+  }
 
   const supabase = await createClient();
   const { error } = await supabase.from("clinic_hours").upsert(
     {
+      clinic_id: session.profile.clinic_id,
       day_of_week: parsed.data.dayOfWeek,
       open_time: parsed.data.openTime,
       close_time: parsed.data.closeTime,
       is_closed: parsed.data.isClosed,
     },
-    { onConflict: "day_of_week" },
+    { onConflict: "clinic_id,day_of_week" },
   );
 
   if (error) {

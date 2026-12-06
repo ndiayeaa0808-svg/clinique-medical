@@ -42,8 +42,25 @@ export type QueueTicketStatus =
   | "no_show";
 export type ReceiptStatus = "issued" | "cancelled";
 
+export type ClinicRow = {
+  id: string;
+  name: string;
+  slug: string;
+  legal_name: string | null;
+  city: string;
+  country: string;
+  timezone: string;
+  currency: string;
+  phone: string | null;
+  email: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
 export type ProfileRow = {
   id: string;
+  clinic_id: string | null;
   first_name: string;
   last_name: string;
   email: string;
@@ -118,6 +135,7 @@ export type PublicDoctorRow = {
   consultation_duration_minutes: number;
   specialty_name: string | null;
   specialty_slug: string | null;
+  clinic_id: string | null;
 }
 
 export type ReceptionistRow = {
@@ -131,6 +149,7 @@ export type ReceptionistRow = {
 
 export type ClinicSettingsRow = {
   id: string;
+  clinic_id: string | null;
   name: string;
   legal_name: string | null;
   address: string | null;
@@ -147,6 +166,7 @@ export type ClinicSettingsRow = {
 
 export type ClinicHourRow = {
   id: string;
+  clinic_id: string | null;
   day_of_week: number;
   open_time: string;
   close_time: string;
@@ -630,10 +650,30 @@ type Table<Row, Insert, Update> = {
 export type Database = {
   public: {
     Tables: {
+      clinics: Table<
+        ClinicRow,
+        {
+          id?: string;
+          name: string;
+          slug: string;
+          legal_name?: string | null;
+          city?: string;
+          country?: string;
+          timezone?: string;
+          currency?: string;
+          phone?: string | null;
+          email?: string | null;
+          is_active?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        },
+        Partial<Omit<ClinicRow, "id" | "created_at">>
+      >;
       profiles: Table<
         ProfileRow,
         {
           id: string;
+          clinic_id?: string | null;
           first_name: string;
           last_name: string;
           email: string;
@@ -653,6 +693,7 @@ export type Database = {
           deleted_at?: string | null;
         },
         {
+          clinic_id?: string | null;
           first_name?: string;
           last_name?: string;
           email?: string;
@@ -751,6 +792,7 @@ export type Database = {
         ClinicHourRow,
         {
           id?: string;
+          clinic_id?: string | null;
           day_of_week: number;
           open_time: string;
           close_time: string;
@@ -1257,6 +1299,20 @@ export type Database = {
       expenses: Table<ExpenseRow, Partial<ExpenseRow>, Partial<ExpenseRow>>;
     };
     Functions: {
+      provision_clinic: {
+        Args: {
+          p_user_id: string;
+          p_clinic_name: string;
+          p_slug?: string | null;
+          p_first_name?: string | null;
+          p_last_name?: string | null;
+          p_phone?: string | null;
+          p_city?: string | null;
+          p_country?: string | null;
+          p_timezone?: string | null;
+        };
+        Returns: string;
+      };
       book_appointment: {
         Args: {
           p_doctor_id: string;

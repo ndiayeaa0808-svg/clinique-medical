@@ -282,6 +282,7 @@ function generateProvisionalPassword(): string {
 }
 
 export async function createStaffAccount(input: {
+  clinicId: string;
   firstName: string;
   lastName: string;
   email: string;
@@ -307,6 +308,7 @@ export async function createStaffAccount(input: {
   const { error: profileError } = await admin
     .from("profiles")
     .update({
+      clinic_id: input.clinicId,
       first_name: input.firstName,
       last_name: input.lastName,
       phone: input.phone,

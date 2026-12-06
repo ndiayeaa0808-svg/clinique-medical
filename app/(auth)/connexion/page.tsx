@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { FormAlert } from "@/components/auth/form-alert";
 import { SignInForm } from "@/components/auth/sign-in-form";
@@ -43,6 +44,12 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
           />
         ) : null}
         <SignInForm redirectTo={next} />
+        <p className="text-muted-foreground text-center text-sm">
+          Vous gérez une clinique ?{" "}
+          <Link href="/inscription" className="text-foreground underline-offset-4 hover:underline">
+            Créer un espace clinique
+          </Link>
+        </p>
       </CardContent>
     </Card>
   );

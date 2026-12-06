@@ -1,4 +1,4 @@
-import { createPublicClient } from "@/lib/supabase/public";
+import { createClient } from "@/lib/supabase/server";
 import type {
   BlogPostRow,
   ClinicHourRow,
@@ -11,6 +11,7 @@ import type {
 
 export const FALLBACK_CLINIC: ClinicSettingsRow = {
   id: "00000000-0000-0000-0000-000000000000",
+  clinic_id: null,
   name: "[NOM_CLINIQUE]",
   legal_name: null,
   address: "[ADRESSE]",
@@ -26,8 +27,7 @@ export const FALLBACK_CLINIC: ClinicSettingsRow = {
 };
 
 export async function getClinicSettings(): Promise<ClinicSettingsRow> {
-  const supabase = createPublicClient();
-  if (!supabase) return FALLBACK_CLINIC;
+  const supabase = await createClient();
 
   const { data } = await supabase
     .from("clinic_settings")
@@ -39,8 +39,7 @@ export async function getClinicSettings(): Promise<ClinicSettingsRow> {
 }
 
 export async function getClinicHours(): Promise<ClinicHourRow[]> {
-  const supabase = createPublicClient();
-  if (!supabase) return [];
+  const supabase = await createClient();
 
   const { data } = await supabase
     .from("clinic_hours")
@@ -51,8 +50,7 @@ export async function getClinicHours(): Promise<ClinicHourRow[]> {
 }
 
 export async function getActiveSpecialties(): Promise<MedicalSpecialtyRow[]> {
-  const supabase = createPublicClient();
-  if (!supabase) return [];
+  const supabase = await createClient();
 
   const { data } = await supabase
     .from("medical_specialties")
@@ -65,8 +63,7 @@ export async function getActiveSpecialties(): Promise<MedicalSpecialtyRow[]> {
 }
 
 export async function getActiveServices(): Promise<ServiceRow[]> {
-  const supabase = createPublicClient();
-  if (!supabase) return [];
+  const supabase = await createClient();
 
   const { data } = await supabase
     .from("services")
@@ -79,8 +76,7 @@ export async function getActiveServices(): Promise<ServiceRow[]> {
 }
 
 export async function getServiceBySlug(slug: string): Promise<ServiceRow | null> {
-  const supabase = createPublicClient();
-  if (!supabase) return null;
+  const supabase = await createClient();
 
   const { data } = await supabase
     .from("services")
@@ -93,8 +89,7 @@ export async function getServiceBySlug(slug: string): Promise<ServiceRow | null>
 }
 
 export async function getPublicDoctors(): Promise<PublicDoctorRow[]> {
-  const supabase = createPublicClient();
-  if (!supabase) return [];
+  const supabase = await createClient();
 
   const { data } = await supabase
     .from("v_public_doctors")
@@ -106,8 +101,7 @@ export async function getPublicDoctors(): Promise<PublicDoctorRow[]> {
 }
 
 export async function getDoctorIdsForService(serviceId: string): Promise<string[]> {
-  const supabase = createPublicClient();
-  if (!supabase) return [];
+  const supabase = await createClient();
 
   const { data } = await supabase
     .from("doctor_services")
@@ -118,8 +112,7 @@ export async function getDoctorIdsForService(serviceId: string): Promise<string[
 }
 
 export async function getPublishedBlogPosts(limit = 20): Promise<BlogPostRow[]> {
-  const supabase = createPublicClient();
-  if (!supabase) return [];
+  const supabase = await createClient();
 
   const { data } = await supabase
     .from("blog_posts")
@@ -132,8 +125,7 @@ export async function getPublishedBlogPosts(limit = 20): Promise<BlogPostRow[]> 
 }
 
 export async function getBlogPostBySlug(slug: string): Promise<BlogPostRow | null> {
-  const supabase = createPublicClient();
-  if (!supabase) return null;
+  const supabase = await createClient();
 
   const { data } = await supabase
     .from("blog_posts")
@@ -146,8 +138,7 @@ export async function getBlogPostBySlug(slug: string): Promise<BlogPostRow | nul
 }
 
 export async function getPublicPageBySlug(slug: string): Promise<PublicPageRow | null> {
-  const supabase = createPublicClient();
-  if (!supabase) return null;
+  const supabase = await createClient();
 
   const { data } = await supabase
     .from("public_pages")
