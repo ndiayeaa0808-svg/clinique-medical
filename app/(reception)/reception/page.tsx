@@ -3,6 +3,7 @@ import Link from "next/link";
 import {
   CalendarCheck,
   CalendarDays,
+  CalendarPlus,
   CheckCircle2,
   Clock,
   ReceiptText,
@@ -21,7 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { requireRole } from "@/lib/auth/session";
-import { getInvoices } from "@/lib/services/billing";
+import { getOutstandingInvoices } from "@/lib/services/billing";
 import { getQueueBoard } from "@/lib/services/queue";
 import { getReceptionDay } from "@/lib/services/reception";
 import { formatIsoDateLong, formatSlotTime, formatXof, todayInDakar } from "@/lib/utils/format";
@@ -33,10 +34,10 @@ export const metadata: Metadata = {
 export default async function ReceptionDashboardPage() {
   const { profile, permissions } = await requireRole(["receptionist", "admin"]);
   const today = todayInDakar();
-  const [entries, queue, invoices] = await Promise.all([
+  const [entries, queue, outstanding] = await Promise.all([
     getReceptionDay(today),
     getQueueBoard(today),
-    getInvoices(),
+    getOutstandingInvoices(5),
   ]);
 
   const activeAppointments = entries.filter(
@@ -51,15 +52,6 @@ export default async function ReceptionDashboardPage() {
   );
   const canCreateTicket = permissions.includes("queue.ticket.create");
   const canCreatePatient = permissions.includes("patients.create");
-
-  const outstanding = invoices
-    .filter(
-      (invoice) =>
-        invoice.status !== "cancelled" &&
-        invoice.status !== "refunded" &&
-        invoice.balance_xof > 0,
-    )
-    .slice(0, 5);
 
   const greeting = profile.first_name ? `Bonjour ${profile.first_name}` : "Bienvenue";
 
@@ -95,6 +87,12 @@ export default async function ReceptionDashboardPage() {
               </Link>
             </Button>
           ) : null}
+          <Button asChild variant="outline" size="sm">
+            <Link href="/reception/patients">
+              <CalendarPlus className="size-4" />
+              Rendez-vous
+            </Link>
+          </Button>
           <Button asChild variant="outline" size="sm">
             <Link href="/reception/factures?statut=unpaid">
               <Wallet className="size-4" />

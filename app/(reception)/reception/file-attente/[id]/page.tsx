@@ -49,7 +49,7 @@ export default async function QueueTicketPage({
             File d&apos;attente
           </Link>
         </Button>
-        <PrintButton label="Imprimer le ticket" />
+        <PrintButton label="Imprimer le ticket (80 mm)" />
       </div>
 
       {query.cree ? (
@@ -61,9 +61,17 @@ export default async function QueueTicketPage({
         </div>
       ) : null}
 
-      <Card className="print-area mx-auto w-full max-w-sm">
+      <Card className="print-area thermal-receipt mx-auto w-full max-w-sm">
         <CardContent className="grid gap-4 py-6 text-center">
           <div className="grid gap-1">
+            {clinic.logo_url ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={clinic.logo_url}
+                alt={clinic.name}
+                className="thermal-logo mx-auto mb-1 h-12 w-auto object-contain"
+              />
+            ) : null}
             <p className="text-sm font-semibold">{clinic.name}</p>
             <p className="text-muted-foreground text-xs">
               {[clinic.address, clinic.city].filter(Boolean).join(" · ")}
@@ -78,7 +86,7 @@ export default async function QueueTicketPage({
               <Ticket className="size-3.5" />
               Ticket d&apos;accueil
             </p>
-            <p className="text-5xl font-bold tracking-tight tabular-nums">
+            <p className="thermal-number text-5xl font-bold tracking-tight tabular-nums">
               {ticket.ticket_number}
             </p>
             <div className="flex items-center justify-center gap-2 text-xs">

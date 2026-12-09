@@ -57,7 +57,7 @@ export default async function CashReceiptPage({
             Caisse
           </Link>
         </Button>
-        {canPrint ? <PrintButton label="Imprimer / PDF" /> : null}
+        {canPrint ? <PrintButton label="Imprimer (80 mm)" /> : null}
       </div>
 
       {query.annule ? (
@@ -71,10 +71,18 @@ export default async function CashReceiptPage({
         </div>
       ) : null}
 
-      <Card className="print-area mx-auto w-full max-w-2xl">
+      <Card className="print-area thermal-receipt mx-auto w-full max-w-2xl">
         <CardContent className="grid gap-6 p-6 sm:p-8">
           <div className="flex flex-wrap items-start justify-between gap-3 border-b pb-4">
             <div className="grid gap-1">
+              {clinic.logo_url ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={clinic.logo_url}
+                  alt={clinic.name}
+                  className="thermal-logo mb-1 h-12 w-auto object-contain"
+                />
+              ) : null}
               <p className="text-lg font-semibold">{clinic.name}</p>
               <p className="text-muted-foreground text-xs">
                 {[clinic.address, clinic.city].filter(Boolean).join(" · ")}

@@ -6,7 +6,6 @@ import {
   AUTH_ROUTES,
   isStaffRole,
   pickPrimaryRole,
-  roleForPath,
   ROLE_HOME,
 } from "@/lib/permissions/roles";
 import { createProxyClient } from "@/lib/supabase/proxy";
@@ -51,9 +50,14 @@ export async function proxy(request: NextRequest) {
   }
 
   const { supabase, getResponse } = createProxyClient(request);
+
+  // `getSession` lit le JWT depuis les cookies (aucune latence réseau tant que
+  // le jeton est valide). La vérification forte (`getUser`) et le contrôle des
+  // rôles sont faits une seule fois côté serveur, dans les layouts protégés.
   const {
-    data: { user },
-  } = await supabase.auth.getUser();
+    data: { session },
+  } = await supabase.auth.getSession();
+  const user = session?.user;
 
   if (!user) {
     if (isAuthPage(pathname) || isApiRoute(pathname)) {
@@ -62,26 +66,22 @@ export async function proxy(request: NextRequest) {
     return redirectTo(request, "/connexion", pathname);
   }
 
-  const { data: roleRows } = await supabase
-    .from("user_roles")
-    .select("role")
-    .eq("user_id", user.id)
-    .eq("is_active", true);
-
-  const role = pickPrimaryRole((roleRows ?? []).map((row) => row.role));
-
-  if (!isStaffRole(role)) {
-    return redirectTo(request, ACCESS_DENIED_ROUTE);
-  }
-
+  // Le rôle n'est nécessaire que pour rediriger un utilisateur déjà connecté
+  // qui ouvre une page d'authentification (cas rare). Les pages protégées
+  // gèrent elles-mêmes les rôles : on évite une requête base à chaque clic.
   if (isAuthPage(pathname)) {
-    return NextResponse.redirect(new URL(ROLE_HOME[role], request.url));
-  }
+    const { data: roleRows } = await supabase
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", user.id)
+      .eq("is_active", true);
 
-  const requiredRole = roleForPath(pathname);
-  // L'administrateur peut accéder au module réception (accueil, caisse, patients).
-  const adminOnReception = role === "admin" && requiredRole === "receptionist";
-  if (requiredRole && requiredRole !== role && !adminOnReception) {
+    const role = pickPrimaryRole((roleRows ?? []).map((row) => row.role));
+
+    if (!isStaffRole(role)) {
+      return redirectTo(request, ACCESS_DENIED_ROUTE);
+    }
+
     return NextResponse.redirect(new URL(ROLE_HOME[role], request.url));
   }
 

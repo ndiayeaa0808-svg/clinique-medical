@@ -128,6 +128,42 @@ export async function getPatientInvoices(patientId: string): Promise<InvoiceList
   return getInvoices({ patientId });
 }
 
+export type OutstandingInvoice = InvoiceRow & { patient: PatientSummary | null };
+
+/**
+ * Factures avec un reste à payer, limitées pour un affichage rapide au guichet
+ * (pas besoin de charger tout l'historique de factures).
+ */
+export async function getOutstandingInvoices(limit = 5): Promise<OutstandingInvoice[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("invoices")
+    .select("*")
+    .gt("balance_xof", 0)
+    .neq("status", "cancelled")
+    .neq("status", "refunded")
+    .order("issued_at", { ascending: false })
+    .limit(limit);
+
+  const rows = data ?? [];
+  if (rows.length === 0) {
+    return [];
+  }
+
+  const patientIds = [...new Set(rows.map((row) => row.patient_id))];
+  const { data: patients } = await supabase
+    .from("patients")
+    .select("id, first_name, last_name, patient_number, phone")
+    .in("id", patientIds);
+
+  const patientById = new Map((patients ?? []).map((patient) => [patient.id, patient]));
+
+  return rows.map((row) => ({
+    ...row,
+    patient: patientById.get(row.patient_id) ?? null,
+  }));
+}
+
 export type PaymentListItem = PaymentRow & {
   patient: PatientSummary | null;
   invoiceNumber: string | null;

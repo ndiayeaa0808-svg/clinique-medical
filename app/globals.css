@@ -107,6 +107,11 @@
 }
 
 @media print {
+  @page {
+    size: 80mm auto;
+    margin: 3mm;
+  }
+
   [data-print-hide] {
     display: none !important;
   }
@@ -124,6 +129,34 @@
   .print-area {
     border: 0 !important;
     box-shadow: none !important;
+  }
+
+  /* Ticket thermique 80 mm : monochrome, sans marges ni ombres. */
+  .thermal-receipt {
+    width: 80mm !important;
+    max-width: 80mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    color: #000 !important;
+    font-size: 11px !important;
+    line-height: 1.35 !important;
+  }
+
+  .thermal-receipt * {
+    color: #000 !important;
+    border-color: #000 !important;
+    background: transparent !important;
+  }
+
+  .thermal-receipt .thermal-logo {
+    filter: grayscale(1) contrast(1.35);
+    max-height: 16mm !important;
+  }
+
+  .thermal-receipt .thermal-number {
+    font-size: 30px !important;
+    line-height: 1 !important;
   }
 }
 
