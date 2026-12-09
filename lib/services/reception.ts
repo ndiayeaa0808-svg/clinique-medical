@@ -84,7 +84,11 @@ export async function getReceptionDayWithNow(
 export async function searchReceptionPatients(query: string): Promise<PatientRow[]> {
   const supabase = await createClient();
   const term = query.trim().slice(0, 60).replace(/[%_,()]/g, " ");
-  let request = supabase.from("patients").select("*").is("deleted_at", null);
+  let request = supabase
+    .from("patients")
+    .select("*")
+    .is("deleted_at", null)
+    .eq("is_archived", false);
 
   if (term.length > 0) {
     const pattern = `%${term}%`;

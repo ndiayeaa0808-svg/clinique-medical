@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ChevronLeft, UserPlus } from "lucide-react";
 
 import { FormAlert } from "@/components/auth/form-alert";
+import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -61,11 +62,24 @@ export default async function NewReceptionPatientPage({
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="grid gap-2">
                 <Label htmlFor="firstName">Prénom *</Label>
-                <Input id="firstName" name="firstName" required maxLength={80} />
+                <Input
+                  id="firstName"
+                  name="firstName"
+                  required
+                  autoFocus
+                  autoComplete="given-name"
+                  maxLength={80}
+                />
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="lastName">Nom *</Label>
-                <Input id="lastName" name="lastName" required maxLength={80} />
+                <Input
+                  id="lastName"
+                  name="lastName"
+                  required
+                  autoComplete="family-name"
+                  maxLength={80}
+                />
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="dateOfBirth">Date de naissance</Label>
@@ -88,11 +102,25 @@ export default async function NewReceptionPatientPage({
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="phone">Téléphone</Label>
-                <Input id="phone" name="phone" type="tel" maxLength={30} placeholder="77 000 00 00" />
+                <Input
+                  id="phone"
+                  name="phone"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  maxLength={30}
+                  placeholder="77 000 00 00"
+                />
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="email">Email</Label>
-                <Input id="email" name="email" type="email" maxLength={180} />
+                <Input
+                  id="email"
+                  name="email"
+                  type="email"
+                  autoComplete="email"
+                  maxLength={180}
+                />
               </div>
             </div>
             <div className="grid gap-2">
@@ -146,10 +174,10 @@ export default async function NewReceptionPatientPage({
             </div>
 
             <div>
-              <Button type="submit">
+              <SubmitButton pendingLabel="Création du dossier…">
                 <UserPlus className="size-4" />
                 Créer le dossier
-              </Button>
+              </SubmitButton>
             </div>
           </form>
         </CardContent>

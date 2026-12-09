@@ -14,7 +14,7 @@ export const metadata: Metadata = {
   title: "Patients",
 };
 
-type SearchParams = { q?: string; erreur?: string };
+type SearchParams = { q?: string; archive?: string; erreur?: string };
 
 export default async function ReceptionPatientsPage({
   searchParams,
@@ -46,6 +46,12 @@ export default async function ReceptionPatientsPage({
         </Button>
       </div>
 
+      {query.archive ? (
+        <FormAlert
+          variant="success"
+          message="Le patient a été retiré des listes actives. Il reste disponible dans les archives."
+        />
+      ) : null}
       {query.erreur ? <FormAlert variant="error" message={query.erreur} /> : null}
 
       <Card>

@@ -25,6 +25,8 @@ type SearchParams = {
   erreur?: string;
   cree?: string;
   maj?: string;
+  supprime?: string;
+  desactive?: string;
 };
 
 function parseStatus(value: string | undefined): "active" | "inactive" | undefined {
@@ -71,6 +73,13 @@ export default async function AdminServicesPage({
       {query.erreur ? <FormAlert variant="error" message={query.erreur} /> : null}
       {query.cree ? <FormAlert variant="success" message="Le service a été créé." /> : null}
       {query.maj ? <FormAlert variant="success" message="Le service a été mis à jour." /> : null}
+      {query.supprime ? <FormAlert variant="success" message="Le service a été supprimé." /> : null}
+      {query.desactive ? (
+        <FormAlert
+          variant="success"
+          message="Le service est utilisé dans l'historique : il a été désactivé au lieu d'être supprimé."
+        />
+      ) : null}
 
       <div className="grid gap-3 sm:grid-cols-3">
         <Card className="gap-2 py-4">

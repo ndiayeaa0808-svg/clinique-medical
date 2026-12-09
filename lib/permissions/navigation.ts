@@ -52,7 +52,7 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
   receptionist: [
     {
       href: "/reception",
-      label: "Tableau de bord",
+      label: "Guichet",
       icon: "dashboard",
       permission: "dashboard.view",
     },
@@ -62,36 +62,15 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
       icon: "calendar",
       permission: "appointments.view",
     },
-    {
-      href: "/reception/file-attente",
-      label: "File d'attente",
-      icon: "clock",
-      permission: "queue.view",
-    },
-    { href: "/reception/patients", label: "Patients", icon: "users", permission: "patients.view" },
-    { href: "/reception/factures", label: "Factures", icon: "receipt", permission: "invoices.view" },
-    { href: "/reception/caisse", label: "Caisse", icon: "banknote", permission: "payments.view" },
     { href: "/archives", label: "Archives", icon: "history", permission: "archives.view" },
   ],
   admin: [
     { href: "/admin", label: "Tableau de bord", icon: "dashboard", permission: "dashboard.view" },
     {
-      href: "/reception/file-attente",
-      label: "Réception · Accueil",
-      icon: "clock",
+      href: "/reception",
+      label: "Réception · Guichet",
+      icon: "dashboard",
       permission: "queue.view",
-    },
-    {
-      href: "/reception/caisse",
-      label: "Réception · Caisse",
-      icon: "banknote",
-      permission: "payments.view",
-    },
-    {
-      href: "/reception/patients",
-      label: "Réception · Patients",
-      icon: "users",
-      permission: "patients.view",
     },
     {
       href: "/admin/rendez-vous",

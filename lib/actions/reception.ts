@@ -117,7 +117,32 @@ export async function createPatientFormAction(formData: FormData): Promise<void>
   }
 
   const session = await requireReceptionOrError(redirectTo);
+  if (!session.profile.clinic_id) {
+    redirectWithError(redirectTo, "Aucune clinique associée à votre compte.");
+  }
+
   const supabase = await createClient();
+  const { data: duplicates, error: duplicateError } = await supabase.rpc(
+    "find_duplicate_patient",
+    {
+      p_clinic_id: session.profile.clinic_id,
+      p_first_name: parsed.data.firstName,
+      p_last_name: parsed.data.lastName,
+      p_phone: parsed.data.phone ? parsed.data.phone : null,
+      p_email: parsed.data.email ? parsed.data.email : null,
+      p_date_of_birth: parsed.data.dateOfBirth ? parsed.data.dateOfBirth : null,
+    },
+  );
+
+  if (duplicateError) {
+    redirectWithError(redirectTo, "Impossible de vérifier les doublons. Réessayez.");
+  }
+
+  const duplicate = duplicates?.[0];
+  if (duplicate) {
+    redirect(`/reception/patients/${duplicate.id}?doublon=1`);
+  }
+
   const { data, error } = await supabase
     .from("patients")
     .insert({

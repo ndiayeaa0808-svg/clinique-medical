@@ -14,7 +14,9 @@ import {
   specialtyUpdateSchema,
 } from "@/lib/validations/admin-catalog";
 
-type SuccessKey = "cree" | "maj" | "tarif";
+type SuccessKey = "cree" | "maj" | "tarif" | "supprime" | "desactive";
+
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function read(formData: FormData, key: string): string {
   const value = formData.get(key);
@@ -226,6 +228,54 @@ export async function updateServicePricingFormAction(formData: FormData): Promis
   redirectWithSuccess(redirectTo, "tarif");
 }
 
+export async function deleteServiceFormAction(formData: FormData): Promise<void> {
+  const serviceId = read(formData, "serviceId");
+  const redirectTo = safeAdminPath(read(formData, "redirectTo"), "/admin/services");
+
+  if (!uuidPattern.test(serviceId)) {
+    redirectWithError(redirectTo, "Service invalide.");
+  }
+
+  await requireAdminOrError(redirectTo);
+  const supabase = await createClient();
+
+  const [{ count: appointmentCount }, { count: invoiceCount }] = await Promise.all([
+    supabase
+      .from("appointments")
+      .select("id", { count: "exact", head: true })
+      .eq("service_id", serviceId),
+    supabase
+      .from("invoice_items")
+      .select("id", { count: "exact", head: true })
+      .eq("service_id", serviceId),
+  ]);
+
+  const isUsed = (appointmentCount ?? 0) + (invoiceCount ?? 0) > 0;
+
+  if (isUsed) {
+    const { error } = await supabase
+      .from("services")
+      .update({ is_active: false })
+      .eq("id", serviceId);
+
+    if (error) {
+      redirectWithError(redirectTo, error.message);
+    }
+
+    revalidateCatalog([`/admin/services/${serviceId}`]);
+    redirectWithSuccess("/admin/services", "desactive");
+  }
+
+  const { error } = await supabase.from("services").delete().eq("id", serviceId);
+
+  if (error) {
+    redirectWithError(redirectTo, error.message);
+  }
+
+  revalidateCatalog();
+  redirectWithSuccess("/admin/services", "supprime");
+}
+
 export async function createSpecialtyFormAction(formData: FormData): Promise<void> {
   const redirectTo = "/admin/specialites/nouveau";
   const parsed = specialtyCreateSchema.safeParse({
@@ -319,4 +369,55 @@ export async function updateSpecialtyFormAction(formData: FormData): Promise<voi
 
   revalidateCatalog([`/admin/specialites/${parsed.data.specialtyId}`]);
   redirectWithSuccess(redirectTo, "maj");
+}
+
+export async function deleteSpecialtyFormAction(formData: FormData): Promise<void> {
+  const specialtyId = read(formData, "specialtyId");
+  const redirectTo = safeAdminPath(read(formData, "redirectTo"), "/admin/specialites");
+
+  if (!uuidPattern.test(specialtyId)) {
+    redirectWithError(redirectTo, "Spécialité invalide.");
+  }
+
+  await requireAdminOrError(redirectTo);
+  const supabase = await createClient();
+
+  const [{ count: serviceCount }, { count: doctorCount }] = await Promise.all([
+    supabase
+      .from("services")
+      .select("id", { count: "exact", head: true })
+      .eq("specialty_id", specialtyId),
+    supabase
+      .from("doctors")
+      .select("id", { count: "exact", head: true })
+      .eq("primary_specialty_id", specialtyId),
+  ]);
+
+  const isUsed = (serviceCount ?? 0) + (doctorCount ?? 0) > 0;
+
+  if (isUsed) {
+    const { error } = await supabase
+      .from("medical_specialties")
+      .update({ is_active: false })
+      .eq("id", specialtyId);
+
+    if (error) {
+      redirectWithError(redirectTo, error.message);
+    }
+
+    revalidateCatalog([`/admin/specialites/${specialtyId}`]);
+    redirectWithSuccess("/admin/specialites", "desactive");
+  }
+
+  const { error } = await supabase
+    .from("medical_specialties")
+    .delete()
+    .eq("id", specialtyId);
+
+  if (error) {
+    redirectWithError(redirectTo, error.message);
+  }
+
+  revalidateCatalog();
+  redirectWithSuccess("/admin/specialites", "supprime");
 }

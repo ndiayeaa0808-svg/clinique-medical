@@ -1313,6 +1313,22 @@ export type Database = {
         };
         Returns: string;
       };
+      find_duplicate_patient: {
+        Args: {
+          p_clinic_id: string;
+          p_first_name: string;
+          p_last_name: string;
+          p_phone?: string | null;
+          p_email?: string | null;
+          p_date_of_birth?: string | null;
+        };
+        Returns: {
+          id: string;
+          patient_number: string;
+          first_name: string;
+          last_name: string;
+        }[];
+      };
       book_appointment: {
         Args: {
           p_doctor_id: string;

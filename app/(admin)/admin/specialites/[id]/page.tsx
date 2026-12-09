@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronLeft, ClipboardList, HeartPulse, Stethoscope } from "lucide-react";
+import { ChevronLeft, ClipboardList, HeartPulse, Stethoscope, Trash2 } from "lucide-react";
 
 import { FormAlert } from "@/components/auth/form-alert";
 import { AccountStatusBadge } from "@/components/admin/user-badges";
 import { SpecialtyForm } from "@/components/admin/specialty-form";
+import { ConfirmSubmitButton } from "@/components/shared/confirm-submit-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { deleteSpecialtyFormAction } from "@/lib/actions/admin-catalog";
 import { requireRole } from "@/lib/auth/session";
 import { getAdminSpecialtyDetail } from "@/lib/services/admin-catalog";
 import { formatXof } from "@/lib/utils/format";
@@ -138,6 +140,34 @@ export default async function AdminSpecialtyPage({
               <p className="text-muted-foreground mt-2 text-xs">
                 Modifiez la spécialité d&apos;un médecin depuis sa fiche.
               </p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Trash2 className="text-destructive size-4" />
+                Supprimer la spécialité
+              </CardTitle>
+              <CardDescription>
+                Si elle est liée à des services ou des médecins, elle sera désactivée au lieu
+                d&apos;être supprimée.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form action={deleteSpecialtyFormAction}>
+                <input type="hidden" name="specialtyId" value={specialty.id} />
+                <input type="hidden" name="redirectTo" value={redirectTo} />
+                <ConfirmSubmitButton
+                  variant="destructive"
+                  size="sm"
+                  message="Supprimer cette spécialité ? Si elle est utilisée, elle sera désactivée."
+                  pendingLabel="Suppression…"
+                >
+                  <Trash2 className="size-4" />
+                  Supprimer cette spécialité
+                </ConfirmSubmitButton>
+              </form>
             </CardContent>
           </Card>
         </div>

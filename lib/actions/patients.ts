@@ -24,7 +24,7 @@ function redirectWithError(path: string, message: string): never {
 }
 
 function safePatientPath(value: string, fallback: string): string {
-  return value.startsWith("/reception/patients/") || value.startsWith("/medecin/patients/")
+  return value.startsWith("/reception/patients") || value.startsWith("/medecin/patients")
     ? value
     : fallback;
 }

@@ -23,6 +23,8 @@ type SearchParams = {
   erreur?: string;
   cree?: string;
   maj?: string;
+  supprime?: string;
+  desactive?: string;
 };
 
 function parseStatus(value: string | undefined): "active" | "inactive" | undefined {
@@ -68,6 +70,15 @@ export default async function AdminSpecialtiesPage({
       {query.cree ? <FormAlert variant="success" message="La spécialité a été créée." /> : null}
       {query.maj ? (
         <FormAlert variant="success" message="La spécialité a été mise à jour." />
+      ) : null}
+      {query.supprime ? (
+        <FormAlert variant="success" message="La spécialité a été supprimée." />
+      ) : null}
+      {query.desactive ? (
+        <FormAlert
+          variant="success"
+          message="La spécialité est utilisée : elle a été désactivée au lieu d'être supprimée."
+        />
       ) : null}
 
       <div className="grid gap-3 sm:grid-cols-3">

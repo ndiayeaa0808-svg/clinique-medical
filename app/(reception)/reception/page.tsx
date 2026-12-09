@@ -6,27 +6,38 @@ import {
   CheckCircle2,
   Clock,
   ReceiptText,
+  Search,
   Stethoscope,
   TicketPlus,
   UserCheck,
+  UserPlus,
+  Users,
+  Wallet,
 } from "lucide-react";
 
+import { PatientQuickForm } from "@/components/reception/patient-quick-form";
 import { QueueStatusBadge } from "@/components/reception/queue-status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { requireRole } from "@/lib/auth/session";
+import { getInvoices } from "@/lib/services/billing";
 import { getQueueBoard } from "@/lib/services/queue";
 import { getReceptionDay } from "@/lib/services/reception";
-import { formatIsoDateLong, formatSlotTime, todayInDakar } from "@/lib/utils/format";
+import { formatIsoDateLong, formatSlotTime, formatXof, todayInDakar } from "@/lib/utils/format";
 
 export const metadata: Metadata = {
-  title: "Espace réception",
+  title: "Guichet",
 };
 
 export default async function ReceptionDashboardPage() {
   const { profile, permissions } = await requireRole(["receptionist", "admin"]);
   const today = todayInDakar();
-  const [entries, queue] = await Promise.all([getReceptionDay(today), getQueueBoard(today)]);
+  const [entries, queue, invoices] = await Promise.all([
+    getReceptionDay(today),
+    getQueueBoard(today),
+    getInvoices(),
+  ]);
 
   const activeAppointments = entries.filter(
     (entry) => entry.status !== "cancelled" && entry.status !== "no_show",
@@ -39,6 +50,16 @@ export default async function ReceptionDashboardPage() {
       ticket.status === "in_consultation",
   );
   const canCreateTicket = permissions.includes("queue.ticket.create");
+  const canCreatePatient = permissions.includes("patients.create");
+
+  const outstanding = invoices
+    .filter(
+      (invoice) =>
+        invoice.status !== "cancelled" &&
+        invoice.status !== "refunded" &&
+        invoice.balance_xof > 0,
+    )
+    .slice(0, 5);
 
   const greeting = profile.first_name ? `Bonjour ${profile.first_name}` : "Bienvenue";
 
@@ -58,30 +79,32 @@ export default async function ReceptionDashboardPage() {
           <p className="text-muted-foreground text-sm capitalize">{formatIsoDateLong(today)}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {canCreateTicket ? (
+          {canCreatePatient ? (
             <Button asChild size="sm">
+              <Link href="/reception/patients/nouveau">
+                <UserPlus className="size-4" />
+                Nouveau patient
+              </Link>
+            </Button>
+          ) : null}
+          {canCreateTicket ? (
+            <Button asChild size="sm" variant={canCreatePatient ? "outline" : "default"}>
               <Link href="/reception/file-attente/nouveau">
                 <TicketPlus className="size-4" />
-                Générer un ticket
+                Ticket d&apos;accueil
               </Link>
             </Button>
           ) : null}
           <Button asChild variant="outline" size="sm">
+            <Link href="/reception/factures?statut=unpaid">
+              <Wallet className="size-4" />
+              Encaisser
+            </Link>
+          </Button>
+          <Button asChild variant="outline" size="sm">
             <Link href="/reception/planning">
               <CalendarDays className="size-4" />
               Planning
-            </Link>
-          </Button>
-          <Button asChild variant="outline" size="sm">
-            <Link href="/reception/file-attente">
-              <UserCheck className="size-4" />
-              File d&apos;attente
-            </Link>
-          </Button>
-          <Button asChild variant="outline" size="sm">
-            <Link href="/reception/factures">
-              <ReceiptText className="size-4" />
-              Factures
             </Link>
           </Button>
         </div>
@@ -104,6 +127,73 @@ export default async function ReceptionDashboardPage() {
             </Card>
           );
         })}
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-[1.3fr_1fr]">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <UserPlus className="text-primary size-4" />
+              Enregistrement rapide
+            </CardTitle>
+            <CardDescription>
+              Créez un dossier en quelques secondes. Les doublons sont détectés automatiquement.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {canCreatePatient ? (
+              <PatientQuickForm />
+            ) : (
+              <p className="text-muted-foreground text-sm">
+                Vous n&apos;avez pas la permission d&apos;enregistrer un patient.
+              </p>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Search className="text-primary size-4" />
+              Rechercher un patient
+            </CardTitle>
+            <CardDescription>Nom, téléphone, email ou numéro de dossier.</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-3">
+            <form method="get" action="/reception/patients" className="flex flex-wrap gap-2">
+              <Input
+                name="q"
+                placeholder="Ex. : Diallo, 77 000 00 00…"
+                aria-label="Rechercher un patient"
+                className="min-w-0 flex-1"
+              />
+              <Button type="submit" variant="outline">
+                <Search className="size-4" />
+                Rechercher
+              </Button>
+            </form>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild size="sm" variant="outline">
+                <Link href="/reception/patients">
+                  <Users className="size-4" />
+                  Tous les patients
+                </Link>
+              </Button>
+              <Button asChild size="sm" variant="outline">
+                <Link href="/reception/file-attente">
+                  <UserCheck className="size-4" />
+                  File d&apos;attente
+                </Link>
+              </Button>
+              <Button asChild size="sm" variant="outline">
+                <Link href="/reception/caisse">
+                  <ReceiptText className="size-4" />
+                  Caisse
+                </Link>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
       <Card>
@@ -153,6 +243,46 @@ export default async function ReceptionDashboardPage() {
               ))}
             </ul>
           )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Wallet className="text-primary size-4" />
+            Soldes à encaisser
+          </CardTitle>
+          <CardDescription>Factures avec un reste à payer.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {outstanding.length === 0 ? (
+            <p className="text-muted-foreground text-sm">Aucun solde en attente.</p>
+          ) : (
+            <ul className="divide-y">
+              {outstanding.map((invoice) => (
+                <li key={invoice.id}>
+                  <Link
+                    href={`/reception/factures/${invoice.id}`}
+                    className="hover:bg-accent -mx-2 flex flex-wrap items-center justify-between gap-3 rounded-md px-2 py-3 transition-colors"
+                  >
+                    <div className="grid gap-0.5">
+                      <span className="text-sm font-medium">{invoice.invoice_number}</span>
+                      <span className="text-muted-foreground text-xs">
+                        {invoice.patient
+                          ? `${invoice.patient.first_name} ${invoice.patient.last_name}`
+                          : "Patient"}
+                        {` · reste ${formatXof(invoice.balance_xof)}`}
+                      </span>
+                    </div>
+                    <span className="text-sm font-medium">{formatXof(invoice.total_xof)}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Button asChild size="sm" variant="outline" className="mt-3">
+            <Link href="/reception/factures?statut=unpaid">Voir toutes les factures</Link>
+          </Button>
         </CardContent>
       </Card>
 

@@ -18,6 +18,8 @@ import {
 import { FormAlert } from "@/components/auth/form-alert";
 import { AppointmentStatusBadge } from "@/components/patient/appointment-status-badge";
 import { InvoiceStatusBadge } from "@/components/reception/invoice-status-badge";
+import { ConfirmSubmitButton } from "@/components/shared/confirm-submit-button";
+import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { setPatientArchiveFormAction } from "@/lib/actions/patients";
@@ -46,7 +48,7 @@ function whatsAppLink(phone: string, message: string): string {
   return `https://wa.me/${normalized}?text=${encodeURIComponent(message)}`;
 }
 
-type SearchParams = { cree?: string; rdv?: string; erreur?: string };
+type SearchParams = { cree?: string; rdv?: string; doublon?: string; erreur?: string };
 
 export default async function ReceptionPatientPage({
   params,
@@ -120,21 +122,26 @@ export default async function ReceptionPatientPage({
                   <input type="hidden" name="patientId" value={patient.id} />
                   <input type="hidden" name="archived" value="false" />
                   <input type="hidden" name="redirectTo" value={`/reception/patients/${patient.id}`} />
-                  <Button type="submit" size="sm" variant="outline">
+                  <SubmitButton size="sm" variant="outline" pendingLabel="Restauration…">
                     <ArchiveRestore className="size-4" />
                     Restaurer
-                  </Button>
+                  </SubmitButton>
                 </form>
               ) : null
             ) : session.permissions.includes("patients.delete") ? (
               <form action={setPatientArchiveFormAction}>
                 <input type="hidden" name="patientId" value={patient.id} />
                 <input type="hidden" name="archived" value="true" />
-                <input type="hidden" name="redirectTo" value={`/reception/patients/${patient.id}`} />
-                <Button type="submit" size="sm" variant="outline">
+                <input type="hidden" name="redirectTo" value="/reception/patients?archive=1" />
+                <ConfirmSubmitButton
+                  size="sm"
+                  variant="outline"
+                  message="Supprimer ce patient ? Il sera archivé et retiré des listes actives."
+                  pendingLabel="Suppression…"
+                >
                   <Archive className="size-4" />
-                  Archiver
-                </Button>
+                  Supprimer
+                </ConfirmSubmitButton>
               </form>
             ) : null}
           </div>
@@ -143,6 +150,12 @@ export default async function ReceptionPatientPage({
 
       {query.cree ? <FormAlert variant="success" message="Le dossier patient a été créé." /> : null}
       {query.rdv ? <FormAlert variant="success" message="Le rendez-vous a été enregistré." /> : null}
+      {query.doublon ? (
+        <FormAlert
+          variant="error"
+          message="Ce patient existe déjà. Aucun doublon n'a été créé."
+        />
+      ) : null}
       {query.erreur ? <FormAlert variant="error" message={query.erreur} /> : null}
 
       <div className="grid gap-6 lg:grid-cols-[1fr_1.4fr]">

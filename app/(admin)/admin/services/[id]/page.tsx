@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronLeft, ClipboardList, ExternalLink, Stethoscope } from "lucide-react";
+import { ChevronLeft, ClipboardList, ExternalLink, Stethoscope, Trash2 } from "lucide-react";
 
 import { FormAlert } from "@/components/auth/form-alert";
 import { AccountStatusBadge } from "@/components/admin/user-badges";
 import { ServiceForm } from "@/components/admin/service-form";
+import { ConfirmSubmitButton } from "@/components/shared/confirm-submit-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { deleteServiceFormAction } from "@/lib/actions/admin-catalog";
 import { requireRole } from "@/lib/auth/session";
 import { getAllSpecialties, getAdminServiceDetail } from "@/lib/services/admin-catalog";
 import { formatDate, formatXof } from "@/lib/utils/format";
@@ -150,6 +152,34 @@ export default async function AdminServicePage({
                   ))}
                 </ul>
               )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Trash2 className="text-destructive size-4" />
+                Supprimer le service
+              </CardTitle>
+              <CardDescription>
+                S&apos;il est déjà utilisé dans des rendez-vous ou factures, il sera désactivé
+                au lieu d&apos;être supprimé.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form action={deleteServiceFormAction}>
+                <input type="hidden" name="serviceId" value={service.id} />
+                <input type="hidden" name="redirectTo" value={redirectTo} />
+                <ConfirmSubmitButton
+                  variant="destructive"
+                  size="sm"
+                  message="Supprimer ce service ? S'il est utilisé, il sera désactivé."
+                  pendingLabel="Suppression…"
+                >
+                  <Trash2 className="size-4" />
+                  Supprimer ce service
+                </ConfirmSubmitButton>
+              </form>
             </CardContent>
           </Card>
         </div>
