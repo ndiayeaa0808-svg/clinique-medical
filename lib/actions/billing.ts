@@ -88,8 +88,85 @@ export async function createInvoiceFormAction(formData: FormData): Promise<void>
   redirect(`/reception/factures/${data.id}?cree=1`);
 }
 
-export async function recordPaymentFormAction(formData: FormData): Promise<void> {
-  const invoiceId = read(formData, "invoiceId");
+const quickPaySchema = z.object({
+  patientId: z.string().regex(/^[0-9a-f-]{36}$/i, "Patient invalide"),
+  serviceId: z.string().regex(/^[0-9a-f-]{36}$/i, "Prestation invalide"),
+  quantity: z.coerce.number().int().min(1).max(50).default(1),
+  amountXof: z.coerce.number({ message: "Montant invalide" }).int().min(1, "Montant invalide"),
+  method: z.enum(["cash", "wave", "orange_money", "other"]),
+  reference: z.string().trim().max(120).optional().or(z.literal("")),
+});
+
+/**
+ * Encaissement express : crée la facture ET enregistre le paiement en une seule
+ * action, puis redirige vers le ticket de caisse (imprimable en thermique).
+ */
+export async function quickPayFormAction(formData: FormData): Promise<void> {
+  const patientId = read(formData, "patientId");
+  const redirectTo = safeReceptionPath(
+    `/reception/guichet/${patientId}`,
+    "/reception/guichet",
+  );
+
+  const parsed = quickPaySchema.safeParse({
+    patientId,
+    serviceId: read(formData, "serviceId"),
+    quantity: read(formData, "quantity") || "1",
+    amountXof: read(formData, "amountXof"),
+    method: read(formData, "method") || "cash",
+    reference: read(formData, "reference"),
+  });
+
+  if (!parsed.success) {
+    redirectWithError(redirectTo, firstError(toFieldErrors(parsed.error)));
+  }
+
+  await requireReceptionOrError(redirectTo);
+
+  const supabase = await createClient();
+
+  const { data: invoice, error: invoiceError } = await supabase.rpc("staff_create_invoice", {
+    p_patient_id: parsed.data.patientId,
+    p_service_id: parsed.data.serviceId,
+    p_quantity: parsed.data.quantity,
+    p_discount_xof: 0,
+    p_due_days: 0,
+  });
+
+  if (invoiceError || !invoice) {
+    redirectWithError(redirectTo, invoiceError?.message ?? "Impossible de créer la facture.");
+  }
+
+  const { data: payment, error: paymentError } = await supabase.rpc("record_invoice_payment", {
+    p_invoice_id: invoice.id,
+    p_amount_xof: parsed.data.amountXof,
+    p_method: parsed.data.method as PaymentMethod,
+    p_reference: parsed.data.reference ? parsed.data.reference : null,
+    p_notes: null,
+  });
+
+  if (paymentError || !payment) {
+    redirectWithError(redirectTo, paymentError?.message ?? "Impossible d'enregistrer le paiement.");
+  }
+
+  for (const path of ["/reception", "/reception/factures", "/reception/caisse", redirectTo]) {
+    revalidatePath(path);
+  }
+
+  const { data: receipt } = await supabase
+    .from("cash_receipts")
+    .select("id")
+    .eq("payment_id", payment.id)
+    .maybeSingle();
+
+  if (receipt?.id) {
+    redirect(`/reception/caisse/${receipt.id}?paiement=1`);
+  }
+
+  redirect(`/reception/factures/${invoice.id}?paiement=1`);
+}
+
+export async function recordPaymentFormAction(formData: FormData): Promise<void> {  const invoiceId = read(formData, "invoiceId");
   const redirectTo = safeReceptionPath(
     `/reception/factures/${invoiceId}`,
     "/reception/factures",

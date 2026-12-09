@@ -171,6 +171,9 @@ export async function createPatientFormAction(formData: FormData): Promise<void>
   }
 
   revalidatePath("/reception/patients");
+  if (read(formData, "redirectMode") === "guichet") {
+    redirect(`/reception/guichet/${data.id}?cree=1`);
+  }
   redirect(`/reception/patients/${data.id}?cree=1`);
 }
 

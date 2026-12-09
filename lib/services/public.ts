@@ -111,6 +111,22 @@ export async function getDoctorIdsForService(serviceId: string): Promise<string[
   return (data ?? []).map((row) => row.doctor_id);
 }
 
+/**
+ * Correspondance prestation → praticiens, en une seule requête (évite N appels
+ * au moment de construire le rendez-vous express).
+ */
+export async function getDoctorServiceMap(): Promise<Record<string, string[]>> {
+  const supabase = await createClient();
+
+  const { data } = await supabase.from("doctor_services").select("doctor_id, service_id");
+
+  const map: Record<string, string[]> = {};
+  for (const row of data ?? []) {
+    (map[row.service_id] ??= []).push(row.doctor_id);
+  }
+  return map;
+}
+
 export async function getPublishedBlogPosts(limit = 20): Promise<BlogPostRow[]> {
   const supabase = await createClient();
 

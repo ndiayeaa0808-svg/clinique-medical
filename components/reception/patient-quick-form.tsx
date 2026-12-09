@@ -87,6 +87,7 @@ export function PatientQuickForm() {
       </div>
 
       <input type="hidden" name="patientType" value="permanent" />
+      <input type="hidden" name="redirectMode" value="guichet" />
 
       <div className="flex flex-wrap items-center gap-2">
         <SubmitButton pendingLabel="Création du dossier…">

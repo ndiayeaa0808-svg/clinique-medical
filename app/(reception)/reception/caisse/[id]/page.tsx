@@ -25,7 +25,7 @@ export const metadata: Metadata = {
   title: "Ticket de caisse",
 };
 
-type SearchParams = { annule?: string; erreur?: string };
+type SearchParams = { annule?: string; erreur?: string; paiement?: string };
 
 export default async function CashReceiptPage({
   params,
@@ -57,9 +57,19 @@ export default async function CashReceiptPage({
             Caisse
           </Link>
         </Button>
-        {canPrint ? <PrintButton label="Imprimer (80 mm)" /> : null}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button asChild variant="outline" size="sm">
+            <Link href="/reception/guichet">Guichet express</Link>
+          </Button>
+          {canPrint ? <PrintButton label="Imprimer (80 mm)" /> : null}
+        </div>
       </div>
 
+      {query.paiement ? (
+        <div data-print-hide>
+          <FormAlert variant="success" message="Paiement encaissé et ticket généré." />
+        </div>
+      ) : null}
       {query.annule ? (
         <div data-print-hide>
           <FormAlert variant="success" message="Le ticket a été annulé." />

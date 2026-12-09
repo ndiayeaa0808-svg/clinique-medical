@@ -3,7 +3,6 @@ import Link from "next/link";
 import {
   CalendarCheck,
   CalendarDays,
-  CalendarPlus,
   CheckCircle2,
   Clock,
   ReceiptText,
@@ -71,8 +70,14 @@ export default async function ReceptionDashboardPage() {
           <p className="text-muted-foreground text-sm capitalize">{formatIsoDateLong(today)}</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button asChild size="sm">
+            <Link href="/reception/guichet">
+              <Search className="size-4" />
+              Guichet express
+            </Link>
+          </Button>
           {canCreatePatient ? (
-            <Button asChild size="sm">
+            <Button asChild size="sm" variant="outline">
               <Link href="/reception/patients/nouveau">
                 <UserPlus className="size-4" />
                 Nouveau patient
@@ -80,25 +85,13 @@ export default async function ReceptionDashboardPage() {
             </Button>
           ) : null}
           {canCreateTicket ? (
-            <Button asChild size="sm" variant={canCreatePatient ? "outline" : "default"}>
-              <Link href="/reception/file-attente/nouveau">
+            <Button asChild size="sm" variant="outline">
+              <Link href="/reception/file-attente">
                 <TicketPlus className="size-4" />
-                Ticket d&apos;accueil
+                File d&apos;attente
               </Link>
             </Button>
           ) : null}
-          <Button asChild variant="outline" size="sm">
-            <Link href="/reception/patients">
-              <CalendarPlus className="size-4" />
-              Rendez-vous
-            </Link>
-          </Button>
-          <Button asChild variant="outline" size="sm">
-            <Link href="/reception/factures?statut=unpaid">
-              <Wallet className="size-4" />
-              Encaisser
-            </Link>
-          </Button>
           <Button asChild variant="outline" size="sm">
             <Link href="/reception/planning">
               <CalendarDays className="size-4" />
@@ -158,7 +151,7 @@ export default async function ReceptionDashboardPage() {
             <CardDescription>Nom, téléphone, email ou numéro de dossier.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-3">
-            <form method="get" action="/reception/patients" className="flex flex-wrap gap-2">
+            <form method="get" action="/reception/guichet" className="flex flex-wrap gap-2">
               <Input
                 name="q"
                 placeholder="Ex. : Diallo, 77 000 00 00…"
