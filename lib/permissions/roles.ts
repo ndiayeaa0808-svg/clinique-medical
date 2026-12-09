@@ -75,6 +75,13 @@ export const AUTH_ROUTES = [
   "/reinitialiser-mot-de-passe",
 ] as const;
 
+/** Page accessible même avec une session active (session de récupération). */
+export const PASSWORD_RESET_ROUTE = "/reinitialiser-mot-de-passe";
+
+export function isPasswordResetRoute(pathname: string): boolean {
+  return pathname === PASSWORD_RESET_ROUTE;
+}
+
 export const ACCESS_DENIED_ROUTE = "/acces-refuse";
 
 export function isAuthRoute(pathname: string): boolean {

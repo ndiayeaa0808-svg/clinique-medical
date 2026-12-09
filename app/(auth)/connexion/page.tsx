@@ -17,6 +17,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
   const next = typeof params.next === "string" ? params.next : undefined;
   const passwordReset = params.reset === "success";
   const sessionExpired = params.expire === "1";
+  const linkError = params.error === "auth";
 
   return (
     <Card>
@@ -41,6 +42,12 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
           <FormAlert
             variant="error"
             message="Votre session a expiré après une période d'inactivité. Reconnectez-vous."
+          />
+        ) : null}
+        {linkError ? (
+          <FormAlert
+            variant="error"
+            message="Le lien de réinitialisation est invalide ou expiré. Demandez-en un nouveau."
           />
         ) : null}
         <SignInForm redirectTo={next} />

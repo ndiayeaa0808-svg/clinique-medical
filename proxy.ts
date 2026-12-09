@@ -4,6 +4,7 @@ import { isSupabaseConfigured } from "@/lib/env";
 import {
   ACCESS_DENIED_ROUTE,
   AUTH_ROUTES,
+  isPasswordResetRoute,
   isStaffRole,
   pickPrimaryRole,
   ROLE_HOME,
@@ -64,6 +65,13 @@ export async function proxy(request: NextRequest) {
       return getResponse();
     }
     return redirectTo(request, "/connexion", pathname);
+  }
+
+  // La page de réinitialisation doit rester accessible avec la session de
+  // récupération créée par le lien email (sinon la redirection par rôle
+  // empêche l'utilisateur de définir son nouveau mot de passe).
+  if (isPasswordResetRoute(pathname)) {
+    return getResponse();
   }
 
   // Le rôle n'est nécessaire que pour rediriger un utilisateur déjà connecté

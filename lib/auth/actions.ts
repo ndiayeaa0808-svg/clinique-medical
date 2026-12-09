@@ -1,5 +1,6 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
@@ -42,6 +43,22 @@ function safeRedirectPath(value: string): string | null {
     return null;
   }
   return value;
+}
+
+/**
+ * URL publique de l'application, déduite de la requête (fiable en production
+ * même si NEXT_PUBLIC_APP_URL n'est pas défini sur l'hébergeur). Utile pour
+ * construire le lien de retour des emails de réinitialisation.
+ */
+async function resolveAppBaseUrl(): Promise<string> {
+  const headerStore = await headers();
+  const host = headerStore.get("x-forwarded-host") ?? headerStore.get("host");
+  if (!host) {
+    return publicEnv.appUrl.replace(/\/$/, "");
+  }
+  const isLocal = host.startsWith("localhost") || host.startsWith("127.0.0.1");
+  const proto = headerStore.get("x-forwarded-proto") ?? (isLocal ? "http" : "https");
+  return `${proto}://${host}`;
 }
 
 export async function signInAction(
@@ -311,14 +328,18 @@ export async function requestPasswordResetAction(
   }
 
   const supabase = await createClient();
+  const baseUrl = await resolveAppBaseUrl();
+  const callbackUrl = new URL(`${baseUrl}/api/auth/callback`);
+  callbackUrl.searchParams.set("next", "/reinitialiser-mot-de-passe");
+
   await supabase.auth.resetPasswordForEmail(parsed.data.email, {
-    redirectTo: `${publicEnv.appUrl}/api/auth/callback?next=/reinitialiser-mot-de-passe`,
+    redirectTo: callbackUrl.toString(),
   });
 
   return {
     status: "success",
     message:
-      "Si un compte existe avec cette adresse, un email de réinitialisation vient d'être envoyé.",
+      "Si un compte existe avec cette adresse, un email de réinitialisation vient d'être envoyé. Pensez à vérifier les indésirables.",
   };
 }
 
@@ -344,6 +365,10 @@ export async function updatePasswordAction(
   }
 
   const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
   const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
 
   if (error) {
@@ -353,6 +378,14 @@ export async function updatePasswordAction(
         "La mise à jour du mot de passe a échoué. Le lien a peut-être expiré, demandez-en un nouveau.",
     };
   }
+
+  if (user) {
+    await supabase.from("profiles").update({ must_change_password: false }).eq("id", user.id);
+  }
+
+  // On ferme la session de récupération : l'utilisateur se reconnecte avec son
+  // nouveau mot de passe, ce qui confirme que celui-ci fonctionne.
+  await supabase.auth.signOut();
 
   redirect("/connexion?reset=success");
 }
