@@ -8,6 +8,7 @@ import { getSessionContext } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import type { AppointmentStatus, SexType } from "@/types/database";
 import {
+  checkInSchema,
   createPatientSchema,
   staffBookAppointmentSchema,
 } from "@/lib/validations/reception";
@@ -61,10 +62,7 @@ export async function receptionUpdateAppointmentStatusFormAction(
   formData: FormData,
 ): Promise<void> {
   const appointmentId = read(formData, "appointmentId");
-  const redirectTo = safeReceptionPath(
-    read(formData, "redirectTo"),
-    "/reception/planning",
-  );
+  const redirectTo = safeReceptionPath(read(formData, "redirectTo"), "/reception/planning");
   const statusParsed = receptionStatusSchema.safeParse(read(formData, "status"));
 
   if (!statusParsed.success || !appointmentId) {
@@ -122,17 +120,14 @@ export async function createPatientFormAction(formData: FormData): Promise<void>
   }
 
   const supabase = await createClient();
-  const { data: duplicates, error: duplicateError } = await supabase.rpc(
-    "find_duplicate_patient",
-    {
-      p_clinic_id: session.profile.clinic_id,
-      p_first_name: parsed.data.firstName,
-      p_last_name: parsed.data.lastName,
-      p_phone: parsed.data.phone ? parsed.data.phone : null,
-      p_email: parsed.data.email ? parsed.data.email : null,
-      p_date_of_birth: parsed.data.dateOfBirth ? parsed.data.dateOfBirth : null,
-    },
-  );
+  const { data: duplicates, error: duplicateError } = await supabase.rpc("find_duplicate_patient", {
+    p_clinic_id: session.profile.clinic_id,
+    p_first_name: parsed.data.firstName,
+    p_last_name: parsed.data.lastName,
+    p_phone: parsed.data.phone ? parsed.data.phone : null,
+    p_email: parsed.data.email ? parsed.data.email : null,
+    p_date_of_birth: parsed.data.dateOfBirth ? parsed.data.dateOfBirth : null,
+  });
 
   if (duplicateError) {
     redirectWithError(redirectTo, "Impossible de vérifier les doublons. Réessayez.");
@@ -175,6 +170,127 @@ export async function createPatientFormAction(formData: FormData): Promise<void>
     redirect(`/reception/guichet/${data.id}?cree=1`);
   }
   redirect(`/reception/patients/${data.id}?cree=1`);
+}
+
+/**
+ * Enregistrement d'un arrivant : crée (ou réutilise) le dossier patient puis
+ * génère la facture de la prestation. Le dossier reste « en attente » dans la
+ * liste d'accueil jusqu'à l'encaissement, avant ou après la consultation.
+ */
+export async function checkInFormAction(formData: FormData): Promise<void> {
+  const redirectTo = "/reception/accueil";
+  const parsed = checkInSchema.safeParse({
+    firstName: read(formData, "firstName"),
+    lastName: read(formData, "lastName"),
+    dateOfBirth: read(formData, "dateOfBirth"),
+    sex: read(formData, "sex") || "unknown",
+    phone: read(formData, "phone"),
+    email: read(formData, "email"),
+    address: read(formData, "address"),
+    emergencyContactName: read(formData, "emergencyContactName"),
+    emergencyContactPhone: read(formData, "emergencyContactPhone"),
+    patientType: read(formData, "patientType") || "permanent",
+    additionalInfo: read(formData, "additionalInfo"),
+    serviceId: read(formData, "serviceId"),
+  });
+
+  if (!parsed.success) {
+    redirectWithError(redirectTo, firstError(toFieldErrors(parsed.error)));
+  }
+
+  const session = await requireReceptionOrError(redirectTo);
+  if (!session.profile.clinic_id) {
+    redirectWithError(redirectTo, "Aucune clinique associée à votre compte.");
+  }
+
+  if (
+    !session.permissions.includes("patients.create") ||
+    !session.permissions.includes("invoices.create")
+  ) {
+    redirectWithError(
+      redirectTo,
+      "Votre compte n'a pas les droits nécessaires pour enregistrer un arrivant.",
+    );
+  }
+
+  const supabase = await createClient();
+
+  const { data: duplicates, error: duplicateError } = await supabase.rpc("find_duplicate_patient", {
+    p_clinic_id: session.profile.clinic_id,
+    p_first_name: parsed.data.firstName,
+    p_last_name: parsed.data.lastName,
+    p_phone: parsed.data.phone ? parsed.data.phone : null,
+    p_email: parsed.data.email ? parsed.data.email : null,
+    p_date_of_birth: parsed.data.dateOfBirth ? parsed.data.dateOfBirth : null,
+  });
+
+  if (duplicateError) {
+    redirectWithError(redirectTo, "Impossible de vérifier les doublons. Réessayez.");
+  }
+
+  let patientId: string | null = duplicates?.[0]?.id ?? null;
+  const usedExisting = Boolean(patientId);
+
+  if (!patientId) {
+    const { data, error } = await supabase
+      .from("patients")
+      .insert({
+        first_name: parsed.data.firstName,
+        last_name: parsed.data.lastName,
+        date_of_birth: parsed.data.dateOfBirth ? parsed.data.dateOfBirth : null,
+        sex: parsed.data.sex as SexType,
+        phone: parsed.data.phone ? parsed.data.phone : null,
+        email: parsed.data.email ? parsed.data.email : null,
+        address: parsed.data.address ? parsed.data.address : null,
+        emergency_contact_name: parsed.data.emergencyContactName
+          ? parsed.data.emergencyContactName
+          : null,
+        emergency_contact_phone: parsed.data.emergencyContactPhone
+          ? parsed.data.emergencyContactPhone
+          : null,
+        patient_type: parsed.data.patientType,
+        additional_info: parsed.data.additionalInfo ? parsed.data.additionalInfo : null,
+        created_by: session.profile.id,
+      })
+      .select("id")
+      .single();
+
+    if (error || !data) {
+      redirectWithError(redirectTo, error?.message ?? "Impossible de créer le patient.");
+    }
+
+    patientId = data.id;
+  }
+
+  const { data: invoice, error: invoiceError } = await supabase.rpc("staff_create_invoice", {
+    p_patient_id: patientId,
+    p_service_id: parsed.data.serviceId,
+    p_quantity: 1,
+    p_discount_xof: 0,
+    p_due_days: 0,
+  });
+
+  if (invoiceError || !invoice) {
+    redirectWithError(redirectTo, invoiceError?.message ?? "Impossible de créer la facture.");
+  }
+
+  for (const path of [
+    "/reception/accueil",
+    "/reception",
+    "/reception/factures",
+    "/reception/patients",
+    `/reception/patients/${patientId}`,
+  ]) {
+    revalidatePath(path);
+  }
+
+  const target = new URL(redirectTo, "http://localhost");
+  target.searchParams.set("ok", "1");
+  target.searchParams.set("facture", invoice.id);
+  if (usedExisting) {
+    target.searchParams.set("existant", "1");
+  }
+  redirect(`${target.pathname}${target.search}`);
 }
 
 export async function staffBookAppointmentFormAction(formData: FormData): Promise<void> {

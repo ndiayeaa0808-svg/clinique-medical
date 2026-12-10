@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
+  Banknote,
   CalendarCheck,
   CalendarDays,
   CheckCircle2,
@@ -21,7 +22,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { requireRole } from "@/lib/auth/session";
+import { PAYMENT_METHOD_LABEL } from "@/lib/billing/status";
 import { getOutstandingInvoices } from "@/lib/services/billing";
+import { getCashSummary } from "@/lib/services/cash";
 import { getQueueBoard } from "@/lib/services/queue";
 import { getReceptionDay } from "@/lib/services/reception";
 import { formatIsoDateLong, formatSlotTime, formatXof, todayInDakar } from "@/lib/utils/format";
@@ -33,10 +36,13 @@ export const metadata: Metadata = {
 export default async function ReceptionDashboardPage() {
   const { profile, permissions } = await requireRole(["receptionist", "admin"]);
   const today = todayInDakar();
-  const [entries, queue, outstanding] = await Promise.all([
+  const canViewRevenue =
+    permissions.includes("revenue.view") || permissions.includes("payments.view");
+  const [entries, queue, outstanding, cash] = await Promise.all([
     getReceptionDay(today),
     getQueueBoard(today),
     getOutstandingInvoices(5),
+    canViewRevenue ? getCashSummary(profile.id) : Promise.resolve(null),
   ]);
 
   const activeAppointments = entries.filter(
@@ -71,6 +77,12 @@ export default async function ReceptionDashboardPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Button asChild size="sm">
+            <Link href="/reception/accueil">
+              <Wallet className="size-4" />
+              Arrivées &amp; encaissement
+            </Link>
+          </Button>
+          <Button asChild size="sm" variant="outline">
             <Link href="/reception/guichet">
               <Search className="size-4" />
               Guichet express
@@ -119,6 +131,63 @@ export default async function ReceptionDashboardPage() {
           );
         })}
       </div>
+
+      {cash ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Banknote className="text-primary size-4" />
+              Encaissements
+            </CardTitle>
+            <CardDescription>
+              Montants confirmés au comptoir, avant ou après la consultation.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4">
+            <div className="grid gap-3 sm:grid-cols-3">
+              {[
+                {
+                  label: "Encaissé aujourd'hui",
+                  value: cash.todayTotal,
+                  count: cash.todayCount,
+                },
+                {
+                  label: "Mes encaissements",
+                  value: cash.myTodayTotal,
+                  count: cash.myTodayCount,
+                },
+                {
+                  label: "Encaissé ce mois",
+                  value: cash.monthTotal,
+                  count: cash.monthCount,
+                },
+              ].map((entry) => (
+                <div key={entry.label} className="bg-muted/40 rounded-lg border p-3">
+                  <p className="text-muted-foreground text-xs">{entry.label}</p>
+                  <p className="text-xl font-semibold">{formatXof(entry.value)}</p>
+                  <p className="text-muted-foreground text-xs">
+                    {entry.count} opération{entry.count > 1 ? "s" : ""}
+                  </p>
+                </div>
+              ))}
+            </div>
+            {cash.todayCount > 0 ? (
+              <div className="flex flex-wrap gap-2 text-xs">
+                {cash.byMethod
+                  .filter((entry) => entry.count > 0)
+                  .map((entry) => (
+                    <span
+                      key={entry.method}
+                      className="bg-background rounded-full border px-2 py-1"
+                    >
+                      {PAYMENT_METHOD_LABEL[entry.method]} · {formatXof(entry.total)}
+                    </span>
+                  ))}
+              </div>
+            ) : null}
+          </CardContent>
+        </Card>
+      ) : null}
 
       <div className="grid gap-6 lg:grid-cols-[1.3fr_1fr]">
         <Card>

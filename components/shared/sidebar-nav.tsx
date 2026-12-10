@@ -60,6 +60,12 @@ export function SidebarNav({
 }) {
   const pathname = usePathname();
 
+  const activeHref = items.reduce<string | null>((best, item) => {
+    const matches = pathname === item.href || pathname.startsWith(`${item.href}/`);
+    if (!matches) return best;
+    return !best || item.href.length > best.length ? item.href : best;
+  }, null);
+
   return (
     <nav
       aria-label={label}
@@ -69,7 +75,7 @@ export function SidebarNav({
       )}
     >
       {items.map((item) => {
-        const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+        const active = activeHref === item.href;
         const Icon = ICONS[item.icon];
 
         return (

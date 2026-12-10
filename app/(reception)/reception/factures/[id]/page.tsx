@@ -1,16 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronLeft, CreditCard, ReceiptText } from "lucide-react";
+import { Ban, ChevronLeft, CreditCard, ReceiptText } from "lucide-react";
 
 import { FormAlert } from "@/components/auth/form-alert";
 import { InvoiceStatusBadge } from "@/components/reception/invoice-status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ConfirmSubmitButton } from "@/components/shared/confirm-submit-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { recordPaymentFormAction } from "@/lib/actions/billing";
+import { cancelInvoiceFormAction, recordPaymentFormAction } from "@/lib/actions/billing";
 import { requireRole } from "@/lib/auth/session";
 import { PAYMENT_METHOD_LABEL, PAYMENT_STATUS_LABEL } from "@/lib/billing/status";
 import { getInvoiceDetail } from "@/lib/services/billing";
@@ -20,7 +21,7 @@ export const metadata: Metadata = {
   title: "Facture",
 };
 
-type SearchParams = { cree?: string; paiement?: string; erreur?: string };
+type SearchParams = { cree?: string; paiement?: string; annulee?: string; erreur?: string };
 
 const PAYMENT_METHODS = ["cash", "wave", "orange_money", "other"] as const;
 
@@ -31,7 +32,7 @@ export default async function InvoiceDetailPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<SearchParams>;
 }) {
-  await requireRole(["receptionist", "admin"]);
+  const session = await requireRole(["receptionist", "admin"]);
   const { id } = await params;
   const query = await searchParams;
   const detail = await getInvoiceDetail(id);
@@ -41,10 +42,10 @@ export default async function InvoiceDetailPage({
   }
 
   const { invoice, items, payments, patient, doctorName } = detail;
-  const canPay =
-    invoice.balance_xof > 0 &&
-    invoice.status !== "cancelled" &&
-    invoice.status !== "refunded";
+  const isOpen = invoice.status !== "cancelled" && invoice.status !== "refunded";
+  const canPay = invoice.balance_xof > 0 && isOpen;
+  const canCancel =
+    isOpen && invoice.amount_paid_xof === 0 && session.permissions.includes("invoices.cancel");
 
   return (
     <div className="grid gap-6">
@@ -85,6 +86,7 @@ export default async function InvoiceDetailPage({
       {query.paiement ? (
         <FormAlert variant="success" message="Le paiement a été enregistré." />
       ) : null}
+      {query.annulee ? <FormAlert variant="success" message="La facture a été annulée." /> : null}
       {query.erreur ? <FormAlert variant="error" message={query.erreur} /> : null}
 
       <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
@@ -96,7 +98,10 @@ export default async function InvoiceDetailPage({
           <CardContent className="grid gap-4">
             <ul className="divide-y">
               {items.map((item) => (
-                <li key={item.id} className="flex items-start justify-between gap-3 py-2 first:pt-0">
+                <li
+                  key={item.id}
+                  className="flex items-start justify-between gap-3 py-2 first:pt-0"
+                >
                   <div className="grid gap-0.5">
                     <span className="text-sm font-medium">{item.description}</span>
                     <span className="text-muted-foreground text-xs">
@@ -141,9 +146,7 @@ export default async function InvoiceDetailPage({
                   <CreditCard className="text-primary size-4" />
                   Encaisser
                 </CardTitle>
-                <CardDescription>
-                  Solde restant : {formatXof(invoice.balance_xof)}.
-                </CardDescription>
+                <CardDescription>Solde restant : {formatXof(invoice.balance_xof)}.</CardDescription>
               </CardHeader>
               <CardContent>
                 <form action={recordPaymentFormAction} className="grid gap-4">
@@ -230,6 +233,42 @@ export default async function InvoiceDetailPage({
               )}
             </CardContent>
           </Card>
+
+          {canCancel ? (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Ban className="text-destructive size-4" />
+                  Annuler la facture
+                </CardTitle>
+                <CardDescription>
+                  Possible uniquement tant qu&apos;aucun paiement n&apos;a été encaissé.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form action={cancelInvoiceFormAction} className="grid gap-3">
+                  <input type="hidden" name="invoiceId" value={invoice.id} />
+                  <input
+                    type="hidden"
+                    name="redirectTo"
+                    value={`/reception/factures/${invoice.id}`}
+                  />
+                  <div className="grid gap-2">
+                    <Label htmlFor="reason">Motif (optionnel)</Label>
+                    <Input id="reason" name="reason" maxLength={300} />
+                  </div>
+                  <ConfirmSubmitButton
+                    message="Annuler définitivement cette facture ?"
+                    variant="destructive"
+                    size="sm"
+                    className="w-fit"
+                  >
+                    Annuler la facture
+                  </ConfirmSubmitButton>
+                </form>
+              </CardContent>
+            </Card>
+          ) : null}
         </div>
       </div>
     </div>

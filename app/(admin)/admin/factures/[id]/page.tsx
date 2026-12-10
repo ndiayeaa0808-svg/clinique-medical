@@ -1,11 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronLeft, ReceiptText } from "lucide-react";
+import { Ban, ChevronLeft, ReceiptText } from "lucide-react";
 
+import { FormAlert } from "@/components/auth/form-alert";
 import { InvoiceStatusBadge } from "@/components/reception/invoice-status-badge";
+import { ConfirmSubmitButton } from "@/components/shared/confirm-submit-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { cancelInvoiceFormAction } from "@/lib/actions/billing";
 import { requireRole } from "@/lib/auth/session";
 import { PAYMENT_METHOD_LABEL, PAYMENT_STATUS_LABEL } from "@/lib/billing/status";
 import { getInvoiceDetail } from "@/lib/services/billing";
@@ -15,13 +20,18 @@ export const metadata: Metadata = {
   title: "Facture",
 };
 
+type SearchParams = { annulee?: string; erreur?: string };
+
 export default async function AdminInvoiceDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<SearchParams>;
 }) {
-  await requireRole("admin");
+  const session = await requireRole("admin");
   const { id } = await params;
+  const query = await searchParams;
   const detail = await getInvoiceDetail(id);
 
   if (!detail) {
@@ -29,6 +39,9 @@ export default async function AdminInvoiceDetailPage({
   }
 
   const { invoice, items, payments, patient, doctorName } = detail;
+  const isOpen = invoice.status !== "cancelled" && invoice.status !== "refunded";
+  const canCancel =
+    isOpen && invoice.amount_paid_xof === 0 && session.permissions.includes("invoices.cancel");
 
   return (
     <div className="grid gap-6">
@@ -58,6 +71,9 @@ export default async function AdminInvoiceDetailPage({
           <InvoiceStatusBadge status={invoice.status} />
         </div>
       </div>
+
+      {query.annulee ? <FormAlert variant="success" message="La facture a été annulée." /> : null}
+      {query.erreur ? <FormAlert variant="error" message={query.erreur} /> : null}
 
       <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <Card>
@@ -108,41 +124,75 @@ export default async function AdminInvoiceDetailPage({
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Paiements</CardTitle>
-            <CardDescription>
-              Consultation seule : l&apos;encaissement se fait à la réception.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {payments.length === 0 ? (
-              <p className="text-muted-foreground text-sm">Aucun paiement enregistré.</p>
-            ) : (
-              <ul className="divide-y">
-                {payments.map((payment) => (
-                  <li
-                    key={payment.id}
-                    className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0"
-                  >
-                    <div className="grid gap-0.5">
-                      <span className="text-sm font-medium">
-                        {formatXof(payment.amount_xof)} · {PAYMENT_METHOD_LABEL[payment.method]}
-                      </span>
+        <div className="grid gap-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Paiements</CardTitle>
+              <CardDescription>
+                Consultation seule : l&apos;encaissement se fait à la réception.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {payments.length === 0 ? (
+                <p className="text-muted-foreground text-sm">Aucun paiement enregistré.</p>
+              ) : (
+                <ul className="divide-y">
+                  {payments.map((payment) => (
+                    <li
+                      key={payment.id}
+                      className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0"
+                    >
+                      <div className="grid gap-0.5">
+                        <span className="text-sm font-medium">
+                          {formatXof(payment.amount_xof)} · {PAYMENT_METHOD_LABEL[payment.method]}
+                        </span>
+                        <span className="text-muted-foreground text-xs">
+                          {formatDate(payment.paid_at)}
+                          {payment.reference ? ` · ${payment.reference}` : ""}
+                        </span>
+                      </div>
                       <span className="text-muted-foreground text-xs">
-                        {formatDate(payment.paid_at)}
-                        {payment.reference ? ` · ${payment.reference}` : ""}
+                        {PAYMENT_STATUS_LABEL[payment.status]}
                       </span>
-                    </div>
-                    <span className="text-muted-foreground text-xs">
-                      {PAYMENT_STATUS_LABEL[payment.status]}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+
+          {canCancel ? (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Ban className="text-destructive size-4" />
+                  Annuler la facture
+                </CardTitle>
+                <CardDescription>
+                  Possible uniquement tant qu&apos;aucun paiement n&apos;a été encaissé.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form action={cancelInvoiceFormAction} className="grid gap-3">
+                  <input type="hidden" name="invoiceId" value={invoice.id} />
+                  <input type="hidden" name="redirectTo" value={`/admin/factures/${invoice.id}`} />
+                  <div className="grid gap-2">
+                    <Label htmlFor="reason">Motif (optionnel)</Label>
+                    <Input id="reason" name="reason" maxLength={300} />
+                  </div>
+                  <ConfirmSubmitButton
+                    message="Annuler définitivement cette facture ?"
+                    variant="destructive"
+                    size="sm"
+                    className="w-fit"
+                  >
+                    Annuler la facture
+                  </ConfirmSubmitButton>
+                </form>
+              </CardContent>
+            </Card>
+          ) : null}
+        </div>
       </div>
     </div>
   );

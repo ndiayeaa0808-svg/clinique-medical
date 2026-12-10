@@ -164,6 +164,62 @@ export async function getOutstandingInvoices(limit = 5): Promise<OutstandingInvo
   }));
 }
 
+export type PendingInvoice = OutstandingInvoice & {
+  serviceLabel: string | null;
+};
+
+/**
+ * Dossiers « en attente » : factures non soldées, avec la prestation prévue.
+ * Alimente la liste d'accueil où chaque dossier peut être encaissé en un clic.
+ */
+export async function getPendingInvoices(limit = 50): Promise<PendingInvoice[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("invoices")
+    .select("*")
+    .gt("balance_xof", 0)
+    .neq("status", "cancelled")
+    .neq("status", "refunded")
+    .order("issued_at", { ascending: true })
+    .limit(limit);
+
+  const rows = data ?? [];
+  if (rows.length === 0) {
+    return [];
+  }
+
+  const invoiceIds = rows.map((row) => row.id);
+  const patientIds = [...new Set(rows.map((row) => row.patient_id))];
+
+  const [{ data: patients }, { data: items }] = await Promise.all([
+    supabase
+      .from("patients")
+      .select("id, first_name, last_name, patient_number, phone")
+      .in("id", patientIds),
+    supabase
+      .from("invoice_items")
+      .select("invoice_id, description")
+      .in("invoice_id", invoiceIds)
+      .order("description", { ascending: true }),
+  ]);
+
+  const patientById = new Map((patients ?? []).map((patient) => [patient.id, patient]));
+  const labelsByInvoice = new Map<string, string[]>();
+  for (const item of items ?? []) {
+    const labels = labelsByInvoice.get(item.invoice_id) ?? [];
+    if (!labels.includes(item.description)) {
+      labels.push(item.description);
+      labelsByInvoice.set(item.invoice_id, labels);
+    }
+  }
+
+  return rows.map((row) => ({
+    ...row,
+    patient: patientById.get(row.patient_id) ?? null,
+    serviceLabel: labelsByInvoice.get(row.id)?.join(", ") ?? null,
+  }));
+}
+
 export type PaymentListItem = PaymentRow & {
   patient: PatientSummary | null;
   invoiceNumber: string | null;

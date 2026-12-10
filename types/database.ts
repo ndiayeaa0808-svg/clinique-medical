@@ -1,10 +1,4 @@
-﻿export type Json =
-  | string
-  | number
-  | boolean
-  | null
-  | { [key: string]: Json | undefined }
-  | Json[];
+﻿export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
 export type UserRoleDb = "patient" | "doctor" | "receptionist" | "admin";
 export type SexType = "M" | "F" | "other" | "unknown";
@@ -34,12 +28,7 @@ export type AccountStatus = "active" | "disabled" | "blocked" | "suspended";
 export type PatientType = "permanent" | "occasional";
 export type VisitType = "with_appointment" | "walk_in";
 export type QueueTicketStatus =
-  | "waiting"
-  | "called"
-  | "in_consultation"
-  | "completed"
-  | "cancelled"
-  | "no_show";
+  "waiting" | "called" | "in_consultation" | "completed" | "cancelled" | "no_show";
 export type ReceiptStatus = "issued" | "cancelled";
 
 export type ClinicRow = {
@@ -78,7 +67,7 @@ export type ProfileRow = {
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
-}
+};
 
 export type UserRoleRow = {
   id: string;
@@ -87,7 +76,7 @@ export type UserRoleRow = {
   is_active: boolean;
   granted_by: string | null;
   created_at: string;
-}
+};
 
 export type PatientRow = {
   id: string;
@@ -112,7 +101,7 @@ export type PatientRow = {
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
-}
+};
 
 export type DoctorRow = {
   id: string;
@@ -124,7 +113,7 @@ export type DoctorRow = {
   is_active: boolean;
   created_at: string;
   updated_at: string;
-}
+};
 
 export type PublicDoctorRow = {
   id: string;
@@ -136,7 +125,7 @@ export type PublicDoctorRow = {
   specialty_name: string | null;
   specialty_slug: string | null;
   clinic_id: string | null;
-}
+};
 
 export type ReceptionistRow = {
   id: string;
@@ -145,7 +134,7 @@ export type ReceptionistRow = {
   is_active: boolean;
   created_at: string;
   updated_at: string;
-}
+};
 
 export type ClinicSettingsRow = {
   id: string;
@@ -162,7 +151,7 @@ export type ClinicSettingsRow = {
   logo_url: string | null;
   primary_color: string | null;
   updated_at: string;
-}
+};
 
 export type ClinicHourRow = {
   id: string;
@@ -171,7 +160,7 @@ export type ClinicHourRow = {
   open_time: string;
   close_time: string;
   is_closed: boolean;
-}
+};
 
 export type MedicalSpecialtyRow = {
   id: string;
@@ -183,7 +172,7 @@ export type MedicalSpecialtyRow = {
   sort_order: number;
   created_at: string;
   updated_at: string;
-}
+};
 
 export type ServiceRow = {
   id: string;
@@ -198,12 +187,12 @@ export type ServiceRow = {
   sort_order: number;
   created_at: string;
   updated_at: string;
-}
+};
 
 export type DoctorServiceRow = {
   doctor_id: string;
   service_id: string;
-}
+};
 
 export type DoctorScheduleRow = {
   id: string;
@@ -219,7 +208,7 @@ export type DoctorScheduleRow = {
   is_active: boolean;
   created_at: string;
   updated_at: string;
-}
+};
 
 export type DoctorLeaveRow = {
   id: string;
@@ -234,7 +223,7 @@ export type DoctorLeaveRow = {
   decision_note: string | null;
   created_at: string;
   updated_at: string;
-}
+};
 
 export type BlockedSlotRow = {
   id: string;
@@ -244,7 +233,7 @@ export type BlockedSlotRow = {
   reason: string | null;
   created_by: string | null;
   created_at: string;
-}
+};
 
 export type AppointmentRow = {
   id: string;
@@ -262,7 +251,7 @@ export type AppointmentRow = {
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
-}
+};
 
 export type AppointmentStatusHistoryRow = {
   id: string;
@@ -272,7 +261,7 @@ export type AppointmentStatusHistoryRow = {
   changed_by: string | null;
   reason: string | null;
   created_at: string;
-}
+};
 
 export type PatientMedicalRecordRow = {
   id: string;
@@ -286,7 +275,7 @@ export type PatientMedicalRecordRow = {
   updated_by: string | null;
   created_at: string;
   updated_at: string;
-}
+};
 
 export type MedicalConsultationRow = {
   id: string;
@@ -307,7 +296,7 @@ export type MedicalConsultationRow = {
   finalized_by: string | null;
   created_at: string;
   updated_at: string;
-}
+};
 
 export type ConsultationAmendmentRow = {
   id: string;
@@ -317,7 +306,7 @@ export type ConsultationAmendmentRow = {
   previous_snapshot: Json | null;
   new_snapshot: Json | null;
   created_at: string;
-}
+};
 
 export type MedicalNoteRow = {
   id: string;
@@ -329,7 +318,7 @@ export type MedicalNoteRow = {
   is_private: boolean;
   created_at: string;
   updated_at: string;
-}
+};
 
 export type DiagnosisRow = {
   id: string;
@@ -340,7 +329,7 @@ export type DiagnosisRow = {
   description: string | null;
   type: DiagnosisType;
   created_at: string;
-}
+};
 
 export type AllergyRow = {
   id: string;
@@ -352,7 +341,7 @@ export type AllergyRow = {
   is_active: boolean;
   created_at: string;
   updated_at: string;
-}
+};
 
 export type PrescriptionRow = {
   id: string;
@@ -365,7 +354,7 @@ export type PrescriptionRow = {
   pdf_path: string | null;
   created_at: string;
   updated_at: string;
-}
+};
 
 export type PrescriptionItemRow = {
   id: string;
@@ -376,7 +365,7 @@ export type PrescriptionItemRow = {
   duration: string;
   instructions: string | null;
   sort_order: number;
-}
+};
 
 export type MedicalDocumentRow = {
   id: string;
@@ -392,7 +381,7 @@ export type MedicalDocumentRow = {
   is_confidential: boolean;
   created_at: string;
   deleted_at: string | null;
-}
+};
 
 export type InvoiceRow = {
   id: string;
@@ -411,7 +400,7 @@ export type InvoiceRow = {
   created_by: string | null;
   created_at: string;
   updated_at: string;
-}
+};
 
 export type InvoiceItemRow = {
   id: string;
@@ -421,7 +410,7 @@ export type InvoiceItemRow = {
   quantity: number;
   unit_price_xof: number;
   line_total_xof: number;
-}
+};
 
 export type PaymentRow = {
   id: string;
@@ -435,7 +424,7 @@ export type PaymentRow = {
   recorded_by: string | null;
   notes: string | null;
   created_at: string;
-}
+};
 
 export type PaymentTransactionRow = {
   id: string;
@@ -447,7 +436,7 @@ export type PaymentTransactionRow = {
   signature_verified: boolean;
   raw_payload: Json | null;
   created_at: string;
-}
+};
 
 export type RefundRow = {
   id: string;
@@ -457,7 +446,7 @@ export type RefundRow = {
   reason: string | null;
   processed_by: string | null;
   created_at: string;
-}
+};
 
 export type NotificationRow = {
   id: string;
@@ -469,7 +458,7 @@ export type NotificationRow = {
   is_read: boolean;
   read_at: string | null;
   created_at: string;
-}
+};
 
 export type NotificationPreferenceRow = {
   id: string;
@@ -479,7 +468,7 @@ export type NotificationPreferenceRow = {
   reminder_hours_before: number;
   created_at: string;
   updated_at: string;
-}
+};
 
 export type NotificationOutboxRow = {
   id: string;
@@ -493,7 +482,7 @@ export type NotificationOutboxRow = {
   scheduled_for: string;
   sent_at: string | null;
   created_at: string;
-}
+};
 
 export type AuditLogRow = {
   id: string;
@@ -506,7 +495,7 @@ export type AuditLogRow = {
   user_agent: string | null;
   metadata: Json | null;
   created_at: string;
-}
+};
 
 export type ConsentRecordRow = {
   id: string;
@@ -518,7 +507,7 @@ export type ConsentRecordRow = {
   revoked_at: string | null;
   ip: string | null;
   created_at: string;
-}
+};
 
 export type PublicPageRow = {
   id: string;
@@ -532,7 +521,7 @@ export type PublicPageRow = {
   updated_by: string | null;
   created_at: string;
   updated_at: string;
-}
+};
 
 export type BlogPostRow = {
   id: string;
@@ -548,7 +537,7 @@ export type BlogPostRow = {
   seo_description: string | null;
   created_at: string;
   updated_at: string;
-}
+};
 
 export type ContactMessageRow = {
   id: string;
@@ -559,7 +548,7 @@ export type ContactMessageRow = {
   message: string;
   status: ContactStatus;
   created_at: string;
-}
+};
 
 export type PermissionRow = {
   permission_key: string;
@@ -568,14 +557,14 @@ export type PermissionRow = {
   description: string | null;
   sort_order: number;
   created_at: string;
-}
+};
 
 export type RolePermissionRow = {
   role: UserRoleDb;
   permission_key: string;
   allowed: boolean;
   updated_at: string;
-}
+};
 
 export type UserPermissionRow = {
   user_id: string;
@@ -584,7 +573,7 @@ export type UserPermissionRow = {
   granted_by: string | null;
   created_at: string;
   updated_at: string;
-}
+};
 
 export type QueueTicketRow = {
   id: string;
@@ -606,7 +595,7 @@ export type QueueTicketRow = {
   notes: string | null;
   created_at: string;
   updated_at: string;
-}
+};
 
 export type CashReceiptRow = {
   id: string;
@@ -626,7 +615,7 @@ export type CashReceiptRow = {
   notes: string | null;
   created_at: string;
   updated_at: string;
-}
+};
 
 export type ExpenseRow = {
   id: string;
@@ -638,7 +627,7 @@ export type ExpenseRow = {
   notes: string | null;
   created_at: string;
   updated_at: string;
-}
+};
 
 type Table<Row, Insert, Update> = {
   Row: Row;
@@ -785,7 +774,14 @@ export type Database = {
       >;
       clinic_settings: Table<
         ClinicSettingsRow,
-        Partial<Omit<ClinicSettingsRow, "id">> & { id?: string; name: string; city?: string; country?: string; timezone?: string; currency?: string },
+        Partial<Omit<ClinicSettingsRow, "id">> & {
+          id?: string;
+          name: string;
+          city?: string;
+          country?: string;
+          timezone?: string;
+          currency?: string;
+        },
         Partial<Omit<ClinicSettingsRow, "id">>
       >;
       clinic_hours: Table<
@@ -1286,16 +1282,8 @@ export type Database = {
         Partial<UserPermissionRow>,
         Partial<UserPermissionRow>
       >;
-      queue_tickets: Table<
-        QueueTicketRow,
-        Partial<QueueTicketRow>,
-        Partial<QueueTicketRow>
-      >;
-      cash_receipts: Table<
-        CashReceiptRow,
-        Partial<CashReceiptRow>,
-        Partial<CashReceiptRow>
-      >;
+      queue_tickets: Table<QueueTicketRow, Partial<QueueTicketRow>, Partial<QueueTicketRow>>;
+      cash_receipts: Table<CashReceiptRow, Partial<CashReceiptRow>, Partial<CashReceiptRow>>;
       expenses: Table<ExpenseRow, Partial<ExpenseRow>, Partial<ExpenseRow>>;
     };
     Functions: {
@@ -1438,6 +1426,13 @@ export type Database = {
           p_notes?: string | null;
         };
         Returns: PaymentRow;
+      };
+      cancel_invoice: {
+        Args: {
+          p_invoice_id: string;
+          p_reason?: string | null;
+        };
+        Returns: InvoiceRow;
       };
       start_consultation: {
         Args: { p_appointment_id: string };

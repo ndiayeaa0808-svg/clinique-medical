@@ -2,6 +2,7 @@ import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { Bell, HeartPulse, LogOut } from "lucide-react";
 
+import { InstallAppButton } from "@/components/shared/install-app-button";
 import { NotificationBell } from "@/components/shared/notification-bell";
 import { SessionInactivity } from "@/components/shared/session-inactivity";
 import { SidebarNav } from "@/components/shared/sidebar-nav";
@@ -61,6 +62,7 @@ export async function DashboardShell({
             <span className="truncate">[NOM_CLINIQUE]</span>
           </Link>
           <div className="ml-auto flex items-center gap-3">
+            <InstallAppButton />
             <ThemeToggle />
             <Suspense
               fallback={

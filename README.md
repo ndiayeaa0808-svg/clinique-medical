@@ -184,6 +184,9 @@ garanties par des fonctions `security definer` et la RLS, pas seulement par l'in
 Un compte avec le rôle `receptionist` accède à :
 
 - **Tableau de bord** (`/reception`) : indicateurs du jour et salle d'attente.
+- **Accueil / arrivées** (`/reception/accueil`) : enregistrement d'un arrivant (identité +
+  prestation prévue, doublons détectés), facture placée « en attente », puis encaissement
+  en un clic du solde restant, avant ou après la consultation.
 - **Planning** (`/reception/planning`) : tous les rendez-vous du jour (tous praticiens),
   avec navigation par date, confirmation, arrivée, absence et annulation.
 - **File d'attente** (`/reception/file-attente`) : patients arrivés ou en consultation,

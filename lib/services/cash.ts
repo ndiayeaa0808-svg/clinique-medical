@@ -1,13 +1,99 @@
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
-import { addDaysToIsoDate } from "@/lib/utils/format";
+import { addDaysToIsoDate, todayInDakar } from "@/lib/utils/format";
 import type {
   CashReceiptRow,
   InvoiceRow,
   PatientRow,
+  PaymentMethod,
   ReceiptStatus,
 } from "@/types/database";
+
+const PAYMENT_METHODS: readonly PaymentMethod[] = ["cash", "wave", "orange_money", "other"];
+
+export type PaymentMethodTotal = {
+  method: PaymentMethod;
+  total: number;
+  count: number;
+};
+
+export type CashSummary = {
+  todayTotal: number;
+  todayCount: number;
+  myTodayTotal: number;
+  myTodayCount: number;
+  monthTotal: number;
+  monthCount: number;
+  byMethod: PaymentMethodTotal[];
+};
+
+/**
+ * Aperçu des encaissements pour le comptoir : total du jour, part de
+ * l'utilisateur connecté et cumul du mois en cours.
+ */
+export async function getCashSummary(userId?: string): Promise<CashSummary> {
+  const supabase = await createClient();
+  const today = todayInDakar();
+  const todayStart = `${today}T00:00:00.000Z`;
+  const tomorrowStart = `${addDaysToIsoDate(today, 1)}T00:00:00.000Z`;
+  const monthStart = `${today.slice(0, 7)}-01T00:00:00.000Z`;
+
+  const [todayResult, monthResult] = await Promise.all([
+    supabase
+      .from("payments")
+      .select("amount_xof, method, recorded_by")
+      .eq("status", "confirmed")
+      .gte("paid_at", todayStart)
+      .lt("paid_at", tomorrowStart),
+    supabase
+      .from("payments")
+      .select("amount_xof")
+      .eq("status", "confirmed")
+      .gte("paid_at", monthStart),
+  ]);
+
+  const todayPayments = todayResult.data ?? [];
+  const monthPayments = monthResult.data ?? [];
+
+  const methodMap = new Map<PaymentMethod, { total: number; count: number }>();
+  for (const method of PAYMENT_METHODS) {
+    methodMap.set(method, { total: 0, count: 0 });
+  }
+
+  let todayTotal = 0;
+  let myTodayTotal = 0;
+  let myTodayCount = 0;
+
+  for (const payment of todayPayments) {
+    todayTotal += payment.amount_xof;
+    const entry = methodMap.get(payment.method) ?? { total: 0, count: 0 };
+    entry.total += payment.amount_xof;
+    entry.count += 1;
+    methodMap.set(payment.method, entry);
+
+    if (userId && payment.recorded_by === userId) {
+      myTodayTotal += payment.amount_xof;
+      myTodayCount += 1;
+    }
+  }
+
+  const monthTotal = monthPayments.reduce((sum, payment) => sum + payment.amount_xof, 0);
+
+  return {
+    todayTotal,
+    todayCount: todayPayments.length,
+    myTodayTotal,
+    myTodayCount,
+    monthTotal,
+    monthCount: monthPayments.length,
+    byMethod: PAYMENT_METHODS.map((method) => ({
+      method,
+      total: methodMap.get(method)?.total ?? 0,
+      count: methodMap.get(method)?.count ?? 0,
+    })),
+  };
+}
 
 type PatientSummary = Pick<
   PatientRow,

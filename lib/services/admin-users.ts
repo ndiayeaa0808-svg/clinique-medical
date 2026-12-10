@@ -152,6 +152,36 @@ export async function getAdminUsers(
   }));
 }
 
+/**
+ * Permissions accordées par défaut à chaque rôle actif. Sert à pré-cocher la
+ * matrice lors de la création d'un compte et à déduire les dérogations.
+ */
+export async function getRolePermissionDefaults(
+  roles: readonly UserRoleDb[],
+): Promise<Record<string, string[]>> {
+  const defaults: Record<string, string[]> = {};
+  for (const role of roles) {
+    defaults[role] = [];
+  }
+
+  if (roles.length === 0) {
+    return defaults;
+  }
+
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("role_permissions")
+    .select("role, permission_key")
+    .in("role", roles)
+    .eq("allowed", true);
+
+  for (const row of data ?? []) {
+    (defaults[row.role] ??= []).push(row.permission_key);
+  }
+
+  return defaults;
+}
+
 export async function getAdminUserPermissionState(
   userId: string,
 ): Promise<AdminUserPermissionState> {

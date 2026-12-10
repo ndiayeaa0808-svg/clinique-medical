@@ -51,6 +51,11 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
   ],
   receptionist: [
     {
+      href: "/reception/accueil",
+      label: "Arrivées & encaissement",
+      icon: "user",
+    },
+    {
       href: "/reception",
       label: "Guichet",
       icon: "dashboard",
@@ -70,6 +75,12 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
       href: "/reception",
       label: "Réception · Guichet",
       icon: "dashboard",
+      permission: "queue.view",
+    },
+    {
+      href: "/reception/accueil",
+      label: "Arrivées · encaissement",
+      icon: "user",
       permission: "queue.view",
     },
     {

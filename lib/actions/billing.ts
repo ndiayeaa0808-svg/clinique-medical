@@ -103,10 +103,7 @@ const quickPaySchema = z.object({
  */
 export async function quickPayFormAction(formData: FormData): Promise<void> {
   const patientId = read(formData, "patientId");
-  const redirectTo = safeReceptionPath(
-    `/reception/guichet/${patientId}`,
-    "/reception/guichet",
-  );
+  const redirectTo = safeReceptionPath(`/reception/guichet/${patientId}`, "/reception/guichet");
 
   const parsed = quickPaySchema.safeParse({
     patientId,
@@ -166,11 +163,144 @@ export async function quickPayFormAction(formData: FormData): Promise<void> {
   redirect(`/reception/factures/${invoice.id}?paiement=1`);
 }
 
-export async function recordPaymentFormAction(formData: FormData): Promise<void> {  const invoiceId = read(formData, "invoiceId");
-  const redirectTo = safeReceptionPath(
-    `/reception/factures/${invoiceId}`,
+const payBalanceSchema = z.object({
+  invoiceId: z.string().regex(/^[0-9a-f-]{36}$/i, "Facture invalide"),
+  method: z.enum(["cash", "wave", "orange_money", "other"]),
+});
+
+/**
+ * Encaissement en un clic du solde restant d'une facture « en attente ».
+ * Utilisable avant ou après la consultation, depuis la liste d'accueil.
+ */
+export async function payInvoiceBalanceFormAction(formData: FormData): Promise<void> {
+  const invoiceId = read(formData, "invoiceId");
+  const redirectTo = safeReceptionPath(read(formData, "redirectTo"), "/reception/accueil");
+
+  const parsed = payBalanceSchema.safeParse({
+    invoiceId,
+    method: read(formData, "method") || "cash",
+  });
+
+  if (!parsed.success) {
+    redirectWithError(redirectTo, firstError(toFieldErrors(parsed.error)));
+  }
+
+  await requireReceptionOrError(redirectTo);
+
+  const supabase = await createClient();
+  const { data: invoice, error: readError } = await supabase
+    .from("invoices")
+    .select("id, balance_xof, status")
+    .eq("id", parsed.data.invoiceId)
+    .maybeSingle();
+
+  if (readError || !invoice) {
+    redirectWithError(redirectTo, "Facture introuvable.");
+  }
+
+  if (invoice.balance_xof <= 0) {
+    redirectWithError(redirectTo, "Cette facture est déjà soldée.");
+  }
+
+  const { data: payment, error: paymentError } = await supabase.rpc("record_invoice_payment", {
+    p_invoice_id: invoice.id,
+    p_amount_xof: invoice.balance_xof,
+    p_method: parsed.data.method as PaymentMethod,
+    p_reference: null,
+    p_notes: null,
+  });
+
+  if (paymentError || !payment) {
+    redirectWithError(redirectTo, paymentError?.message ?? "Paiement impossible.");
+  }
+
+  for (const path of [
+    "/reception",
+    "/reception/accueil",
     "/reception/factures",
+    "/reception/caisse",
+    redirectTo,
+  ]) {
+    revalidatePath(path);
+  }
+
+  const { data: receipt } = await supabase
+    .from("cash_receipts")
+    .select("id")
+    .eq("payment_id", payment.id)
+    .maybeSingle();
+
+  if (receipt?.id) {
+    redirect(`/reception/caisse/${receipt.id}?paiement=1`);
+  }
+
+  redirect(`/reception/factures/${invoice.id}?paiement=1`);
+}
+
+function safeBillingPath(value: string, fallback: string): string {
+  return value.startsWith("/reception") || value.startsWith("/admin/factures") ? value : fallback;
+}
+
+const cancelInvoiceSchema = z.object({
+  invoiceId: z.string().regex(/^[0-9a-f-]{36}$/i, "Facture invalide"),
+  reason: z.string().trim().max(300, "Motif trop long (300 caractères max).").optional(),
+});
+
+/**
+ * Annule une facture sans paiement encaissé. Le contrôle d'accès repose sur la
+ * permission `invoices.cancel`, révocable par l'administrateur.
+ */
+export async function cancelInvoiceFormAction(formData: FormData): Promise<void> {
+  const invoiceId = read(formData, "invoiceId");
+  const redirectTo = safeBillingPath(
+    read(formData, "redirectTo"),
+    `/reception/factures/${invoiceId}`,
   );
+
+  const parsed = cancelInvoiceSchema.safeParse({
+    invoiceId,
+    reason: read(formData, "reason"),
+  });
+
+  if (!parsed.success) {
+    redirectWithError(redirectTo, firstError(toFieldErrors(parsed.error)));
+  }
+
+  const session = await getSessionContext();
+  if (!session || !session.permissions.includes("invoices.cancel")) {
+    redirectWithError(redirectTo, "Vous n'êtes pas autorisé à annuler une facture.");
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("cancel_invoice", {
+    p_invoice_id: parsed.data.invoiceId,
+    p_reason: parsed.data.reason ? parsed.data.reason : null,
+  });
+
+  if (error) {
+    redirectWithError(redirectTo, error.message);
+  }
+
+  for (const path of [
+    "/reception",
+    "/reception/accueil",
+    "/reception/factures",
+    "/reception/caisse",
+    "/admin/factures",
+    "/admin/statistiques",
+    redirectTo,
+  ]) {
+    revalidatePath(path);
+  }
+
+  const target = new URL(redirectTo, "http://localhost");
+  target.searchParams.set("annulee", "1");
+  redirect(`${target.pathname}${target.search}`);
+}
+
+export async function recordPaymentFormAction(formData: FormData): Promise<void> {
+  const invoiceId = read(formData, "invoiceId");
+  const redirectTo = safeReceptionPath(`/reception/factures/${invoiceId}`, "/reception/factures");
 
   const parsed = paymentSchema.safeParse({
     invoiceId,
