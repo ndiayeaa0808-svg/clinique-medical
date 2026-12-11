@@ -218,8 +218,7 @@ export function AppointmentExpress({
 
       {selectedService ? (
         <p className="text-muted-foreground text-xs">
-          {selectedService.name} · {selectedService.duration_minutes} min ·{" "}
-          {formatXof(selectedService.price_xof)}
+          {selectedService.name} · {formatXof(selectedService.price_xof)}
         </p>
       ) : null}
 

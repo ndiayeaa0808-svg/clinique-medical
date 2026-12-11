@@ -46,12 +46,6 @@ const priceField = z.coerce
   .min(0, "Le tarif ne peut pas être négatif")
   .max(100_000_000, "Tarif trop élevé");
 
-const durationField = z.coerce
-  .number({ message: "Durée invalide" })
-  .int("Durée invalide")
-  .min(5, "Durée minimale : 5 minutes")
-  .max(480, "Durée maximale : 480 minutes");
-
 export const specialtyCreateSchema = z.object({
   name: z.string().trim().min(2, "Nom requis").max(100, "Nom trop long"),
   slug: slugField,
@@ -71,7 +65,6 @@ export const serviceCreateSchema = z.object({
   description: optionalText(1000, "Description trop longue"),
   specialtyId: optionalUuid,
   priceXof: priceField,
-  durationMinutes: durationField,
   imageUrl: optionalUrl,
   sortOrder: sortOrderField,
   isActive: isActiveField,
@@ -84,7 +77,6 @@ export const serviceUpdateSchema = serviceCreateSchema.extend({
 export const servicePricingSchema = z.object({
   serviceId: uuidField,
   priceXof: priceField,
-  durationMinutes: durationField,
 });
 
 export const catalogStatusFilterSchema = z.enum(["active", "inactive"]).optional();

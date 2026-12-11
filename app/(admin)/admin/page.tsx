@@ -13,7 +13,6 @@ import {
   Settings,
   ShieldCheck,
   Stethoscope,
-  TrendingUp,
   UserCheck,
   Users,
 } from "lucide-react";

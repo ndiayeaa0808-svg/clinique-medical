@@ -8,11 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { requirePermission } from "@/lib/auth/session";
-import { getAdminServices, getAllSpecialties, getCatalogStats } from "@/lib/services/admin-catalog";
+import { getAdminServices, getAdminSpecialties, getCatalogStats } from "@/lib/services/admin-catalog";
 import { formatXof } from "@/lib/utils/format";
 
 export const metadata: Metadata = {
-  title: "Services",
+  title: "Services & spécialités",
 };
 
 const SELECT_CLASS =
@@ -46,7 +46,7 @@ export default async function AdminServicesPage({
 
   const [services, specialties, stats] = await Promise.all([
     getAdminServices({ q: term, specialtyId: specialtyId || undefined, status }),
-    getAllSpecialties(),
+    getAdminSpecialties(),
     getCatalogStats(),
   ]);
 
@@ -56,18 +56,26 @@ export default async function AdminServicesPage({
         <div className="grid gap-1">
           <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
             <ClipboardList className="text-primary size-5" />
-            Services
+            Services & spécialités
           </h1>
           <p className="text-muted-foreground text-sm">
-            Prestations proposées sur le site public et à la réservation.
+            Prestations et spécialités proposées sur le site public et à la réservation.
           </p>
         </div>
-        <Button asChild size="sm">
-          <Link href="/admin/services/nouveau">
-            <Plus className="size-4" />
-            Nouveau service
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild size="sm" variant="outline">
+            <Link href="/admin/specialites/nouveau">
+              <Plus className="size-4" />
+              Nouvelle spécialité
+            </Link>
+          </Button>
+          <Button asChild size="sm">
+            <Link href="/admin/services/nouveau">
+              <Plus className="size-4" />
+              Nouveau service
+            </Link>
+          </Button>
+        </div>
       </div>
 
       {query.erreur ? <FormAlert variant="error" message={query.erreur} /> : null}
@@ -150,6 +158,48 @@ export default async function AdminServicesPage({
 
       <Card>
         <CardHeader>
+          <CardTitle className="text-base">Spécialités</CardTitle>
+          <CardDescription>
+            {specialties.length} spécialité{specialties.length > 1 ? "s" : ""} ·{" "}
+            {stats.activeSpecialties} active{stats.activeSpecialties > 1 ? "s" : ""}.
+            Regroupez les services et associez les praticiens.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {specialties.length === 0 ? (
+            <div className="bg-muted/40 rounded-lg border border-dashed p-6 text-center">
+              <p className="text-sm font-medium">Aucune spécialité.</p>
+              <p className="text-muted-foreground mt-1 text-xs">
+                Créez une spécialité pour classer les services et les médecins.
+              </p>
+            </div>
+          ) : (
+            <ul className="divide-y">
+              {specialties.map((specialty) => (
+                <li key={specialty.id}>
+                  <Link
+                    href={`/admin/specialites/${specialty.id}`}
+                    className="hover:bg-accent -mx-2 flex flex-wrap items-center justify-between gap-3 rounded-md px-2 py-3 transition-colors"
+                  >
+                    <div className="grid min-w-0 gap-0.5">
+                      <span className="truncate text-sm font-medium">{specialty.name}</span>
+                      <span className="text-muted-foreground truncate text-xs">
+                        {specialty.serviceCount} service
+                        {specialty.serviceCount > 1 ? "s" : ""}
+                        {` · ${specialty.doctorCount} médecin${specialty.doctorCount > 1 ? "s" : ""}`}
+                      </span>
+                    </div>
+                    <AccountStatusBadge isActive={specialty.is_active} />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
           <CardTitle className="text-base">Catalogue</CardTitle>
           <CardDescription>
             {services.length} service{services.length > 1 ? "s" : ""} affiché
@@ -177,7 +227,6 @@ export default async function AdminServicesPage({
                       <span className="text-muted-foreground truncate text-xs">
                         {service.specialtyName ?? "Sans spécialité"}
                         {` · ${service.doctorCount} médecin${service.doctorCount > 1 ? "s" : ""}`}
-                        {` · ${service.duration_minutes} min`}
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-3">

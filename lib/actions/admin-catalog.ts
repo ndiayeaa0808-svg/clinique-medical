@@ -93,7 +93,6 @@ export async function createServiceFormAction(formData: FormData): Promise<void>
     description: read(formData, "description"),
     specialtyId: read(formData, "specialtyId"),
     priceXof: read(formData, "priceXof"),
-    durationMinutes: read(formData, "durationMinutes"),
     imageUrl: read(formData, "imageUrl"),
     sortOrder: read(formData, "sortOrder"),
     isActive: read(formData, "isActive"),
@@ -115,7 +114,7 @@ export async function createServiceFormAction(formData: FormData): Promise<void>
       description: parsed.data.description ? parsed.data.description : null,
       specialty_id: parsed.data.specialtyId ? parsed.data.specialtyId : null,
       price_xof: parsed.data.priceXof,
-      duration_minutes: parsed.data.durationMinutes,
+      duration_minutes: 30,
       image_url: parsed.data.imageUrl ? parsed.data.imageUrl : null,
       sort_order: parsed.data.sortOrder,
       is_active: parsed.data.isActive,
@@ -150,7 +149,6 @@ export async function updateServiceFormAction(formData: FormData): Promise<void>
     description: read(formData, "description"),
     specialtyId: read(formData, "specialtyId"),
     priceXof: read(formData, "priceXof"),
-    durationMinutes: read(formData, "durationMinutes"),
     imageUrl: read(formData, "imageUrl"),
     sortOrder: read(formData, "sortOrder"),
     isActive: read(formData, "isActive"),
@@ -172,7 +170,6 @@ export async function updateServiceFormAction(formData: FormData): Promise<void>
       description: parsed.data.description ? parsed.data.description : null,
       specialty_id: parsed.data.specialtyId ? parsed.data.specialtyId : null,
       price_xof: parsed.data.priceXof,
-      duration_minutes: parsed.data.durationMinutes,
       image_url: parsed.data.imageUrl ? parsed.data.imageUrl : null,
       sort_order: parsed.data.sortOrder,
       is_active: parsed.data.isActive,
@@ -197,7 +194,6 @@ export async function updateServicePricingFormAction(formData: FormData): Promis
   const parsed = servicePricingSchema.safeParse({
     serviceId: read(formData, "serviceId"),
     priceXof: read(formData, "priceXof"),
-    durationMinutes: read(formData, "durationMinutes"),
   });
 
   if (!parsed.success) {
@@ -211,7 +207,6 @@ export async function updateServicePricingFormAction(formData: FormData): Promis
     .from("services")
     .update({
       price_xof: parsed.data.priceXof,
-      duration_minutes: parsed.data.durationMinutes,
     })
     .eq("id", parsed.data.serviceId)
     .select("id, slug")

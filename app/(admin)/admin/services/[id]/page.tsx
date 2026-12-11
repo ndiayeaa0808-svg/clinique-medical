@@ -64,8 +64,7 @@ export default async function AdminServicePage({
               <AccountStatusBadge isActive={service.is_active} />
             </div>
             <p className="text-muted-foreground text-sm">
-              {service.specialtyName ?? "Sans spécialité"} · {formatXof(service.price_xof)} ·{" "}
-              {service.duration_minutes} min
+              {service.specialtyName ?? "Sans spécialité"} · {formatXof(service.price_xof)}
             </p>
           </div>
           {service.is_active ? (

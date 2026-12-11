@@ -76,33 +76,18 @@ export function ServiceForm({
         </select>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="grid gap-2">
-          <Label htmlFor="priceXof">Tarif (FCFA)</Label>
-          <Input
-            id="priceXof"
-            name="priceXof"
-            type="number"
-            min={0}
-            max={100000000}
-            step={500}
-            required
-            defaultValue={service?.price_xof ?? 0}
-          />
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor="durationMinutes">Durée (min)</Label>
-          <Input
-            id="durationMinutes"
-            name="durationMinutes"
-            type="number"
-            min={5}
-            max={480}
-            step={5}
-            required
-            defaultValue={service?.duration_minutes ?? 30}
-          />
-        </div>
+      <div className="grid gap-2">
+        <Label htmlFor="priceXof">Tarif (FCFA)</Label>
+        <Input
+          id="priceXof"
+          name="priceXof"
+          type="number"
+          min={0}
+          max={100000000}
+          step={500}
+          required
+          defaultValue={service?.price_xof ?? 0}
+        />
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">

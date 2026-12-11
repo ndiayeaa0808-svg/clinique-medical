@@ -172,7 +172,7 @@ export default async function ReceptionBookingPage({
                         {service.name}
                       </span>
                       <span className="text-muted-foreground text-xs">
-                        {service.duration_minutes} min · {formatXof(service.price_xof)}
+                        {formatXof(service.price_xof)}
                       </span>
                     </div>
                   </Link>
@@ -190,8 +190,7 @@ export default async function ReceptionBookingPage({
           <CardHeader>
             <CardTitle className="text-base">2. Choisir un praticien</CardTitle>
             <CardDescription>
-              {selectedService.name} · {selectedService.duration_minutes} min ·{" "}
-              {formatXof(selectedService.price_xof)}
+              {selectedService.name} · {formatXof(selectedService.price_xof)}
             </CardDescription>
           </CardHeader>
           <CardContent className="grid gap-3">

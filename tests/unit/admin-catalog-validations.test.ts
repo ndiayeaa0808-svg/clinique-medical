@@ -18,7 +18,6 @@ const validService = {
   description: "",
   specialtyId: "",
   priceXof: "25000",
-  durationMinutes: "30",
   imageUrl: "",
   sortOrder: "1",
   isActive: "true",
@@ -118,7 +117,6 @@ describe("serviceCreateSchema", () => {
     expect(result.success).toBe(true);
     if (result.success) {
       expect(result.data.priceXof).toBe(25000);
-      expect(result.data.durationMinutes).toBe(30);
     }
   });
 
@@ -137,11 +135,8 @@ describe("serviceCreateSchema", () => {
     ).toBe(false);
   });
 
-  it("rejette un tarif négatif ou une durée trop courte", () => {
+  it("rejette un tarif négatif", () => {
     expect(serviceCreateSchema.safeParse({ ...validService, priceXof: "-1" }).success).toBe(false);
-    expect(serviceCreateSchema.safeParse({ ...validService, durationMinutes: "1" }).success).toBe(
-      false,
-    );
   });
 
   it("rejette une spécialité invalide", () => {
@@ -160,7 +155,6 @@ describe("serviceUpdateSchema et tarifs", () => {
     const result = servicePricingSchema.safeParse({
       serviceId: uuid,
       priceXof: "15000",
-      durationMinutes: "45",
     });
     expect(result.success).toBe(true);
     if (result.success) {

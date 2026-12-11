@@ -55,13 +55,6 @@ export default async function AdminTariffsPage({
             activeServices.length,
         )
       : 0;
-  const averageDuration =
-    activeServices.length > 0
-      ? Math.round(
-          activeServices.reduce((total, service) => total + service.duration_minutes, 0) /
-            activeServices.length,
-        )
-      : 0;
 
   return (
     <div className="grid gap-6">
@@ -72,7 +65,7 @@ export default async function AdminTariffsPage({
             Tarifs
           </h1>
           <p className="text-muted-foreground text-sm">
-            Modifiez directement le prix et la durée des prestations.
+            Modifiez directement le tarif des prestations.
           </p>
         </div>
         <Button asChild size="sm" variant="outline">
@@ -83,7 +76,7 @@ export default async function AdminTariffsPage({
       {query.erreur ? <FormAlert variant="error" message={query.erreur} /> : null}
       {query.tarif ? <FormAlert variant="success" message="Le tarif a été mis à jour." /> : null}
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <Card className="gap-2 py-4">
           <CardContent className="px-4">
             <p className="text-muted-foreground text-xs">Services affichés</p>
@@ -94,12 +87,6 @@ export default async function AdminTariffsPage({
           <CardContent className="px-4">
             <p className="text-muted-foreground text-xs">Tarif moyen (actifs)</p>
             <p className="text-2xl font-semibold">{formatXof(averagePrice)}</p>
-          </CardContent>
-        </Card>
-        <Card className="gap-2 py-4">
-          <CardContent className="px-4">
-            <p className="text-muted-foreground text-xs">Durée moyenne (actifs)</p>
-            <p className="text-2xl font-semibold">{averageDuration} min</p>
           </CardContent>
         </Card>
       </div>
