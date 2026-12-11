@@ -3,6 +3,7 @@ import Link from "next/link";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 
 import { AppointmentStatusBadge } from "@/components/patient/appointment-status-badge";
+import { AppointmentReminderForm } from "@/components/reception/appointment-reminder-form";
 import { ReceptionStatusActions } from "@/components/reception/appointment-status-actions";
 import { FormAlert } from "@/components/auth/form-alert";
 import { Button } from "@/components/ui/button";
@@ -23,7 +24,7 @@ export const metadata: Metadata = {
   title: "Planning",
 };
 
-type SearchParams = { date?: string; erreur?: string };
+type SearchParams = { date?: string; erreur?: string; rappel?: string };
 
 export default async function ReceptionPlanningPage({
   searchParams,
@@ -67,6 +68,7 @@ export default async function ReceptionPlanningPage({
       </div>
 
       {query.erreur ? <FormAlert variant="error" message={query.erreur} /> : null}
+      {query.rappel ? <FormAlert variant="success" message="Rappel enregistré." /> : null}
 
       <Card>
         <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
@@ -131,6 +133,15 @@ export default async function ReceptionPlanningPage({
                         <span className="text-muted-foreground text-xs">{entry.reason}</span>
                       ) : null}
                     </div>
+                    <AppointmentReminderForm
+                      appointmentId={entry.id}
+                      redirectTo={redirectTo}
+                      phone={entry.patient?.phone ?? null}
+                      patientFirstName={entry.patient?.first_name ?? "patient"}
+                      doctorName={entry.doctorName}
+                      startsAt={entry.starts_at}
+                      reminder={entry.lastReminder}
+                    />
                   </div>
                   <div className="md:justify-self-end">
                     <ReceptionStatusActions

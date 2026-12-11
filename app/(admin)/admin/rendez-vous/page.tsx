@@ -4,6 +4,7 @@ import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 
 import { FormAlert } from "@/components/auth/form-alert";
 import { AppointmentStatusBadge } from "@/components/patient/appointment-status-badge";
+import { AppointmentReminderForm } from "@/components/reception/appointment-reminder-form";
 import { ReceptionStatusActions } from "@/components/reception/appointment-status-actions";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -30,7 +31,7 @@ const STATUSES = Object.keys(APPOINTMENT_STATUS_LABEL) as AppointmentStatus[];
 const SELECT_CLASS =
   "border-input h-9 w-full rounded-md border bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]";
 
-type SearchParams = { date?: string; statut?: string; erreur?: string };
+type SearchParams = { date?: string; statut?: string; erreur?: string; rappel?: string };
 
 function withParams(date: string, statut?: string): string {
   const params = new URLSearchParams({ date });
@@ -103,6 +104,7 @@ export default async function AdminAppointmentsPage({
       </div>
 
       {query.erreur ? <FormAlert variant="error" message={query.erreur} /> : null}
+      {query.rappel ? <FormAlert variant="success" message="Rappel enregistré." /> : null}
 
       <Card>
         <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
@@ -175,6 +177,15 @@ export default async function AdminAppointmentsPage({
                         <span className="text-muted-foreground text-xs">{entry.reason}</span>
                       ) : null}
                     </div>
+                    <AppointmentReminderForm
+                      appointmentId={entry.id}
+                      redirectTo={redirectTo}
+                      phone={entry.patient?.phone ?? null}
+                      patientFirstName={entry.patient?.first_name ?? "patient"}
+                      doctorName={entry.doctorName}
+                      startsAt={entry.starts_at}
+                      reminder={entry.lastReminder}
+                    />
                   </div>
                   <div className="md:justify-self-end">
                     <ReceptionStatusActions

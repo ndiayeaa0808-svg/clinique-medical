@@ -265,6 +265,21 @@ export type AppointmentStatusHistoryRow = {
   created_at: string;
 };
 
+export type ReminderChannel = "call" | "whatsapp";
+
+export type ReminderOutcome = "sent" | "reached" | "no_answer" | "callback";
+
+export type AppointmentReminderRow = {
+  id: string;
+  clinic_id: string;
+  appointment_id: string;
+  channel: ReminderChannel;
+  outcome: ReminderOutcome;
+  notes: string | null;
+  created_by: string | null;
+  created_at: string;
+};
+
 export type PatientMedicalRecordRow = {
   id: string;
   patient_id: string;
@@ -916,6 +931,20 @@ export type Database = {
           created_at?: string;
         },
         Partial<Omit<AppointmentStatusHistoryRow, "id" | "created_at">>
+      >;
+      appointment_reminders: Table<
+        AppointmentReminderRow,
+        {
+          id?: string;
+          clinic_id?: string;
+          appointment_id: string;
+          channel: ReminderChannel;
+          outcome?: ReminderOutcome;
+          notes?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+        },
+        Partial<Omit<AppointmentReminderRow, "id" | "created_at">>
       >;
       patient_medical_records: Table<
         PatientMedicalRecordRow,

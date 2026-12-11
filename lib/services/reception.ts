@@ -2,7 +2,11 @@ import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
 import { addDaysToIsoDate } from "@/lib/utils/format";
-import type { AppointmentRow, PatientRow } from "@/types/database";
+import type {
+  AppointmentReminderRow,
+  AppointmentRow,
+  PatientRow,
+} from "@/types/database";
 
 export type ReceptionAppointment = AppointmentRow & {
   patient: Pick<
@@ -12,6 +16,7 @@ export type ReceptionAppointment = AppointmentRow & {
   doctorName: string | null;
   specialtyName: string | null;
   serviceName: string | null;
+  lastReminder: AppointmentReminderRow | null;
 };
 
 async function enrichAppointments(rows: AppointmentRow[]): Promise<ReceptionAppointment[]> {
@@ -25,26 +30,39 @@ async function enrichAppointments(rows: AppointmentRow[]): Promise<ReceptionAppo
   const serviceIds = [
     ...new Set(rows.map((row) => row.service_id).filter((id): id is string => Boolean(id))),
   ];
+  const appointmentIds = rows.map((row) => row.id);
 
-  const [{ data: patients }, { data: doctors }, servicesResult] = await Promise.all([
-    supabase
-      .from("patients")
-      .select("id, first_name, last_name, patient_number, phone")
-      .in("id", patientIds),
-    supabase
-      .from("v_public_doctors")
-      .select("id, first_name, last_name, specialty_name")
-      .in("id", doctorIds),
-    serviceIds.length > 0
-      ? supabase.from("services").select("id, name").in("id", serviceIds)
-      : Promise.resolve({ data: [] as { id: string; name: string }[] }),
-  ]);
+  const [{ data: patients }, { data: doctors }, servicesResult, remindersResult] =
+    await Promise.all([
+      supabase
+        .from("patients")
+        .select("id, first_name, last_name, patient_number, phone")
+        .in("id", patientIds),
+      supabase
+        .from("v_public_doctors")
+        .select("id, first_name, last_name, specialty_name")
+        .in("id", doctorIds),
+      serviceIds.length > 0
+        ? supabase.from("services").select("id, name").in("id", serviceIds)
+        : Promise.resolve({ data: [] as { id: string; name: string }[] }),
+      supabase
+        .from("appointment_reminders")
+        .select("*")
+        .in("appointment_id", appointmentIds)
+        .order("created_at", { ascending: false }),
+    ]);
 
   const patientById = new Map((patients ?? []).map((patient) => [patient.id, patient]));
   const doctorById = new Map((doctors ?? []).map((doctor) => [doctor.id, doctor]));
   const serviceById = new Map(
     (servicesResult.data ?? []).map((service) => [service.id, service.name]),
   );
+  const lastReminderById = new Map<string, AppointmentReminderRow>();
+  for (const reminder of remindersResult.data ?? []) {
+    if (!lastReminderById.has(reminder.appointment_id)) {
+      lastReminderById.set(reminder.appointment_id, reminder);
+    }
+  }
 
   return rows.map((row) => {
     const doctor = doctorById.get(row.doctor_id);
@@ -54,6 +72,7 @@ async function enrichAppointments(rows: AppointmentRow[]): Promise<ReceptionAppo
       doctorName: doctor ? `Dr ${doctor.first_name} ${doctor.last_name}` : null,
       specialtyName: doctor?.specialty_name ?? null,
       serviceName: row.service_id ? (serviceById.get(row.service_id) ?? null) : null,
+      lastReminder: lastReminderById.get(row.id) ?? null,
     };
   });
 }
