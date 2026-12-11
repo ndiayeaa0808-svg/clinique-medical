@@ -380,7 +380,7 @@ export default async function AdminDashboardPage({
               </Link>
             </Button>
             <Button asChild size="sm" variant="outline">
-              <Link href="/admin/paiements">Paiements</Link>
+              <Link href="/admin/factures#journal-paiements">Paiements</Link>
             </Button>
           </CardContent>
         </Card>

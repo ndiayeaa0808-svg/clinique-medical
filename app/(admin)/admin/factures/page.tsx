@@ -7,16 +7,22 @@ import { InvoiceStatusBadge } from "@/components/reception/invoice-status-badge"
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requirePermission } from "@/lib/auth/session";
-import { getInvoices } from "@/lib/services/billing";
-import { formatDate, formatXof } from "@/lib/utils/format";
+import { PAYMENT_METHOD_LABEL, PAYMENT_STATUS_LABEL } from "@/lib/billing/status";
+import { getInvoices, getPayments } from "@/lib/services/billing";
+import { formatDate, formatDateTime, formatXof } from "@/lib/utils/format";
 import { invoiceStatusFilterSchema } from "@/lib/validations/billing";
-import type { InvoiceStatus } from "@/types/database";
+import type { InvoiceStatus, PaymentMethod, PaymentStatus } from "@/types/database";
 
 export const metadata: Metadata = {
-  title: "Factures",
+  title: "Factures & paiements",
 };
 
-type SearchParams = { statut?: string; erreur?: string };
+type SearchParams = {
+  statut?: string;
+  erreur?: string;
+  moyen?: string;
+  paiement?: string;
+};
 
 const FILTERS: { label: string; value?: InvoiceStatus }[] = [
   { label: "Toutes" },
@@ -24,6 +30,24 @@ const FILTERS: { label: string; value?: InvoiceStatus }[] = [
   { label: "Partielles", value: "partially_paid" },
   { label: "Payées", value: "paid" },
 ];
+
+const PAYMENT_STATUSES: readonly PaymentStatus[] = ["pending", "confirmed", "failed", "refunded"];
+const PAYMENT_METHODS: readonly PaymentMethod[] = ["cash", "wave", "orange_money", "other"];
+
+const SELECT_CLASS =
+  "border-input h-9 rounded-md border bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]";
+
+function parsePaymentStatus(value: string | undefined): PaymentStatus | undefined {
+  return value && PAYMENT_STATUSES.includes(value as PaymentStatus)
+    ? (value as PaymentStatus)
+    : undefined;
+}
+
+function parsePaymentMethod(value: string | undefined): PaymentMethod | undefined {
+  return value && PAYMENT_METHODS.includes(value as PaymentMethod)
+    ? (value as PaymentMethod)
+    : undefined;
+}
 
 export default async function AdminInvoicesPage({
   searchParams,
@@ -34,7 +58,12 @@ export default async function AdminInvoicesPage({
   const query = await searchParams;
   const statusParsed = invoiceStatusFilterSchema.safeParse(query.statut);
   const status = statusParsed.success ? statusParsed.data : undefined;
-  const invoices = await getInvoices({ status });
+  const paymentStatus = parsePaymentStatus(query.paiement);
+  const paymentMethod = parsePaymentMethod(query.moyen);
+  const [invoices, payments] = await Promise.all([
+    getInvoices({ status }),
+    getPayments({ status: paymentStatus, method: paymentMethod }),
+  ]);
 
   const active = invoices.filter(
     (invoice) => invoice.status !== "cancelled" && invoice.status !== "refunded",
@@ -42,6 +71,12 @@ export default async function AdminInvoicesPage({
   const outstanding = active.filter((invoice) => invoice.balance_xof > 0);
   const totalOutstanding = outstanding.reduce((sum, invoice) => sum + invoice.balance_xof, 0);
   const totalPaid = active.reduce((sum, invoice) => sum + invoice.amount_paid_xof, 0);
+
+  const confirmedPayments = payments.filter((payment) => payment.status === "confirmed");
+  const periodPaymentsTotal = confirmedPayments.reduce(
+    (sum, payment) => sum + payment.amount_xof,
+    0,
+  );
 
   const buildHref = (value?: InvoiceStatus) =>
     value ? `/admin/factures?statut=${value}` : "/admin/factures";
@@ -52,16 +87,16 @@ export default async function AdminInvoicesPage({
         <div className="grid gap-1">
           <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
             <ReceiptText className="text-primary size-5" />
-            Factures
+            Factures & paiements
           </h1>
           <p className="text-muted-foreground text-sm">
-            Supervision des factures de la clinique (100 dernières).
+            Supervision des factures et journal des encaissements de la clinique.
           </p>
         </div>
         <Button asChild size="sm" variant="outline">
-          <Link href="/admin/paiements">
+          <Link href="#journal-paiements">
             <Banknote className="size-4" />
-            Voir les paiements
+            Journal des paiements
           </Link>
         </Button>
       </div>
@@ -150,6 +185,108 @@ export default async function AdminInvoicesPage({
                       <InvoiceStatusBadge status={invoice.status} />
                     </div>
                   </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card id="journal-paiements">
+        <CardHeader className="gap-3">
+          <div className="grid gap-1">
+            <CardTitle className="text-base">Journal des paiements</CardTitle>
+            <CardDescription>
+              {payments.length} paiement{payments.length > 1 ? "s" : ""} affiché
+              {payments.length > 1 ? "s" : ""} · {formatXof(periodPaymentsTotal)} ·{" "}
+              {confirmedPayments.length} confirmé{confirmedPayments.length > 1 ? "s" : ""}. Les 100
+              derniers encaissements.
+            </CardDescription>
+          </div>
+          <form method="get" className="flex flex-wrap items-end gap-2">
+            <div className="grid gap-1">
+              <label htmlFor="moyen" className="text-muted-foreground text-xs">
+                Moyen
+              </label>
+              <select
+                id="moyen"
+                name="moyen"
+                defaultValue={paymentMethod ?? ""}
+                className={SELECT_CLASS}
+              >
+                <option value="">Tous les moyens</option>
+                {PAYMENT_METHODS.map((method) => (
+                  <option key={method} value={method}>
+                    {PAYMENT_METHOD_LABEL[method]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="grid gap-1">
+              <label htmlFor="paiement" className="text-muted-foreground text-xs">
+                Statut
+              </label>
+              <select
+                id="paiement"
+                name="paiement"
+                defaultValue={paymentStatus ?? ""}
+                className={SELECT_CLASS}
+              >
+                <option value="">Tous les statuts</option>
+                {PAYMENT_STATUSES.map((value) => (
+                  <option key={value} value={value}>
+                    {PAYMENT_STATUS_LABEL[value]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <Button type="submit" variant="outline" size="sm">
+              Filtrer
+            </Button>
+          </form>
+        </CardHeader>
+        <CardContent>
+          {payments.length === 0 ? (
+            <div className="bg-muted/40 rounded-lg border border-dashed p-6 text-center">
+              <p className="text-sm font-medium">Aucun paiement.</p>
+              <p className="text-muted-foreground mt-1 text-xs">
+                Les encaissements enregistrés au comptoir apparaîtront ici.
+              </p>
+            </div>
+          ) : (
+            <ul className="divide-y">
+              {payments.map((payment) => (
+                <li
+                  key={payment.id}
+                  className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                >
+                  <div className="grid min-w-0 gap-0.5">
+                    <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                      <Banknote className="text-muted-foreground size-4" />
+                      {formatXof(payment.amount_xof)} · {PAYMENT_METHOD_LABEL[payment.method]}
+                      <span className="text-muted-foreground text-xs font-normal">
+                        {PAYMENT_STATUS_LABEL[payment.status]}
+                      </span>
+                    </span>
+                    <span className="text-muted-foreground truncate text-xs">
+                      {payment.patient
+                        ? `${payment.patient.first_name} ${payment.patient.last_name}`
+                        : "Patient"}
+                      {payment.patient?.patient_number
+                        ? ` · ${payment.patient.patient_number}`
+                        : ""}
+                      {` · ${formatDateTime(payment.paid_at)}`}
+                      {payment.reference ? ` · ${payment.reference}` : ""}
+                    </span>
+                  </div>
+                  {payment.invoiceNumber ? (
+                    <Link
+                      href={`/admin/factures/${payment.invoice_id}`}
+                      className="text-primary text-xs underline-offset-4 hover:underline"
+                    >
+                      {payment.invoiceNumber}
+                    </Link>
+                  ) : null}
                 </li>
               ))}
             </ul>
