@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { receptionUpdateAppointmentStatusFormAction } from "@/lib/actions/reception";
 import type { AppointmentStatus } from "@/types/database";
 
@@ -8,18 +9,32 @@ function ActionButton({
   status,
   label,
   variant = "outline",
+  requirePin = false,
 }: {
   appointmentId: string;
   redirectTo: string;
   status: "confirmed" | "checked_in" | "cancelled" | "no_show";
   label: string;
   variant?: "default" | "outline" | "destructive" | "secondary";
+  requirePin?: boolean;
 }) {
   return (
-    <form action={receptionUpdateAppointmentStatusFormAction}>
+    <form action={receptionUpdateAppointmentStatusFormAction} className="flex items-center gap-2">
       <input type="hidden" name="appointmentId" value={appointmentId} />
       <input type="hidden" name="redirectTo" value={redirectTo} />
       <input type="hidden" name="status" value={status} />
+      {requirePin ? (
+        <Input
+          type="password"
+          name="pin"
+          inputMode="numeric"
+          autoComplete="off"
+          required
+          placeholder="PIN"
+          aria-label="Code PIN de sécurité pour annuler le rendez-vous"
+          className="h-8 w-20"
+        />
+      ) : null}
       <Button type="submit" size="sm" variant={variant}>
         {label}
       </Button>
@@ -52,6 +67,7 @@ export function ReceptionStatusActions({
           status="cancelled"
           label="Annuler"
           variant="destructive"
+          requirePin
         />
       </div>
     );
@@ -80,6 +96,7 @@ export function ReceptionStatusActions({
           status="cancelled"
           label="Annuler"
           variant="destructive"
+          requirePin
         />
       </div>
     );
@@ -101,6 +118,7 @@ export function ReceptionStatusActions({
           status="cancelled"
           label="Annuler"
           variant="destructive"
+          requirePin
         />
       </div>
     );

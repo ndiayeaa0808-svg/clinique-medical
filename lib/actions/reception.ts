@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { getSessionContext } from "@/lib/auth/session";
+import { isValidPinFormat, verifyClinicPin } from "@/lib/security/pin";
 import { createClient } from "@/lib/supabase/server";
 import type { AppointmentStatus, SexType } from "@/types/database";
 import {
@@ -70,6 +71,16 @@ export async function receptionUpdateAppointmentStatusFormAction(
   }
 
   await requirePermissionOrError("appointments.update", redirectTo);
+
+  if (statusParsed.data === "cancelled") {
+    const pin = read(formData, "pin");
+    if (!isValidPinFormat(pin) || !(await verifyClinicPin(pin))) {
+      redirectWithError(
+        redirectTo,
+        "Code PIN incorrect ou non configuré. Demandez à l'administrateur de le définir dans les paramètres.",
+      );
+    }
+  }
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("staff_set_appointment_status", {
