@@ -58,6 +58,7 @@ export type LabRequestDetail = {
   request: LabRequestRow;
   patient: PatientRow | null;
   consultation: MedicalConsultationRow | null;
+  doctorName: string | null;
 };
 
 export type DoctorLabRequestSummary = LabRequestRow & {
@@ -358,7 +359,7 @@ export async function getLabRequestDetail(
     return null;
   }
 
-  const [{ data: patient }, { data: consultation }] = await Promise.all([
+  const [{ data: patient }, { data: consultation }, { data: doctor }] = await Promise.all([
     supabase.from("patients").select("*").eq("id", request.patient_id).maybeSingle(),
     request.consultation_id
       ? supabase
@@ -367,13 +368,46 @@ export async function getLabRequestDetail(
           .eq("id", request.consultation_id)
           .maybeSingle()
       : Promise.resolve({ data: null }),
+    supabase
+      .from("v_public_doctors")
+      .select("id, first_name, last_name")
+      .eq("id", request.doctor_id)
+      .maybeSingle(),
   ]);
 
   return {
     request,
     patient: patient ?? null,
     consultation: consultation ?? null,
+    doctorName: doctor ? `Dr ${doctor.first_name} ${doctor.last_name}` : null,
   };
+}
+
+export async function getClinicLabRequests(): Promise<DoctorLabRequestSummary[]> {
+  const supabase = await createClient();
+  const { data: requests } = await supabase
+    .from("lab_requests")
+    .select("*")
+    .order("requested_at", { ascending: false })
+    .limit(50);
+
+  const rows = requests ?? [];
+  if (rows.length === 0) {
+    return [];
+  }
+
+  const patientIds = [...new Set(rows.map((row) => row.patient_id))];
+  const { data: patients } = await supabase
+    .from("patients")
+    .select("id, first_name, last_name, patient_number")
+    .in("id", patientIds);
+
+  const patientById = new Map((patients ?? []).map((patient) => [patient.id, patient]));
+
+  return rows.map((row) => ({
+    ...row,
+    patient: patientById.get(row.patient_id) ?? null,
+  }));
 }
 
 export async function getDoctorLabRequests(

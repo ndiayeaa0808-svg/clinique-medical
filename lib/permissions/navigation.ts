@@ -79,6 +79,12 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
       permission: "patients.view",
     },
     {
+      href: "/reception/analyses",
+      label: "Analyses",
+      icon: "clipboard",
+      permission: "lab_requests.view",
+    },
+    {
       href: "/reception/factures",
       label: "Factures & paiements",
       icon: "receipt",
