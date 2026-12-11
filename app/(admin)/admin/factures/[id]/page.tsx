@@ -11,7 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cancelInvoiceFormAction } from "@/lib/actions/billing";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import { PAYMENT_METHOD_LABEL, PAYMENT_STATUS_LABEL } from "@/lib/billing/status";
 import { getInvoiceDetail } from "@/lib/services/billing";
 import { formatDate, formatXof } from "@/lib/utils/format";
@@ -29,7 +29,7 @@ export default async function AdminInvoiceDetailPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<SearchParams>;
 }) {
-  const session = await requireRole("admin");
+  const session = await requirePermission("invoices.view");
   const { id } = await params;
   const query = await searchParams;
   const detail = await getInvoiceDetail(id);
@@ -179,6 +179,20 @@ export default async function AdminInvoiceDetailPage({
                   <div className="grid gap-2">
                     <Label htmlFor="reason">Motif (optionnel)</Label>
                     <Input id="reason" name="reason" maxLength={300} />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="pin">Code PIN de sécurité</Label>
+                    <Input
+                      id="pin"
+                      name="pin"
+                      type="password"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      minLength={4}
+                      maxLength={6}
+                      pattern="\d{4,6}"
+                      required
+                    />
                   </div>
                   <ConfirmSubmitButton
                     message="Annuler définitivement cette facture ?"

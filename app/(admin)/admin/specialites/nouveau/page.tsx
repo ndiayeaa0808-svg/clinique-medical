@@ -5,7 +5,7 @@ import { ChevronLeft, HeartPulse } from "lucide-react";
 import { SpecialtyForm } from "@/components/admin/specialty-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 
 export const metadata: Metadata = {
   title: "Nouvelle spécialité",
@@ -18,7 +18,7 @@ export default async function AdminNewSpecialtyPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  await requireRole("admin");
+  await requirePermission("catalog.manage");
   const query = await searchParams;
 
   return (

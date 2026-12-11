@@ -66,6 +66,7 @@ async function requirePermissionOrError(permission: string, redirectTo: string) 
 }
 
 function revalidateAdminUsers(userId: string) {
+  revalidatePath("/", "layout");
   revalidatePath("/admin");
   revalidatePath("/admin/utilisateurs");
   revalidatePath(`/admin/utilisateurs/${userId}`);

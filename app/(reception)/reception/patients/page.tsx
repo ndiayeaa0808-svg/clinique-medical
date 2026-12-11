@@ -6,7 +6,7 @@ import { FormAlert } from "@/components/auth/form-alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import { searchReceptionPatients } from "@/lib/services/reception";
 import { formatDate } from "@/lib/utils/format";
 
@@ -21,7 +21,7 @@ export default async function ReceptionPatientsPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  await requireRole(["receptionist", "admin"]);
+  await requirePermission("patients.view");
   const query = await searchParams;
   const term = query.q?.trim() ?? "";
   const patients = await searchReceptionPatients(term);

@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createInvoiceFormAction } from "@/lib/actions/billing";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import { getActiveServices } from "@/lib/services/public";
 import { getReceptionPatient } from "@/lib/services/reception";
 import { formatXof } from "@/lib/utils/format";
@@ -27,7 +27,7 @@ export default async function NewInvoicePage({
   params: Promise<{ id: string }>;
   searchParams: Promise<SearchParams>;
 }) {
-  await requireRole(["receptionist", "admin"]);
+  await requirePermission("invoices.create");
   const { id } = await params;
   const query = await searchParams;
   const patient = await getReceptionPatient(id);

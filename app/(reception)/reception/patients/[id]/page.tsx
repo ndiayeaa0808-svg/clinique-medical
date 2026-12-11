@@ -22,8 +22,9 @@ import { ConfirmSubmitButton } from "@/components/shared/confirm-submit-button";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { setPatientArchiveFormAction } from "@/lib/actions/patients";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import { getPatientInvoices } from "@/lib/services/billing";
 import {
   getPatientAppointmentsWithNow,
@@ -57,7 +58,7 @@ export default async function ReceptionPatientPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<SearchParams>;
 }) {
-  const session = await requireRole(["receptionist", "admin"]);
+  const session = await requirePermission("patients.view");
   const { id } = await params;
   const query = await searchParams;
   const patient = await getReceptionPatient(id);
@@ -129,10 +130,23 @@ export default async function ReceptionPatientPage({
                 </form>
               ) : null
             ) : session.permissions.includes("patients.delete") ? (
-              <form action={setPatientArchiveFormAction}>
+              <form action={setPatientArchiveFormAction} className="flex items-end gap-2">
                 <input type="hidden" name="patientId" value={patient.id} />
                 <input type="hidden" name="archived" value="true" />
                 <input type="hidden" name="redirectTo" value="/reception/patients?archive=1" />
+                <Input
+                  name="pin"
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  minLength={4}
+                  maxLength={6}
+                  pattern="\d{4,6}"
+                  placeholder="Code PIN"
+                  aria-label="Code PIN de sécurité"
+                  required
+                  className="h-8 w-28"
+                />
                 <ConfirmSubmitButton
                   size="sm"
                   variant="outline"

@@ -8,7 +8,7 @@ import { LeaveStatusBadge } from "@/components/admin/leave-status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import { LEAVE_TYPE_LABEL } from "@/lib/consultations/status";
 import { getAdminDoctors, getAdminDoctorStats, getAdminLeaves } from "@/lib/services/admin-doctors";
 import { formatDate } from "@/lib/utils/format";
@@ -38,7 +38,7 @@ export default async function AdminLeavesPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  await requireRole("admin");
+  await requirePermission("users.view");
   const query = await searchParams;
   const term = query.q?.trim() ?? "";
   const doctorId = query.medecin?.trim() ?? "";

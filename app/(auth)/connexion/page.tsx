@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { FormAlert } from "@/components/auth/form-alert";
 import { SignInForm } from "@/components/auth/sign-in-form";
+import { InstallAppButton } from "@/components/shared/install-app-button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { isSupabaseConfigured } from "@/lib/env";
 
@@ -51,6 +52,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
           />
         ) : null}
         <SignInForm redirectTo={next} />
+        <div className="flex justify-center">
+          <InstallAppButton />
+        </div>
         <p className="text-muted-foreground text-center text-sm">
           Vous gérez une clinique ?{" "}
           <Link href="/inscription" className="text-foreground underline-offset-4 hover:underline">

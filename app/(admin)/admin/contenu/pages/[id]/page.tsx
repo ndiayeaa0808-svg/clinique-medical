@@ -8,7 +8,7 @@ import { ContentStatusBadge } from "@/components/admin/content-status-badge";
 import { PublicPageForm } from "@/components/admin/public-page-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import { getAdminPublicPageById } from "@/lib/services/admin-content";
 import { formatDate } from "@/lib/utils/format";
 
@@ -25,7 +25,7 @@ export default async function AdminPublicPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<SearchParams>;
 }) {
-  await requireRole("admin");
+  await requirePermission("settings.update");
   const { id } = await params;
   const query = await searchParams;
   const page = await getAdminPublicPageById(id);

@@ -6,7 +6,7 @@ import { FormAlert } from "@/components/auth/form-alert";
 import { ClinicHourForm } from "@/components/admin/clinic-hour-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import { getClinicHoursForAdmin } from "@/lib/services/admin-settings";
 
 export const metadata: Metadata = {
@@ -20,7 +20,7 @@ export default async function AdminHoursPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  await requireRole("admin");
+  await requirePermission("settings.view");
   const query = await searchParams;
   const hours = await getClinicHoursForAdmin();
   const byDay = new Map(hours.map((hour) => [hour.day_of_week, hour]));

@@ -29,10 +29,10 @@ function redirectWithError(path: string, message: string): never {
   redirect(`${target.pathname}${target.search}`);
 }
 
-async function requireAdminOrError(redirectTo: string) {
+async function requirePermissionOrError(permission: string, redirectTo: string) {
   const session = await getSessionContext();
-  if (!session || session.role !== "admin") {
-    redirectWithError(redirectTo, "Accès réservé à l'administration.");
+  if (!session || !session.permissions.includes(permission)) {
+    redirectWithError(redirectTo, "Vous n'avez pas les droits nécessaires pour cette action.");
   }
   return session;
 }
@@ -92,7 +92,7 @@ export async function createPublicPageFormAction(formData: FormData): Promise<vo
     redirectWithError(redirectTo, parsed.error.issues[0]?.message ?? "Données invalides.");
   }
 
-  const session = await requireAdminOrError(redirectTo);
+  const session = await requirePermissionOrError("settings.update", redirectTo);
   const slug = resolveSlug(parsed.data.title, parsed.data.slug ?? "", redirectTo);
   const content = parseContent(parsed.data.content, redirectTo);
 
@@ -145,7 +145,7 @@ export async function updatePublicPageFormAction(formData: FormData): Promise<vo
     redirectWithError(redirectTo, parsed.error.issues[0]?.message ?? "Données invalides.");
   }
 
-  const session = await requireAdminOrError(redirectTo);
+  const session = await requirePermissionOrError("settings.update", redirectTo);
   const slug = resolveSlug(parsed.data.title, parsed.data.slug ?? "", redirectTo);
   const content = parseContent(parsed.data.content, redirectTo);
 
@@ -195,7 +195,7 @@ export async function createBlogPostFormAction(formData: FormData): Promise<void
     redirectWithError(redirectTo, parsed.error.issues[0]?.message ?? "Données invalides.");
   }
 
-  const session = await requireAdminOrError(redirectTo);
+  const session = await requirePermissionOrError("settings.update", redirectTo);
   const slug = resolveSlug(parsed.data.title, parsed.data.slug ?? "", redirectTo);
   const now = new Date().toISOString();
 
@@ -254,7 +254,7 @@ export async function updateBlogPostFormAction(formData: FormData): Promise<void
     redirectWithError(redirectTo, parsed.error.issues[0]?.message ?? "Données invalides.");
   }
 
-  await requireAdminOrError(redirectTo);
+  await requirePermissionOrError("settings.update", redirectTo);
   const slug = resolveSlug(parsed.data.title, parsed.data.slug ?? "", redirectTo);
 
   const supabase = await createClient();

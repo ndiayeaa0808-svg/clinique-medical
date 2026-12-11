@@ -8,7 +8,7 @@ import { ContactStatusBadge } from "@/components/admin/contact-status-badge";
 import { ContactStatusForm } from "@/components/admin/contact-status-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import { getAdminContactMessageById } from "@/lib/services/admin-messages";
 import { formatDate } from "@/lib/utils/format";
 
@@ -25,7 +25,7 @@ export default async function AdminContactMessagePage({
   params: Promise<{ id: string }>;
   searchParams: Promise<SearchParams>;
 }) {
-  await requireRole("admin");
+  await requirePermission("settings.view");
   const { id } = await params;
   const query = await searchParams;
   const message = await getAdminContactMessageById(id);

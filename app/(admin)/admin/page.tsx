@@ -20,10 +20,12 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { requireRole } from "@/lib/auth/session";
+import { APPOINTMENT_STATUS_LABEL } from "@/lib/appointments/status";
+import { requirePermission } from "@/lib/auth/session";
+import { PAYMENT_METHOD_LABEL } from "@/lib/billing/status";
 import { getCatalogStats } from "@/lib/services/admin-catalog";
 import { getAdminDoctorStats } from "@/lib/services/admin-doctors";
-import { getAdminStatistics } from "@/lib/services/admin-stats";
+import { type ActivityPeriod, getAdminStatistics, getPeriodActivity } from "@/lib/services/admin-stats";
 import { getAdminUserStats } from "@/lib/services/admin-users";
 import { formatXof } from "@/lib/utils/format";
 
@@ -31,23 +33,55 @@ export const metadata: Metadata = {
   title: "Administration",
 };
 
-export default async function AdminDashboardPage() {
-  const { profile } = await requireRole("admin");
-  const [stats, doctorStats, catalogStats, activity] = await Promise.all([
+const PERIOD_OPTIONS: { value: ActivityPeriod; label: string; param: string }[] = [
+  { value: "day", label: "Jour", param: "jour" },
+  { value: "week", label: "Semaine", param: "semaine" },
+  { value: "month", label: "Mois", param: "mois" },
+];
+
+function resolvePeriod(value: string | undefined): ActivityPeriod {
+  const match = PERIOD_OPTIONS.find((option) => option.param === value);
+  return match?.value ?? "day";
+}
+
+export default async function AdminDashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ periode?: string }>;
+}) {
+  const { profile } = await requirePermission("dashboard.view");
+  const query = await searchParams;
+  const period = resolvePeriod(query.periode);
+  const [stats, doctorStats, catalogStats, activity, current] = await Promise.all([
     getAdminUserStats(),
     getAdminDoctorStats(),
     getCatalogStats(),
     getAdminStatistics(),
+    getPeriodActivity(period),
   ]);
   const greeting = profile.first_name ? `Bonjour ${profile.first_name}` : "Bienvenue";
 
   return (
     <div className="grid gap-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{greeting}</h1>
-        <p className="text-muted-foreground text-sm">
-          Vue d&apos;ensemble de la clinique et accès aux outils d&apos;administration.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">{greeting}</h1>
+          <p className="text-muted-foreground text-sm">
+            Activité de la clinique et accès aux outils d&apos;administration.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-1">
+          {PERIOD_OPTIONS.map((option) => (
+            <Button
+              key={option.value}
+              asChild
+              size="sm"
+              variant={period === option.value ? "default" : "outline"}
+            >
+              <Link href={`/admin?periode=${option.param}`}>{option.label}</Link>
+            </Button>
+          ))}
+        </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -107,51 +141,92 @@ export default async function AdminDashboardPage() {
         </Card>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="gap-2 py-4">
-          <CardContent className="flex items-center justify-between px-4">
-            <div className="grid gap-0.5">
-              <p className="text-muted-foreground text-xs">Patients aujourd&apos;hui</p>
-              <p className="text-2xl font-semibold">{activity.patientsToday}</p>
-            </div>
-            <Users className="text-muted-foreground size-5" />
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Activité · {current.label}</CardTitle>
+          <CardDescription>
+            Indicateurs consolidés sur la période sélectionnée (jour, semaine ou mois).
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="bg-muted/40 grid gap-0.5 rounded-lg border p-3">
+            <p className="text-muted-foreground text-xs">Nouveaux patients</p>
+            <p className="text-2xl font-semibold">{current.newPatients}</p>
+          </div>
+          <div className="bg-muted/40 grid gap-0.5 rounded-lg border p-3">
+            <p className="text-muted-foreground text-xs">Rendez-vous</p>
+            <p className="text-2xl font-semibold">{current.appointments}</p>
+            <p className="text-muted-foreground text-xs">
+              {current.completedAppointments} terminé
+              {current.completedAppointments > 1 ? "s" : ""}
+            </p>
+          </div>
+          <div className="bg-muted/40 grid gap-0.5 rounded-lg border p-3">
+            <p className="text-muted-foreground text-xs">Consultations finalisées</p>
+            <p className="text-2xl font-semibold">{current.consultations}</p>
+          </div>
+          <div className="bg-muted/40 grid gap-0.5 rounded-lg border p-3">
+            <p className="text-muted-foreground text-xs">Encaissé</p>
+            <p className="text-xl font-semibold">{formatXof(current.revenue)}</p>
+            <p className="text-muted-foreground text-xs">
+              {current.paymentsCount} paiement{current.paymentsCount > 1 ? "s" : ""}
+            </p>
+          </div>
+          <div className="bg-muted/40 grid gap-0.5 rounded-lg border p-3">
+            <p className="text-muted-foreground text-xs">Dépenses</p>
+            <p className="text-xl font-semibold">{formatXof(current.expenses)}</p>
+          </div>
+          <div className="bg-muted/40 grid gap-0.5 rounded-lg border p-3">
+            <p className="text-muted-foreground text-xs">Résultat de la période</p>
+            <p className="text-xl font-semibold">{formatXof(current.net)}</p>
+          </div>
+          <div className="bg-muted/40 grid gap-0.5 rounded-lg border p-3">
+            <p className="text-muted-foreground text-xs">En attente à l&apos;accueil</p>
+            <p className="text-2xl font-semibold">{current.queue.waiting}</p>
+            <p className="text-muted-foreground text-xs">
+              {current.queue.total} ticket{current.queue.total > 1 ? "s" : ""} sur la période
+            </p>
+          </div>
+          <div className="bg-muted/40 grid gap-0.5 rounded-lg border p-3">
+            <p className="text-muted-foreground text-xs">Solde à recouvrer</p>
+            <p className="text-xl font-semibold">{formatXof(activity.outstandingTotal)}</p>
+            <p className="text-muted-foreground text-xs">
+              {activity.openInvoices} facture{activity.openInvoices > 1 ? "s" : ""} ouverte
+              {activity.openInvoices > 1 ? "s" : ""}
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+
+      <div className="grid gap-3 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Rendez-vous par statut</CardTitle>
+            <CardDescription>Répartition sur la période sélectionnée.</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-1.5 text-sm sm:grid-cols-2">
+            {current.statusBreakdown.map((row) => (
+              <p key={row.status} className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">{APPOINTMENT_STATUS_LABEL[row.status]}</span>
+                <span className="font-medium tabular-nums">{row.count}</span>
+              </p>
+            ))}
           </CardContent>
         </Card>
-        <Card className="gap-2 py-4">
-          <CardContent className="flex items-center justify-between px-4">
-            <div className="grid gap-0.5">
-              <p className="text-muted-foreground text-xs">En attente à l&apos;accueil</p>
-              <p className="text-2xl font-semibold">{activity.queueToday.waiting}</p>
-              <p className="text-muted-foreground text-xs">
-                {activity.queueToday.total} ticket{activity.queueToday.total > 1 ? "s" : ""} aujourd&apos;hui
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Encaissements par moyen</CardTitle>
+            <CardDescription>Montants confirmés sur la période sélectionnée.</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-1.5 text-sm">
+            {current.methodTotals.map((row) => (
+              <p key={row.method} className="flex items-center justify-between gap-2">
+                <span className="text-muted-foreground">
+                  {PAYMENT_METHOD_LABEL[row.method]} · {row.count}
+                </span>
+                <span className="font-medium tabular-nums">{formatXof(row.total)}</span>
               </p>
-            </div>
-            <Clock className="text-warning size-5" />
-          </CardContent>
-        </Card>
-        <Card className="gap-2 py-4">
-          <CardContent className="flex items-center justify-between px-4">
-            <div className="grid gap-0.5">
-              <p className="text-muted-foreground text-xs">Encaissé aujourd&apos;hui</p>
-              <p className="text-2xl font-semibold">{formatXof(activity.receiptsTodayTotal)}</p>
-              <p className="text-muted-foreground text-xs">
-                {activity.receiptsTodayCount} ticket
-                {activity.receiptsTodayCount > 1 ? "s" : ""}
-              </p>
-            </div>
-            <Banknote className="text-success size-5" />
-          </CardContent>
-        </Card>
-        <Card className="gap-2 py-4">
-          <CardContent className="flex items-center justify-between px-4">
-            <div className="grid gap-0.5">
-              <p className="text-muted-foreground text-xs">Résultat du mois</p>
-              <p className="text-2xl font-semibold">{formatXof(activity.netMonth)}</p>
-              <p className="text-muted-foreground text-xs">
-                Dépenses : {formatXof(activity.expensesMonth)}
-              </p>
-            </div>
-            <TrendingUp className="text-primary size-5" />
+            ))}
           </CardContent>
         </Card>
       </div>

@@ -21,7 +21,7 @@ import { QueueStatusBadge } from "@/components/reception/queue-status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import { PAYMENT_METHOD_LABEL } from "@/lib/billing/status";
 import { getOutstandingInvoices } from "@/lib/services/billing";
 import { getCashSummary } from "@/lib/services/cash";
@@ -34,7 +34,7 @@ export const metadata: Metadata = {
 };
 
 export default async function ReceptionDashboardPage() {
-  const { profile, permissions } = await requireRole(["receptionist", "admin"]);
+  const { profile, permissions } = await requirePermission("dashboard.view");
   const today = todayInDakar();
   const canViewRevenue =
     permissions.includes("revenue.view") || permissions.includes("payments.view");

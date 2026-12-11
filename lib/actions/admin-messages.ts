@@ -39,8 +39,8 @@ export async function updateContactMessageStatusFormAction(formData: FormData): 
   }
 
   const session = await getSessionContext();
-  if (!session || session.role !== "admin") {
-    redirectWithError(redirectTo, "Accès réservé à l'administration.");
+  if (!session || !session.permissions.includes("settings.update")) {
+    redirectWithError(redirectTo, "Vous n'avez pas les droits nécessaires pour cette action.");
   }
 
   const supabase = await createClient();

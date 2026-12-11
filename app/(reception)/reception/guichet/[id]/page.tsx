@@ -18,7 +18,7 @@ import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { issueQueueTicketFormAction } from "@/lib/actions/queue";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import {
   getActiveServices,
   getDoctorServiceMap,
@@ -44,7 +44,7 @@ export default async function GuichetPatientPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<SearchParams>;
 }) {
-  const session = await requireRole(["receptionist", "admin"]);
+  const session = await requirePermission("patients.view");
   const { id } = await params;
   const query = await searchParams;
   const patient = await getReceptionPatient(id);

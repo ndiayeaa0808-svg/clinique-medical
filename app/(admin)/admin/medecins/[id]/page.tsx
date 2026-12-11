@@ -25,7 +25,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { updateDoctorFormAction } from "@/lib/actions/admin-doctors";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import { LEAVE_TYPE_LABEL } from "@/lib/consultations/status";
 import { getActiveSpecialties, getAdminDoctorDetail } from "@/lib/services/admin-doctors";
 import { formatDate, formatXof, initials } from "@/lib/utils/format";
@@ -53,7 +53,7 @@ export default async function AdminDoctorPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<SearchParams>;
 }) {
-  await requireRole("admin");
+  await requirePermission("users.view");
   const { id } = await params;
   const query = await searchParams;
   const detail = await getAdminDoctorDetail(id);

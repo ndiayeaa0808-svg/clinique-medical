@@ -150,6 +150,8 @@ export type ClinicSettingsRow = {
   currency: string;
   logo_url: string | null;
   primary_color: string | null;
+  pin_hash?: string | null;
+  pin_updated_at?: string | null;
   updated_at: string;
 };
 
@@ -1433,6 +1435,21 @@ export type Database = {
           p_reason?: string | null;
         };
         Returns: InvoiceRow;
+      };
+      set_clinic_pin: {
+        Args: {
+          p_pin: string;
+          p_current_pin?: string | null;
+        };
+        Returns: undefined;
+      };
+      reset_clinic_pin: {
+        Args: { p_pin: string };
+        Returns: undefined;
+      };
+      verify_clinic_pin: {
+        Args: { p_pin: string };
+        Returns: boolean;
       };
       start_consultation: {
         Args: { p_appointment_id: string };

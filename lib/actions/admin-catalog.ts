@@ -39,10 +39,10 @@ function redirectWithSuccess(path: string, key: SuccessKey): never {
   redirect(`${target.pathname}${target.search}`);
 }
 
-async function requireAdminOrError(redirectTo: string) {
+async function requirePermissionOrError(permission: string, redirectTo: string) {
   const session = await getSessionContext();
-  if (!session || session.role !== "admin") {
-    redirectWithError(redirectTo, "Accès réservé à l'administration.");
+  if (!session || !session.permissions.includes(permission)) {
+    redirectWithError(redirectTo, "Vous n'avez pas les droits nécessaires pour cette action.");
   }
   return session;
 }
@@ -103,7 +103,7 @@ export async function createServiceFormAction(formData: FormData): Promise<void>
     redirectWithError(redirectTo, parsed.error.issues[0]?.message ?? "Données invalides.");
   }
 
-  await requireAdminOrError(redirectTo);
+  await requirePermissionOrError("catalog.manage", redirectTo);
   const slug = resolveSlug(parsed.data.name, parsed.data.slug ?? "", redirectTo);
 
   const supabase = await createClient();
@@ -160,7 +160,7 @@ export async function updateServiceFormAction(formData: FormData): Promise<void>
     redirectWithError(redirectTo, parsed.error.issues[0]?.message ?? "Données invalides.");
   }
 
-  await requireAdminOrError(redirectTo);
+  await requirePermissionOrError("catalog.manage", redirectTo);
   const slug = resolveSlug(parsed.data.name, parsed.data.slug ?? "", redirectTo);
 
   const supabase = await createClient();
@@ -204,7 +204,7 @@ export async function updateServicePricingFormAction(formData: FormData): Promis
     redirectWithError(redirectTo, parsed.error.issues[0]?.message ?? "Données invalides.");
   }
 
-  await requireAdminOrError(redirectTo);
+  await requirePermissionOrError("catalog.manage", redirectTo);
 
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -236,7 +236,7 @@ export async function deleteServiceFormAction(formData: FormData): Promise<void>
     redirectWithError(redirectTo, "Service invalide.");
   }
 
-  await requireAdminOrError(redirectTo);
+  await requirePermissionOrError("catalog.manage", redirectTo);
   const supabase = await createClient();
 
   const [{ count: appointmentCount }, { count: invoiceCount }] = await Promise.all([
@@ -291,7 +291,7 @@ export async function createSpecialtyFormAction(formData: FormData): Promise<voi
     redirectWithError(redirectTo, parsed.error.issues[0]?.message ?? "Données invalides.");
   }
 
-  await requireAdminOrError(redirectTo);
+  await requirePermissionOrError("catalog.manage", redirectTo);
   const slug = resolveSlug(parsed.data.name, parsed.data.slug ?? "", redirectTo);
 
   const supabase = await createClient();
@@ -342,7 +342,7 @@ export async function updateSpecialtyFormAction(formData: FormData): Promise<voi
     redirectWithError(redirectTo, parsed.error.issues[0]?.message ?? "Données invalides.");
   }
 
-  await requireAdminOrError(redirectTo);
+  await requirePermissionOrError("catalog.manage", redirectTo);
   const slug = resolveSlug(parsed.data.name, parsed.data.slug ?? "", redirectTo);
 
   const supabase = await createClient();
@@ -379,7 +379,7 @@ export async function deleteSpecialtyFormAction(formData: FormData): Promise<voi
     redirectWithError(redirectTo, "Spécialité invalide.");
   }
 
-  await requireAdminOrError(redirectTo);
+  await requirePermissionOrError("catalog.manage", redirectTo);
   const supabase = await createClient();
 
   const [{ count: serviceCount }, { count: doctorCount }] = await Promise.all([

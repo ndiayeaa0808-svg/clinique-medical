@@ -48,10 +48,10 @@ function safeReceptionPath(value: string, fallback: string): string {
     : fallback;
 }
 
-async function requireReceptionOrError(redirectTo: string) {
+async function requirePermissionOrError(permission: string, redirectTo: string) {
   const session = await getSessionContext();
-  if (!session || (session.role !== "receptionist" && session.role !== "admin")) {
-    redirectWithError(redirectTo, "Accès réservé à la réception.");
+  if (!session || !session.permissions.includes(permission)) {
+    redirectWithError(redirectTo, "Vous n'avez pas les droits nécessaires pour cette action.");
   }
   return session;
 }
@@ -69,7 +69,7 @@ export async function receptionUpdateAppointmentStatusFormAction(
     redirectWithError(redirectTo, "Statut invalide.");
   }
 
-  await requireReceptionOrError(redirectTo);
+  await requirePermissionOrError("appointments.update", redirectTo);
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("staff_set_appointment_status", {
@@ -114,12 +114,13 @@ export async function createPatientFormAction(formData: FormData): Promise<void>
     redirectWithError(redirectTo, firstError(toFieldErrors(parsed.error)));
   }
 
-  const session = await requireReceptionOrError(redirectTo);
+  const session = await requirePermissionOrError("patients.create", redirectTo);
   if (!session.profile.clinic_id) {
     redirectWithError(redirectTo, "Aucune clinique associée à votre compte.");
   }
 
   const supabase = await createClient();
+
   const { data: duplicates, error: duplicateError } = await supabase.rpc("find_duplicate_patient", {
     p_clinic_id: session.profile.clinic_id,
     p_first_name: parsed.data.firstName,
@@ -198,7 +199,7 @@ export async function checkInFormAction(formData: FormData): Promise<void> {
     redirectWithError(redirectTo, firstError(toFieldErrors(parsed.error)));
   }
 
-  const session = await requireReceptionOrError(redirectTo);
+  const session = await requirePermissionOrError("patients.create", redirectTo);
   if (!session.profile.clinic_id) {
     redirectWithError(redirectTo, "Aucune clinique associée à votre compte.");
   }
@@ -312,7 +313,7 @@ export async function staffBookAppointmentFormAction(formData: FormData): Promis
     redirectWithError(redirectTo, firstError(toFieldErrors(parsed.error)));
   }
 
-  await requireReceptionOrError(redirectTo);
+  await requirePermissionOrError("appointments.create", redirectTo);
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("staff_book_appointment", {

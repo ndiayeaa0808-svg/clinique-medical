@@ -18,8 +18,8 @@ export async function fetchAvailableSlotsAction(input: {
   date: string;
 }): Promise<SlotsResult> {
   const session = await getSessionContext();
-  if (!session || (session.role !== "receptionist" && session.role !== "admin")) {
-    return { slots: [], error: "Accès réservé à la réception." };
+  if (!session || !session.permissions.includes("appointments.create")) {
+    return { slots: [], error: "Vous n'avez pas les droits nécessaires pour cette action." };
   }
 
   if (

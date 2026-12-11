@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { createDoctorFormAction } from "@/lib/actions/admin-doctors";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import { getActiveSpecialties, getDoctorCandidates } from "@/lib/services/admin-doctors";
 
 export const metadata: Metadata = {
@@ -26,7 +26,7 @@ export default async function AdminNewDoctorPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  await requireRole("admin");
+  await requirePermission("users.update");
   const query = await searchParams;
   const [candidates, specialties] = await Promise.all([
     getDoctorCandidates(),

@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
 
 import { DashboardShell } from "@/components/shared/dashboard-shell";
-import { requireRole } from "@/lib/auth/session";
+import { requireAuth } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
-  const context = await requireRole("admin");
+  const context = await requireAuth();
   return <DashboardShell context={context}>{children}</DashboardShell>;
 }

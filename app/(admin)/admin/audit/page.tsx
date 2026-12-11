@@ -6,7 +6,7 @@ import { FormAlert } from "@/components/auth/form-alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import {
   AUDIT_ACTIONS,
   AUDIT_ACTION_CLASS,
@@ -56,7 +56,7 @@ export default async function AdminAuditPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  await requireRole("admin");
+  await requirePermission("users.audit.view");
   const query = await searchParams;
   const term = query.q?.trim() ?? "";
   const action = parseAuditAction(query.action);

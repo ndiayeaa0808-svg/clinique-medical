@@ -7,6 +7,7 @@ import { FormAlert } from "@/components/auth/form-alert";
 import { PrintButton } from "@/components/shared/print-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { cancelCashReceiptFormAction } from "@/lib/actions/cash";
@@ -209,6 +210,23 @@ export default async function CashReceiptPage({
                   required
                   minLength={3}
                   placeholder="Ex. : erreur de montant, doublon…"
+                />
+              </div>
+              <div className="grid gap-1">
+                <Label htmlFor="pin" className="text-xs">
+                  Code PIN de sécurité
+                </Label>
+                <Input
+                  id="pin"
+                  name="pin"
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  minLength={4}
+                  maxLength={6}
+                  pattern="\d{4,6}"
+                  required
+                  className="w-32"
                 />
               </div>
               <Button type="submit" variant="destructive" size="sm" className="w-fit">

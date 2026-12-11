@@ -5,7 +5,7 @@ import { ChevronLeft, ClipboardList } from "lucide-react";
 import { ServiceForm } from "@/components/admin/service-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import { getAllSpecialties } from "@/lib/services/admin-catalog";
 
 export const metadata: Metadata = {
@@ -19,7 +19,7 @@ export default async function AdminNewServicePage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  await requireRole("admin");
+  await requirePermission("catalog.manage");
   const query = await searchParams;
   const specialties = await getAllSpecialties();
 

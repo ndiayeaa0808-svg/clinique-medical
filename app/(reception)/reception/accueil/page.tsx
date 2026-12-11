@@ -8,7 +8,7 @@ import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { payInvoiceBalanceFormAction } from "@/lib/actions/billing";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import { INVOICE_STATUS_CLASS, INVOICE_STATUS_LABEL } from "@/lib/billing/status";
 import { getPendingInvoices } from "@/lib/services/billing";
 import { getActiveServices } from "@/lib/services/public";
@@ -38,7 +38,7 @@ export default async function AccueilPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  const session = await requireRole(["receptionist", "admin"]);
+  const session = await requirePermission("queue.view");
   const query = await searchParams;
   const canCheckIn =
     session.permissions.includes("patients.create") &&

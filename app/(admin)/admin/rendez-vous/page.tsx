@@ -10,7 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { APPOINTMENT_STATUS_LABEL } from "@/lib/appointments/status";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import { getReceptionDay } from "@/lib/services/reception";
 import {
   addDaysToIsoDate,
@@ -45,7 +45,7 @@ export default async function AdminAppointmentsPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  await requireRole("admin");
+  await requirePermission("appointments.view");
   const query = await searchParams;
   const today = todayInDakar();
   const selectedDate = query.date && isValidIsoDate(query.date) ? query.date : today;

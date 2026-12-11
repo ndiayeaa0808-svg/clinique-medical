@@ -7,7 +7,7 @@ import { AccountStatusBadge } from "@/components/admin/user-badges";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import {
   getActiveSpecialties,
   getAdminDoctors,
@@ -40,7 +40,7 @@ export default async function AdminDoctorsPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  await requireRole("admin");
+  await requirePermission("users.view");
   const query = await searchParams;
   const term = query.q?.trim() ?? "";
   const specialtyId = query.specialite?.trim() ?? "";

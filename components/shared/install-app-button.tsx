@@ -66,12 +66,10 @@ export function InstallAppButton() {
       return;
     }
 
-    if (isIos) {
-      setShowIosHint((visible) => !visible);
-    }
+    setShowIosHint((visible) => !visible);
   }
 
-  if (installed || (!promptEvent && !isIos)) {
+  if (installed) {
     return null;
   }
 
@@ -79,23 +77,37 @@ export function InstallAppButton() {
     <div className="relative">
       <Button
         type="button"
-        variant="ghost"
-        size="icon"
+        variant="outline"
+        size="sm"
         onClick={install}
         aria-label="Installer l'application"
-        title="Installer l'application"
+        title="Installer l'application sur votre appareil"
+        className="gap-2"
       >
-        <Download className="size-5" />
+        <Download className="size-4" />
+        <span className="hidden sm:inline">Installer</span>
       </Button>
       {showIosHint ? (
         <div
           role="status"
           className="bg-popover text-popover-foreground absolute right-0 z-20 mt-2 w-64 rounded-md border p-3 text-xs shadow-md"
         >
-          <p className="font-medium">Installer sur iPhone ou iPad</p>
-          <p className="text-muted-foreground mt-1">
-            Touchez « Partager », puis « Sur l&apos;écran d&apos;accueil ».
-          </p>
+          {isIos ? (
+            <>
+              <p className="font-medium">Installer sur iPhone ou iPad</p>
+              <p className="text-muted-foreground mt-1">
+                Touchez « Partager », puis « Sur l&apos;écran d&apos;accueil ».
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="font-medium">Installer l&apos;application</p>
+              <p className="text-muted-foreground mt-1">
+                Ouvrez le menu de votre navigateur puis choisissez « Installer
+                l&apos;application » ou « Ajouter à l&apos;écran d&apos;accueil ».
+              </p>
+            </>
+          )}
         </div>
       ) : null}
     </div>

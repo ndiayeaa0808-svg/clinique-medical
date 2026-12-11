@@ -6,7 +6,7 @@ import { FormAlert } from "@/components/auth/form-alert";
 import { PublicPageForm } from "@/components/admin/public-page-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 
 export const metadata: Metadata = {
   title: "Nouvelle page",
@@ -19,7 +19,7 @@ export default async function NewPublicPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  await requireRole("admin");
+  await requirePermission("settings.update");
   const query = await searchParams;
   const redirectTo = "/admin/contenu/pages/nouveau";
 

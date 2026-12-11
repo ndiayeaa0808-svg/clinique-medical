@@ -45,7 +45,6 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
     { href: "/medecin", label: "Tableau de bord", icon: "dashboard", permission: "dashboard.view" },
     { href: "/medecin/agenda", label: "Agenda", icon: "calendar", permission: "appointments.view" },
     { href: "/medecin/patients", label: "Mes patients", icon: "users", permission: "patients.view" },
-    { href: "/archives", label: "Archives", icon: "history", permission: "archives.view" },
     { href: "/medecin/disponibilites", label: "Disponibilités", icon: "clock" },
     { href: "/medecin/conges", label: "Congés", icon: "calendar-off" },
   ],
@@ -67,7 +66,18 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
       icon: "calendar",
       permission: "appointments.view",
     },
-    { href: "/archives", label: "Archives", icon: "history", permission: "archives.view" },
+    {
+      href: "/reception/patients",
+      label: "Patients",
+      icon: "users",
+      permission: "patients.view",
+    },
+    {
+      href: "/reception/factures",
+      label: "Factures & paiements",
+      icon: "receipt",
+      permission: "invoices.view",
+    },
   ],
   admin: [
     { href: "/admin", label: "Tableau de bord", icon: "dashboard", permission: "dashboard.view" },
@@ -89,28 +99,22 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
       icon: "calendar",
       permission: "appointments.view",
     },
-    {
-      href: "/admin/statistiques",
-      label: "Statistiques",
-      icon: "chart",
-      permission: "statistics.view",
-    },
     { href: "/admin/utilisateurs", label: "Utilisateurs", icon: "users", permission: "users.view" },
     { href: "/admin/medecins", label: "Médecins", icon: "stethoscope", permission: "users.view" },
-    { href: "/admin/services", label: "Services", icon: "clipboard", permission: "catalog.view" },
     {
-      href: "/admin/specialites",
-      label: "Spécialités",
-      icon: "heart",
+      href: "/admin/services",
+      label: "Services & spécialités",
+      icon: "clipboard",
       permission: "catalog.view",
     },
     { href: "/admin/tarifs", label: "Tarifs", icon: "tags", permission: "catalog.view" },
-    { href: "/admin/factures", label: "Factures", icon: "receipt", permission: "invoices.view" },
-    { href: "/admin/paiements", label: "Paiements", icon: "banknote", permission: "payments.view" },
+    {
+      href: "/admin/factures",
+      label: "Factures & paiements",
+      icon: "receipt",
+      permission: "invoices.view",
+    },
     { href: "/admin/depenses", label: "Dépenses", icon: "banknote", permission: "expenses.view" },
-    { href: "/archives", label: "Archives", icon: "history", permission: "archives.view" },
-    { href: "/admin/contenu", label: "Contenu", icon: "file", permission: "settings.view" },
-    { href: "/admin/messages", label: "Messages", icon: "message", permission: "settings.view" },
     { href: "/admin/horaires", label: "Horaires", icon: "clock", permission: "settings.view" },
     { href: "/admin/conges", label: "Congés", icon: "calendar-off", permission: "users.view" },
     { href: "/admin/audit", label: "Journal d'audit", icon: "scroll", permission: "users.audit.view" },
@@ -124,4 +128,27 @@ export function filterNavByPermissions(
   permissions: readonly string[],
 ): NavItem[] {
   return items.filter((item) => !item.permission || permissions.includes(item.permission));
+}
+
+/**
+ * Navigation effective : les entrées du rôle, complétées par les modules
+ * d'administration auxquels une permission a été explicitement accordée.
+ * C'est ce qui rend les autorisations accordées visibles dans le menu.
+ */
+export function navForRole(
+  role: UserRole,
+  permissions: readonly string[],
+): NavItem[] {
+  const base = filterNavByPermissions(NAV_BY_ROLE[role], permissions);
+
+  if (role === "admin" || role === "patient") {
+    return base;
+  }
+
+  const existing = new Set(base.map((item) => item.href));
+  const extras = filterNavByPermissions(NAV_BY_ROLE.admin, permissions).filter(
+    (item) => item.href !== "/admin" && !existing.has(item.href),
+  );
+
+  return [...base, ...extras];
 }

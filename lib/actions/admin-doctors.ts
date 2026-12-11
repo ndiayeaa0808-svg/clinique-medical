@@ -37,10 +37,10 @@ function redirectWithSuccess(path: string, key: SuccessKey): never {
   redirect(`${target.pathname}${target.search}`);
 }
 
-async function requireAdminOrError(redirectTo: string) {
+async function requirePermissionOrError(permission: string, redirectTo: string) {
   const session = await getSessionContext();
-  if (!session || session.role !== "admin") {
-    redirectWithError(redirectTo, "Accès réservé à l'administration.");
+  if (!session || !session.permissions.includes(permission)) {
+    redirectWithError(redirectTo, "Vous n'avez pas les droits nécessaires pour cette action.");
   }
   return session;
 }
@@ -67,7 +67,7 @@ export async function createDoctorFormAction(formData: FormData): Promise<void> 
     redirectWithError(redirectTo, parsed.error.issues[0]?.message ?? "Données invalides.");
   }
 
-  await requireAdminOrError(redirectTo);
+  await requirePermissionOrError("users.update", redirectTo);
 
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("admin_create_doctor", {
@@ -104,7 +104,7 @@ export async function updateDoctorFormAction(formData: FormData): Promise<void> 
     redirectWithError(redirectTo, parsed.error.issues[0]?.message ?? "Données invalides.");
   }
 
-  await requireAdminOrError(redirectTo);
+  await requirePermissionOrError("users.update", redirectTo);
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("admin_update_doctor", {
@@ -135,7 +135,7 @@ export async function decideLeaveFormAction(formData: FormData): Promise<void> {
     redirectWithError(redirectTo, parsed.error.issues[0]?.message ?? "Données invalides.");
   }
 
-  await requireAdminOrError(redirectTo);
+  await requirePermissionOrError("users.update", redirectTo);
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("admin_set_leave_status", {
@@ -171,7 +171,7 @@ export async function saveDoctorScheduleFormAction(formData: FormData): Promise<
     redirectWithError(redirectTo, parsed.error.issues[0]?.message ?? "Données invalides.");
   }
 
-  await requireAdminOrError(redirectTo);
+  await requirePermissionOrError("users.update", redirectTo);
 
   const supabase = await createClient();
   const { error } = await supabase.from("doctor_schedules").insert({
@@ -203,7 +203,7 @@ export async function deleteDoctorScheduleFormAction(formData: FormData): Promis
     redirectWithError(redirectTo, "Plage horaire invalide.");
   }
 
-  await requireAdminOrError(redirectTo);
+  await requirePermissionOrError("users.update", redirectTo);
 
   const supabase = await createClient();
   const { error } = await supabase
@@ -235,7 +235,7 @@ export async function addDoctorBlockedSlotFormAction(formData: FormData): Promis
     redirectWithError(redirectTo, parsed.error.issues[0]?.message ?? "Données invalides.");
   }
 
-  const session = await requireAdminOrError(redirectTo);
+  const session = await requirePermissionOrError("users.update", redirectTo);
   const supabase = await createClient();
   const { error } = await supabase.from("blocked_slots").insert({
     doctor_id: parsed.data.doctorId,
@@ -262,7 +262,7 @@ export async function deleteDoctorBlockedSlotFormAction(formData: FormData): Pro
     redirectWithError(redirectTo, "Créneau bloqué invalide.");
   }
 
-  await requireAdminOrError(redirectTo);
+  await requirePermissionOrError("users.update", redirectTo);
 
   const supabase = await createClient();
   const { error } = await supabase

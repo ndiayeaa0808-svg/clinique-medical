@@ -8,7 +8,7 @@ import { ServicePriceForm } from "@/components/admin/service-price-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import { getAdminServices, getAllSpecialties } from "@/lib/services/admin-catalog";
 import { formatXof } from "@/lib/utils/format";
 
@@ -36,7 +36,7 @@ export default async function AdminTariffsPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  await requireRole("admin");
+  await requirePermission("catalog.view");
   const query = await searchParams;
   const term = query.q?.trim() ?? "";
   const specialtyId = query.specialite?.trim() ?? "";

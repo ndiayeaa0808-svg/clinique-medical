@@ -10,7 +10,7 @@ import { ConfirmSubmitButton } from "@/components/shared/confirm-submit-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { deleteServiceFormAction } from "@/lib/actions/admin-catalog";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import { getAllSpecialties, getAdminServiceDetail } from "@/lib/services/admin-catalog";
 import { formatDate, formatXof } from "@/lib/utils/format";
 
@@ -31,7 +31,7 @@ export default async function AdminServicePage({
   params: Promise<{ id: string }>;
   searchParams: Promise<SearchParams>;
 }) {
-  await requireRole("admin");
+  await requirePermission("catalog.view");
   const { id } = await params;
   const query = await searchParams;
   const [service, specialties] = await Promise.all([

@@ -6,7 +6,7 @@ import { FormAlert } from "@/components/auth/form-alert";
 import { InvoiceStatusBadge } from "@/components/reception/invoice-status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import { getInvoices } from "@/lib/services/billing";
 import { formatDate, formatXof } from "@/lib/utils/format";
 import { invoiceStatusFilterSchema } from "@/lib/validations/billing";
@@ -30,7 +30,7 @@ export default async function AdminInvoicesPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  await requireRole("admin");
+  await requirePermission("invoices.view");
   const query = await searchParams;
   const statusParsed = invoiceStatusFilterSchema.safeParse(query.statut);
   const status = statusParsed.success ? statusParsed.data : undefined;

@@ -5,12 +5,13 @@ import { Bell, HeartPulse, LogOut } from "lucide-react";
 import { InstallAppButton } from "@/components/shared/install-app-button";
 import { NotificationBell } from "@/components/shared/notification-bell";
 import { SessionInactivity } from "@/components/shared/session-inactivity";
+import { SessionRefresh } from "@/components/shared/session-refresh";
 import { SidebarNav } from "@/components/shared/sidebar-nav";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { signOutAction } from "@/lib/auth/actions";
 import type { SessionContext } from "@/lib/auth/session";
-import { filterNavByPermissions, NAV_BY_ROLE } from "@/lib/permissions/navigation";
+import { navForRole } from "@/lib/permissions/navigation";
 import { ROLE_LABEL } from "@/lib/permissions/roles";
 
 export async function DashboardShell({
@@ -20,13 +21,14 @@ export async function DashboardShell({
   context: SessionContext;
   children: ReactNode;
 }) {
-  const items = filterNavByPermissions(NAV_BY_ROLE[context.role], context.permissions);
+  const items = navForRole(context.role, context.permissions);
   const fullName =
     `${context.profile.first_name} ${context.profile.last_name}`.trim() || context.profile.email;
 
   return (
     <div className="bg-muted/30 min-h-screen">
       <SessionInactivity timeoutMinutes={30} />
+      <SessionRefresh />
       <a
         href="#contenu"
         className="bg-primary text-primary-foreground sr-only rounded-md px-4 py-2 text-sm focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50"

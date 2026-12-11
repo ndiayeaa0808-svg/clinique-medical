@@ -62,5 +62,38 @@ export const clinicHourSchema = z
     path: ["closeTime"],
   });
 
+const pinField = z
+  .string()
+  .trim()
+  .regex(/^\d{4,6}$/, "Le code PIN doit contenir de 4 à 6 chiffres.");
+
+const currentPinField = z
+  .string()
+  .trim()
+  .regex(/^(\d{4,6})?$/, "Code PIN actuel invalide.")
+  .optional()
+  .or(z.literal(""));
+
+export const clinicPinSetSchema = z
+  .object({
+    currentPin: currentPinField,
+    pin: pinField,
+    confirmPin: pinField,
+  })
+  .refine((data) => data.pin === data.confirmPin, {
+    message: "Les deux codes PIN ne correspondent pas.",
+    path: ["confirmPin"],
+  });
+
+export const clinicPinResetSchema = z
+  .object({
+    pin: pinField,
+    confirmPin: pinField,
+  })
+  .refine((data) => data.pin === data.confirmPin, {
+    message: "Les deux codes PIN ne correspondent pas.",
+    path: ["confirmPin"],
+  });
+
 export type ClinicSettingsInput = z.infer<typeof clinicSettingsSchema>;
 export type ClinicHourInput = z.infer<typeof clinicHourSchema>;

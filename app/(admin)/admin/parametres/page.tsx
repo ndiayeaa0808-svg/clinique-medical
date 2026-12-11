@@ -3,11 +3,12 @@ import { ExternalLink, Settings } from "lucide-react";
 import Link from "next/link";
 
 import { FormAlert } from "@/components/auth/form-alert";
+import { ClinicPinForm } from "@/components/admin/clinic-pin-form";
 import { ClinicSettingsForm } from "@/components/admin/clinic-settings-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { requireRole } from "@/lib/auth/session";
-import { getClinicSettingsForAdmin } from "@/lib/services/admin-settings";
+import { requirePermission } from "@/lib/auth/session";
+import { getClinicPinState, getClinicSettingsForAdmin } from "@/lib/services/admin-settings";
 import { formatDate } from "@/lib/utils/format";
 
 export const metadata: Metadata = {
@@ -21,9 +22,12 @@ export default async function AdminSettingsPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  await requireRole("admin");
+  await requirePermission("settings.view");
   const query = await searchParams;
-  const settings = await getClinicSettingsForAdmin();
+  const [settings, pinState] = await Promise.all([
+    getClinicSettingsForAdmin(),
+    getClinicPinState(),
+  ]);
 
   return (
     <div className="grid gap-6">
@@ -103,6 +107,21 @@ export default async function AdminSettingsPage({
           </Card>
         </div>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Code PIN de sécurité</CardTitle>
+          <CardDescription>
+            Obligatoire pour annuler une facture, un ticket de caisse ou supprimer un patient.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ClinicPinForm
+            configured={pinState.configured}
+            updatedAt={pinState.updatedAt ? formatDate(pinState.updatedAt) : null}
+          />
+        </CardContent>
+      </Card>
     </div>
   );
 }

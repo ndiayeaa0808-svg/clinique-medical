@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import { getReceptionDay } from "@/lib/services/reception";
 import {
   addDaysToIsoDate,
@@ -30,7 +30,7 @@ export default async function ReceptionPlanningPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  await requireRole(["receptionist", "admin"]);
+  await requirePermission("appointments.view");
   const query = await searchParams;
   const today = todayInDakar();
   const selectedDate = query.date && isValidIsoDate(query.date) ? query.date : today;

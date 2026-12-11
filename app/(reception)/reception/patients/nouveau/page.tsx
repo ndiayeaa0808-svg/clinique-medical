@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { createPatientFormAction } from "@/lib/actions/reception";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 
 export const metadata: Metadata = {
   title: "Nouveau patient",
@@ -30,7 +30,7 @@ export default async function NewReceptionPatientPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  await requireRole(["receptionist", "admin"]);
+  await requirePermission("patients.create");
   const query = await searchParams;
 
   return (

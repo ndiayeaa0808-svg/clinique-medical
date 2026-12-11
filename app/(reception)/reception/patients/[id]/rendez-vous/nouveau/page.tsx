@@ -9,7 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { staffBookAppointmentFormAction } from "@/lib/actions/reception";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import { isSupabaseConfigured } from "@/lib/env";
 import {
   getActiveServices,
@@ -48,7 +48,7 @@ export default async function ReceptionBookingPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<SearchParams>;
 }) {
-  await requireRole(["receptionist", "admin"]);
+  await requirePermission("appointments.create");
   const { id } = await params;
   const query = await searchParams;
   const patient = await getReceptionPatient(id);

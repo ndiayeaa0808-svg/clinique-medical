@@ -5,7 +5,12 @@ import { redirect } from "next/navigation";
 
 import { getSessionContext } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
-import { clinicHourSchema, clinicSettingsSchema } from "@/lib/validations/admin-settings";
+import {
+  clinicHourSchema,
+  clinicPinResetSchema,
+  clinicPinSetSchema,
+  clinicSettingsSchema,
+} from "@/lib/validations/admin-settings";
 
 function read(formData: FormData, key: string): string {
   const value = formData.get(key);
@@ -26,8 +31,8 @@ function redirectWithSuccess(path: string): never {
 
 async function requireAdminOrError(redirectTo: string) {
   const session = await getSessionContext();
-  if (!session || session.role !== "admin") {
-    redirectWithError(redirectTo, "Accès réservé à l'administration.");
+  if (!session || !session.permissions.includes("settings.update")) {
+    redirectWithError(redirectTo, "Permission insuffisante pour modifier les paramètres.");
   }
   return session;
 }
@@ -113,6 +118,60 @@ export async function updateClinicSettingsFormAction(formData: FormData): Promis
       redirectTo,
       "Paramètres introuvables. Vérifiez que la clinique est initialisée.",
     );
+  }
+
+  revalidateSettings();
+  redirectWithSuccess(redirectTo);
+}
+
+export async function setClinicPinFormAction(formData: FormData): Promise<void> {
+  const redirectTo = "/admin/parametres";
+  const parsed = clinicPinSetSchema.safeParse({
+    currentPin: read(formData, "currentPin"),
+    pin: read(formData, "pin"),
+    confirmPin: read(formData, "confirmPin"),
+  });
+
+  if (!parsed.success) {
+    redirectWithError(redirectTo, parsed.error.issues[0]?.message ?? "Code PIN invalide.");
+  }
+
+  await requireAdminOrError(redirectTo);
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_clinic_pin", {
+    p_pin: parsed.data.pin,
+    p_current_pin: parsed.data.currentPin ? parsed.data.currentPin : null,
+  });
+
+  if (error) {
+    redirectWithError(redirectTo, error.message);
+  }
+
+  revalidateSettings();
+  redirectWithSuccess(redirectTo);
+}
+
+export async function resetClinicPinFormAction(formData: FormData): Promise<void> {
+  const redirectTo = "/admin/parametres";
+  const parsed = clinicPinResetSchema.safeParse({
+    pin: read(formData, "pin"),
+    confirmPin: read(formData, "confirmPin"),
+  });
+
+  if (!parsed.success) {
+    redirectWithError(redirectTo, parsed.error.issues[0]?.message ?? "Code PIN invalide.");
+  }
+
+  await requireAdminOrError(redirectTo);
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("reset_clinic_pin", {
+    p_pin: parsed.data.pin,
+  });
+
+  if (error) {
+    redirectWithError(redirectTo, error.message);
   }
 
   revalidateSettings();

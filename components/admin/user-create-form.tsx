@@ -12,6 +12,7 @@ import { createUserAction } from "@/lib/actions/admin-users";
 import { PERMISSION_GROUPS, PERMISSION_LABELS } from "@/lib/permissions/catalog";
 import { ROLE_LABEL } from "@/lib/permissions/roles";
 import { ADMIN_STAFF_ROLES, type CreateUserActionState } from "@/lib/validations/admin-users";
+import { cn } from "@/lib/utils";
 
 const initialState: CreateUserActionState = { status: "idle" };
 
@@ -32,18 +33,6 @@ export function UserCreateForm({
   const [selected, setSelected] = useState<Set<string>>(
     () => new Set(rolePermissionDefaults.receptionist ?? []),
   );
-
-  function togglePermission(permission: string) {
-    setSelected((current) => {
-      const next = new Set(current);
-      if (next.has(permission)) {
-        next.delete(permission);
-      } else {
-        next.add(permission);
-      }
-      return next;
-    });
-  }
 
   function toggleGroup(permissions: readonly string[]) {
     setSelected((current) => {
@@ -168,50 +157,49 @@ export function UserCreateForm({
         <section className="grid gap-3">
           <input type="hidden" name="permissionsManaged" value="true" />
           <div className="grid gap-1">
-            <h2 className="text-sm font-semibold">Permissions du compte</h2>
+            <h2 className="text-sm font-semibold">Onglets et modules autorisés</h2>
             <p className="text-muted-foreground text-xs">
-              Pré-cochées selon le rôle. Décochez pour retirer un accès, cochez pour
-              l&apos;accorder.
+              Cochez les modules auxquels ce compte doit accéder. Chaque module ouvre ou ferme
+              toutes les actions associées. Les accès du rôle sont pré-cochés.
             </p>
           </div>
-          <div className="grid gap-5 rounded-lg border p-4">
+          <div className="grid gap-3 sm:grid-cols-2">
             {PERMISSION_GROUPS.map((group) => {
               const allSelected = group.permissions.every((permission) => selected.has(permission));
+              const someSelected = group.permissions.some((permission) => selected.has(permission));
 
               return (
-                <div key={group.key} className="grid gap-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-sm font-medium">{group.label}</h3>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => toggleGroup(group.permissions)}
-                    >
-                      {allSelected ? "Tout décocher" : "Tout cocher"}
-                    </Button>
-                  </div>
-                  <ul className="grid gap-2 sm:grid-cols-2">
-                    {group.permissions.map((permission) => (
-                      <li key={permission}>
-                        <label className="flex items-start gap-2 text-sm">
-                          <input
-                            type="checkbox"
-                            name="permissions"
-                            value={permission}
-                            checked={selected.has(permission)}
-                            onChange={() => togglePermission(permission)}
-                            className="accent-primary mt-0.5 size-4"
-                          />
-                          <span>{PERMISSION_LABELS[permission]}</span>
-                        </label>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+                <label
+                  key={group.key}
+                  className={cn(
+                    "flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors",
+                    allSelected ? "border-primary/60 bg-primary/5" : "hover:bg-muted/40",
+                  )}
+                >
+                  <input
+                    type="checkbox"
+                    checked={allSelected}
+                    onChange={() => toggleGroup(group.permissions)}
+                    className="accent-primary mt-0.5 size-4"
+                  />
+                  <span className="grid gap-1">
+                    <span className="text-sm font-medium">{group.label}</span>
+                    <span className="text-muted-foreground text-xs">
+                      {group.permissions.map((permission) => PERMISSION_LABELS[permission]).join(" · ")}
+                    </span>
+                    {someSelected && !allSelected ? (
+                      <span className="text-xs font-medium text-amber-600">
+                        Accès partiel hérité du rôle
+                      </span>
+                    ) : null}
+                  </span>
+                </label>
               );
             })}
           </div>
+          {Array.from(selected).map((permission) => (
+            <input key={permission} type="hidden" name="permissions" value={permission} />
+          ))}
         </section>
       ) : (
         <p className="text-muted-foreground text-sm">

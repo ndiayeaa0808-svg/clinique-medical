@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { getSessionContext } from "@/lib/auth/session";
+import { isValidPinFormat, verifyClinicPin } from "@/lib/security/pin";
 import { createClient } from "@/lib/supabase/server";
 
 const patientIdSchema = z.string().regex(
@@ -49,6 +50,16 @@ export async function setPatientArchiveFormAction(formData: FormData): Promise<v
         ? "Accès refusé : archivage non autorisé."
         : "Accès refusé : restauration non autorisée.",
     );
+  }
+
+  if (archived) {
+    const pin = read(formData, "pin");
+    if (!isValidPinFormat(pin) || !(await verifyClinicPin(pin))) {
+      redirectWithError(
+        redirectTo,
+        "Code PIN incorrect ou non configuré. Demandez à l'administrateur de le définir.",
+      );
+    }
   }
 
   const supabase = await createClient();

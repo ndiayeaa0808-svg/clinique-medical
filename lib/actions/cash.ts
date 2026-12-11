@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { getSessionContext } from "@/lib/auth/session";
+import { isValidPinFormat, verifyClinicPin } from "@/lib/security/pin";
 import { createClient } from "@/lib/supabase/server";
 
 function read(formData: FormData, key: string): string {
@@ -45,6 +46,14 @@ export async function cancelCashReceiptFormAction(formData: FormData): Promise<v
   }
 
   await requirePermissionOrError("receipts.cancel", redirectTo);
+
+  const pin = read(formData, "pin");
+  if (!isValidPinFormat(pin) || !(await verifyClinicPin(pin))) {
+    redirectWithError(
+      redirectTo,
+      "Code PIN incorrect ou non configuré. Demandez à l'administrateur de le définir.",
+    );
+  }
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("cancel_cash_receipt", {

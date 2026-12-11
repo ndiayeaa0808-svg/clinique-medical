@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { getSessionContext } from "@/lib/auth/session";
+import { verifyClinicPin } from "@/lib/security/pin";
 import { createClient } from "@/lib/supabase/server";
 import { createInvoiceSchema, paymentSchema } from "@/lib/validations/billing";
 import type { PaymentMethod } from "@/types/database";
@@ -42,11 +43,12 @@ function safeReceptionPath(value: string, fallback: string): string {
   return value.startsWith("/reception") ? value : fallback;
 }
 
-async function requireReceptionOrError(redirectTo: string) {
+async function requirePermissionOrError(permission: string, redirectTo: string) {
   const session = await getSessionContext();
-  if (!session || (session.role !== "receptionist" && session.role !== "admin")) {
-    redirectWithError(redirectTo, "Accès réservé à la réception.");
+  if (!session || !session.permissions.includes(permission)) {
+    redirectWithError(redirectTo, "Vous n'avez pas les droits nécessaires pour cette action.");
   }
+  return session;
 }
 
 export async function createInvoiceFormAction(formData: FormData): Promise<void> {
@@ -68,7 +70,7 @@ export async function createInvoiceFormAction(formData: FormData): Promise<void>
     redirectWithError(redirectTo, firstError(toFieldErrors(parsed.error)));
   }
 
-  await requireReceptionOrError(redirectTo);
+  await requirePermissionOrError("invoices.create", redirectTo);
 
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("staff_create_invoice", {
@@ -118,7 +120,7 @@ export async function quickPayFormAction(formData: FormData): Promise<void> {
     redirectWithError(redirectTo, firstError(toFieldErrors(parsed.error)));
   }
 
-  await requireReceptionOrError(redirectTo);
+  await requirePermissionOrError("payments.create", redirectTo);
 
   const supabase = await createClient();
 
@@ -185,7 +187,7 @@ export async function payInvoiceBalanceFormAction(formData: FormData): Promise<v
     redirectWithError(redirectTo, firstError(toFieldErrors(parsed.error)));
   }
 
-  await requireReceptionOrError(redirectTo);
+  await requirePermissionOrError("payments.create", redirectTo);
 
   const supabase = await createClient();
   const { data: invoice, error: readError } = await supabase
@@ -244,6 +246,7 @@ function safeBillingPath(value: string, fallback: string): string {
 const cancelInvoiceSchema = z.object({
   invoiceId: z.string().regex(/^[0-9a-f-]{36}$/i, "Facture invalide"),
   reason: z.string().trim().max(300, "Motif trop long (300 caractères max).").optional(),
+  pin: z.string().trim().regex(/^\d{4,6}$/, "Code PIN requis (4 à 6 chiffres)."),
 });
 
 /**
@@ -260,6 +263,7 @@ export async function cancelInvoiceFormAction(formData: FormData): Promise<void>
   const parsed = cancelInvoiceSchema.safeParse({
     invoiceId,
     reason: read(formData, "reason"),
+    pin: read(formData, "pin"),
   });
 
   if (!parsed.success) {
@@ -269,6 +273,13 @@ export async function cancelInvoiceFormAction(formData: FormData): Promise<void>
   const session = await getSessionContext();
   if (!session || !session.permissions.includes("invoices.cancel")) {
     redirectWithError(redirectTo, "Vous n'êtes pas autorisé à annuler une facture.");
+  }
+
+  if (!(await verifyClinicPin(parsed.data.pin))) {
+    redirectWithError(
+      redirectTo,
+      "Code PIN incorrect ou non configuré. Demandez à l'administrateur de le définir dans les paramètres.",
+    );
   }
 
   const supabase = await createClient();
@@ -314,7 +325,7 @@ export async function recordPaymentFormAction(formData: FormData): Promise<void>
     redirectWithError(redirectTo, firstError(toFieldErrors(parsed.error)));
   }
 
-  await requireReceptionOrError(redirectTo);
+  await requirePermissionOrError("payments.create", redirectTo);
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("record_invoice_payment", {

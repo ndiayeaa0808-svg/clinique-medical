@@ -6,7 +6,7 @@ import { PatientQuickForm } from "@/components/reception/patient-quick-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import { searchReceptionPatients } from "@/lib/services/reception";
 
 export const metadata: Metadata = {
@@ -20,7 +20,7 @@ export default async function GuichetPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  const session = await requireRole(["receptionist", "admin"]);
+  const session = await requirePermission("patients.view");
   const query = await searchParams;
   const term = query.q?.trim() ?? "";
   const canCreatePatient = session.permissions.includes("patients.create");

@@ -1,7 +1,12 @@
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
-import { addDaysToIsoDate, todayInDakar } from "@/lib/utils/format";
+import {
+  addDaysToIsoDate,
+  formatIsoDateLong,
+  formatIsoDateShort,
+  todayInDakar,
+} from "@/lib/utils/format";
 import type { AppointmentStatus, PaymentMethod, QueueTicketStatus } from "@/types/database";
 
 const APPOINTMENT_STATUSES: readonly AppointmentStatus[] = [
@@ -55,8 +60,7 @@ export type QueueTodaySummary = {
   noShow: number;
 };
 
-export type AdminStatistics = {
-  patientsTotal: number;
+export type AdminStatistics = {  patientsTotal: number;
   patientsToday: number;
   doctorsActive: number;
   appointmentsToday: number;
@@ -304,6 +308,180 @@ export async function getAdminStatistics(): Promise<AdminStatistics> {
       serviceId: id,
       name: serviceNameById.get(id) ?? "Service",
       count,
+    })),
+  };
+}
+
+export type ActivityPeriod = "day" | "week" | "month";
+
+export type PeriodActivity = {
+  period: ActivityPeriod;
+  label: string;
+  startDate: string;
+  endDate: string;
+  newPatients: number;
+  appointments: number;
+  completedAppointments: number;
+  consultations: number;
+  revenue: number;
+  paymentsCount: number;
+  expenses: number;
+  net: number;
+  queue: QueueTodaySummary;
+  statusBreakdown: AppointmentStatusCount[];
+  methodTotals: PaymentMethodTotal[];
+};
+
+function periodRange(period: ActivityPeriod): {
+  startDate: string;
+  endDate: string;
+  label: string;
+} {
+  const today = todayInDakar();
+
+  if (period === "day") {
+    return {
+      startDate: today,
+      endDate: addDaysToIsoDate(today, 1),
+      label: formatIsoDateLong(today),
+    };
+  }
+
+  if (period === "week") {
+    const day = new Date(`${today}T00:00:00.000Z`).getUTCDay();
+    const startDate = addDaysToIsoDate(today, -((day + 6) % 7));
+    const endDate = addDaysToIsoDate(startDate, 7);
+    return {
+      startDate,
+      endDate,
+      label: `du ${formatIsoDateShort(startDate)} au ${formatIsoDateShort(
+        addDaysToIsoDate(endDate, -1),
+      )}`,
+    };
+  }
+
+  return {
+    startDate: monthStart(today),
+    endDate: monthStart(today, 1),
+    label: monthKeyLabel(today.slice(0, 7)),
+  };
+}
+
+/**
+ * Activité de la clinique sur une période courte (jour / semaine / mois),
+ * utilisée par les filtres du tableau de bord.
+ */
+export async function getPeriodActivity(period: ActivityPeriod): Promise<PeriodActivity> {
+  const supabase = await createClient();
+  const { startDate, endDate, label } = periodRange(period);
+  const startIso = `${startDate}T00:00:00.000Z`;
+  const endIso = `${endDate}T00:00:00.000Z`;
+
+  const [
+    newPatientsResult,
+    appointmentsResult,
+    consultationsResult,
+    paymentsResult,
+    expensesResult,
+    queueResult,
+  ] = await Promise.all([
+    supabase
+      .from("patients")
+      .select("id", { count: "exact", head: true })
+      .is("deleted_at", null)
+      .gte("created_at", startIso)
+      .lt("created_at", endIso),
+    supabase
+      .from("appointments")
+      .select("status, service_id, doctor_id")
+      .is("deleted_at", null)
+      .gte("starts_at", startIso)
+      .lt("starts_at", endIso),
+    supabase
+      .from("medical_consultations")
+      .select("id", { count: "exact", head: true })
+      .gte("finalized_at", startIso)
+      .lt("finalized_at", endIso),
+    supabase
+      .from("payments")
+      .select("amount_xof, method")
+      .eq("status", "confirmed")
+      .gte("paid_at", startIso)
+      .lt("paid_at", endIso),
+    supabase
+      .from("expenses")
+      .select("amount_xof")
+      .gte("spent_at", startDate)
+      .lt("spent_at", endDate),
+    supabase
+      .from("queue_tickets")
+      .select("status")
+      .gte("ticket_date", startDate)
+      .lt("ticket_date", endDate),
+  ]);
+
+  const appointments = appointmentsResult.data ?? [];
+  const statusCounts = new Map<AppointmentStatus, number>();
+  for (const status of APPOINTMENT_STATUSES) {
+    statusCounts.set(status, 0);
+  }
+  for (const appointment of appointments) {
+    statusCounts.set(appointment.status, (statusCounts.get(appointment.status) ?? 0) + 1);
+  }
+
+  const payments = paymentsResult.data ?? [];
+  const methodMap = new Map<PaymentMethod, { total: number; count: number }>();
+  for (const method of PAYMENT_METHODS) {
+    methodMap.set(method, { total: 0, count: 0 });
+  }
+  let revenue = 0;
+  for (const payment of payments) {
+    revenue += payment.amount_xof;
+    const entry = methodMap.get(payment.method) ?? { total: 0, count: 0 };
+    entry.total += payment.amount_xof;
+    entry.count += 1;
+    methodMap.set(payment.method, entry);
+  }
+
+  const expenses = (expensesResult.data ?? []).reduce(
+    (sum, expense) => sum + expense.amount_xof,
+    0,
+  );
+
+  const tickets = queueResult.data ?? [];
+  const queueCount = (status: QueueTicketStatus) =>
+    tickets.filter((ticket) => ticket.status === status).length;
+
+  return {
+    period,
+    label,
+    startDate,
+    endDate,
+    newPatients: newPatientsResult.count ?? 0,
+    appointments: appointments.length,
+    completedAppointments: statusCounts.get("completed") ?? 0,
+    consultations: consultationsResult.count ?? 0,
+    revenue,
+    paymentsCount: payments.length,
+    expenses,
+    net: revenue - expenses,
+    queue: {
+      total: tickets.length,
+      waiting: queueCount("waiting"),
+      called: queueCount("called"),
+      inConsultation: queueCount("in_consultation"),
+      completed: queueCount("completed"),
+      cancelled: queueCount("cancelled"),
+      noShow: queueCount("no_show"),
+    },
+    statusBreakdown: APPOINTMENT_STATUSES.map((status) => ({
+      status,
+      count: statusCounts.get(status) ?? 0,
+    })),
+    methodTotals: PAYMENT_METHODS.map((method) => ({
+      method,
+      total: methodMap.get(method)?.total ?? 0,
+      count: methodMap.get(method)?.count ?? 0,
     })),
   };
 }
