@@ -44,6 +44,12 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
   doctor: [
     { href: "/medecin", label: "Tableau de bord", icon: "dashboard", permission: "dashboard.view" },
     { href: "/medecin/agenda", label: "Agenda", icon: "calendar", permission: "appointments.view" },
+    {
+      href: "/medecin/analyses",
+      label: "Analyses",
+      icon: "clipboard",
+      permission: "lab_requests.view",
+    },
     { href: "/medecin/patients", label: "Mes patients", icon: "users", permission: "patients.view" },
     { href: "/medecin/disponibilites", label: "Disponibilités", icon: "clock" },
     { href: "/medecin/conges", label: "Congés", icon: "calendar-off" },

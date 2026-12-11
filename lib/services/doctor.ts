@@ -10,6 +10,9 @@ import type {
   DoctorLeaveRow,
   DoctorRow,
   DoctorScheduleRow,
+  Json,
+  LabExam,
+  LabRequestRow,
   MedicalConsultationRow,
   PatientMedicalRecordRow,
   PatientRow,
@@ -48,6 +51,17 @@ export type ConsultationDetail = {
   diagnoses: DiagnosisRow[];
   amendments: ConsultationAmendmentRow[];
   prescriptions: PrescriptionRow[];
+  labRequests: LabRequestRow[];
+};
+
+export type LabRequestDetail = {
+  request: LabRequestRow;
+  patient: PatientRow | null;
+  consultation: MedicalConsultationRow | null;
+};
+
+export type DoctorLabRequestSummary = LabRequestRow & {
+  patient: Pick<PatientRow, "id" | "first_name" | "last_name" | "patient_number"> | null;
 };
 
 export type PrescriptionDetail = {
@@ -268,8 +282,13 @@ export async function getConsultationDetail(
     return null;
   }
 
-  const [{ data: patient }, { data: diagnoses }, { data: amendments }, { data: prescriptions }] =
-    await Promise.all([
+  const [
+    { data: patient },
+    { data: diagnoses },
+    { data: amendments },
+    { data: prescriptions },
+    { data: labRequests },
+  ] = await Promise.all([
       supabase.from("patients").select("*").eq("id", consultation.patient_id).maybeSingle(),
       supabase
         .from("diagnoses")
@@ -286,6 +305,11 @@ export async function getConsultationDetail(
         .select("*")
         .eq("consultation_id", consultationId)
         .order("created_at", { ascending: false }),
+      supabase
+        .from("lab_requests")
+        .select("*")
+        .eq("consultation_id", consultationId)
+        .order("created_at", { ascending: false }),
     ]);
 
   return {
@@ -294,7 +318,92 @@ export async function getConsultationDetail(
     diagnoses: diagnoses ?? [],
     amendments: amendments ?? [],
     prescriptions: prescriptions ?? [],
+    labRequests: labRequests ?? [],
   };
+}
+
+export function parseLabExams(value: Json): LabExam[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  const exams: LabExam[] = [];
+  for (const entry of value) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      continue;
+    }
+    const record = entry as Record<string, Json>;
+    const name = typeof record.name === "string" ? record.name.trim() : "";
+    if (!name) {
+      continue;
+    }
+    const notes = typeof record.notes === "string" ? record.notes.trim() : "";
+    exams.push({ name, notes: notes.length > 0 ? notes : null });
+  }
+  return exams;
+}
+
+export async function getLabRequestDetail(
+  labRequestId: string,
+): Promise<LabRequestDetail | null> {
+  const supabase = await createClient();
+
+  const { data: request } = await supabase
+    .from("lab_requests")
+    .select("*")
+    .eq("id", labRequestId)
+    .maybeSingle();
+
+  if (!request) {
+    return null;
+  }
+
+  const [{ data: patient }, { data: consultation }] = await Promise.all([
+    supabase.from("patients").select("*").eq("id", request.patient_id).maybeSingle(),
+    request.consultation_id
+      ? supabase
+          .from("medical_consultations")
+          .select("*")
+          .eq("id", request.consultation_id)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
+
+  return {
+    request,
+    patient: patient ?? null,
+    consultation: consultation ?? null,
+  };
+}
+
+export async function getDoctorLabRequests(
+  doctorId: string,
+): Promise<DoctorLabRequestSummary[]> {
+  const supabase = await createClient();
+  const { data: requests } = await supabase
+    .from("lab_requests")
+    .select("*")
+    .eq("doctor_id", doctorId)
+    .order("requested_at", { ascending: false })
+    .limit(50);
+
+  const rows = requests ?? [];
+  if (rows.length === 0) {
+    return [];
+  }
+
+  const patientIds = [...new Set(rows.map((row) => row.patient_id))];
+  const { data: patients } = await supabase
+    .from("patients")
+    .select("id, first_name, last_name, patient_number")
+    .in("id", patientIds);
+
+  const patientById = new Map((patients ?? []).map((patient) => [patient.id, patient]));
+
+  return rows.map((row) => ({
+    ...row,
+    patient: patientById.get(row.patient_id) ?? null,
+  }));
 }
 
 export async function getPrescriptionDetail(

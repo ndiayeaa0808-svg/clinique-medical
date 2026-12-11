@@ -28,6 +28,10 @@ export const PERMISSIONS = {
   PRESCRIPTIONS_PRINT: "prescriptions.print",
   PRESCRIPTIONS_EXPORT: "prescriptions.export",
 
+  LAB_REQUESTS_VIEW: "lab_requests.view",
+  LAB_REQUESTS_CREATE: "lab_requests.create",
+  LAB_REQUESTS_PRINT: "lab_requests.print",
+
   APPOINTMENTS_VIEW: "appointments.view",
   APPOINTMENTS_CREATE: "appointments.create",
   APPOINTMENTS_UPDATE: "appointments.update",
@@ -102,6 +106,10 @@ export const PERMISSION_LABELS: Record<PermissionKey, string> = {
   [PERMISSIONS.PRESCRIPTIONS_CREATE]: "Créer une ordonnance",
   [PERMISSIONS.PRESCRIPTIONS_PRINT]: "Imprimer une ordonnance",
   [PERMISSIONS.PRESCRIPTIONS_EXPORT]: "Exporter les ordonnances",
+
+  [PERMISSIONS.LAB_REQUESTS_VIEW]: "Consulter les demandes d'analyses",
+  [PERMISSIONS.LAB_REQUESTS_CREATE]: "Créer une demande d'analyses",
+  [PERMISSIONS.LAB_REQUESTS_PRINT]: "Imprimer une demande d'analyses",
 
   [PERMISSIONS.APPOINTMENTS_VIEW]: "Consulter les rendez-vous",
   [PERMISSIONS.APPOINTMENTS_CREATE]: "Créer un rendez-vous",
@@ -203,6 +211,15 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
       PERMISSIONS.PRESCRIPTIONS_CREATE,
       PERMISSIONS.PRESCRIPTIONS_PRINT,
       PERMISSIONS.PRESCRIPTIONS_EXPORT,
+    ],
+  },
+  {
+    key: "lab_requests",
+    label: "Analyses médicales",
+    permissions: [
+      PERMISSIONS.LAB_REQUESTS_VIEW,
+      PERMISSIONS.LAB_REQUESTS_CREATE,
+      PERMISSIONS.LAB_REQUESTS_PRINT,
     ],
   },
   {

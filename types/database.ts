@@ -280,6 +280,32 @@ export type AppointmentReminderRow = {
   created_at: string;
 };
 
+export type LabRequestStatus = "requested" | "completed" | "cancelled";
+
+export type LabRequestPriority = "normal" | "urgent";
+
+export type LabExam = {
+  name: string;
+  notes: string | null;
+};
+
+export type LabRequestRow = {
+  id: string;
+  clinic_id: string;
+  request_number: string;
+  patient_id: string;
+  doctor_id: string;
+  consultation_id: string | null;
+  status: LabRequestStatus;
+  priority: LabRequestPriority;
+  clinical_notes: string | null;
+  exams: Json;
+  requested_at: string;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 export type PatientMedicalRecordRow = {
   id: string;
   patient_id: string;
@@ -945,6 +971,26 @@ export type Database = {
           created_at?: string;
         },
         Partial<Omit<AppointmentReminderRow, "id" | "created_at">>
+      >;
+      lab_requests: Table<
+        LabRequestRow,
+        {
+          id?: string;
+          clinic_id?: string;
+          request_number?: string;
+          patient_id: string;
+          doctor_id: string;
+          consultation_id?: string | null;
+          status?: LabRequestStatus;
+          priority?: LabRequestPriority;
+          clinical_notes?: string | null;
+          exams?: Json;
+          requested_at?: string;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        },
+        Partial<Omit<LabRequestRow, "id" | "created_at">>
       >;
       patient_medical_records: Table<
         PatientMedicalRecordRow,

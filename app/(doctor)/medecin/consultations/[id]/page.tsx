@@ -24,6 +24,7 @@ import {
   finalizeConsultationFormAction,
   saveConsultationFormAction,
 } from "@/lib/actions/doctor";
+import { createLabRequestFormAction } from "@/lib/actions/lab";
 import { requireRole } from "@/lib/auth/session";
 import {
   CONSULTATION_STATUS_CLASS,
@@ -71,7 +72,7 @@ export default async function ConsultationPage({
     notFound();
   }
 
-  const { consultation, patient, diagnoses, amendments, prescriptions } = detail;
+  const { consultation, patient, diagnoses, amendments, prescriptions, labRequests } = detail;
   const editable = consultation.status === "draft" || consultation.status === "amended";
   const canPrescribe = consultation.status === "finalized" || consultation.status === "amended";
 
@@ -522,6 +523,108 @@ export default async function ConsultationPage({
                 <Button type="submit" size="sm">
                   <FileText className="size-4" />
                   Émettre l&apos;ordonnance
+                </Button>
+              </div>
+            </form>
+          ) : null}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <ClipboardList className="text-primary size-4" />
+            Analyses médicales
+          </CardTitle>
+          <CardDescription>
+            {canPrescribe
+              ? "Émettez une demande d'examens imprimable."
+              : "Finalisez la consultation pour émettre une demande d'analyses."}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4">
+          {labRequests.length === 0 ? (
+            <p className="text-muted-foreground text-sm">Aucune demande d&apos;analyses émise.</p>
+          ) : (
+            <ul className="grid gap-2">
+              {labRequests.map((request) => (
+                <li
+                  key={request.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm"
+                >
+                  <div className="grid gap-0.5">
+                    <span className="font-medium">
+                      {request.request_number}
+                      {request.priority === "urgent" ? (
+                        <span className="text-destructive"> · Urgent</span>
+                      ) : null}
+                    </span>
+                    <span className="text-muted-foreground text-xs">
+                      {formatDate(request.requested_at)}
+                    </span>
+                  </div>
+                  <Button asChild variant="outline" size="sm">
+                    <Link href={`/medecin/analyses/${request.id}`}>
+                      <Printer className="size-4" />
+                      Voir / imprimer
+                    </Link>
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {canPrescribe ? (
+            <form action={createLabRequestFormAction} className="grid gap-3 border-t pt-4">
+              <input type="hidden" name="consultationId" value={consultation.id} />
+              <p className="text-sm font-medium">Nouvelle demande d&apos;analyses</p>
+              <div className="grid gap-3">
+                {Array.from({ length: 5 }).map((_, index) => (
+                  <div
+                    key={index}
+                    className="grid gap-2 rounded-md border p-3 sm:grid-cols-[1fr_1fr]"
+                  >
+                    <div className="grid gap-1">
+                      <Label htmlFor={`examName-${index}`} className="text-xs">
+                        Examen
+                      </Label>
+                      <Input id={`examName-${index}`} name="examName" maxLength={200} />
+                    </div>
+                    <div className="grid gap-1">
+                      <Label htmlFor={`examNotes-${index}`} className="text-xs">
+                        Précisions
+                      </Label>
+                      <Input id={`examNotes-${index}`} name="examNotes" maxLength={300} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="grid gap-2 sm:grid-cols-[12rem_1fr]">
+                <div className="grid gap-1">
+                  <Label htmlFor="labPriority" className="text-xs">
+                    Priorité
+                  </Label>
+                  <select
+                    id="labPriority"
+                    name="priority"
+                    defaultValue="normal"
+                    className="border-input h-9 rounded-md border bg-transparent px-3 text-sm"
+                  >
+                    <option value="normal">Normale</option>
+                    <option value="urgent">Urgente</option>
+                  </select>
+                </div>
+                <div className="grid gap-1">
+                  <Label htmlFor="clinicalNotes" className="text-xs">
+                    Renseignements cliniques
+                  </Label>
+                  <Input id="clinicalNotes" name="clinicalNotes" maxLength={2000} />
+                </div>
+              </div>
+              <div>
+                <Button type="submit" size="sm">
+                  <ClipboardList className="size-4" />
+                  Émettre la demande
                 </Button>
               </div>
             </form>
