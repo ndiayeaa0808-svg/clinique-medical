@@ -311,7 +311,9 @@ export async function cancelInvoiceFormAction(formData: FormData): Promise<void>
 
 export async function recordPaymentFormAction(formData: FormData): Promise<void> {
   const invoiceId = read(formData, "invoiceId");
-  const redirectTo = safeReceptionPath(`/reception/factures/${invoiceId}`, "/reception/factures");
+  const fallback = `/reception/factures/${invoiceId}`;
+  const redirectTo = safeReceptionPath(read(formData, "redirectTo"), fallback);
+  const target = new URL(redirectTo, "http://localhost");
 
   const parsed = paymentSchema.safeParse({
     invoiceId,
@@ -342,9 +344,8 @@ export async function recordPaymentFormAction(formData: FormData): Promise<void>
 
   revalidatePath("/reception");
   revalidatePath("/reception/factures");
-  revalidatePath(redirectTo);
+  revalidatePath(target.pathname);
 
-  const target = new URL(redirectTo, "http://localhost");
   target.searchParams.set("paiement", "1");
   redirect(`${target.pathname}${target.search}`);
 }

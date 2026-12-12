@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import {
   CheckCircle2,
   ChevronLeft,
+  CreditCard,
   FileText,
   ReceiptText,
   Stethoscope,
@@ -12,9 +13,14 @@ import {
 } from "lucide-react";
 
 import { FormAlert } from "@/components/auth/form-alert";
+import { InvoiceStatusBadge } from "@/components/reception/invoice-status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { recordPaymentFormAction } from "@/lib/actions/billing";
 import { requirePermission } from "@/lib/auth/session";
+import { PAYMENT_METHOD_LABEL } from "@/lib/billing/status";
 import { getInvoiceDetail } from "@/lib/services/billing";
 import { getQueueTicket } from "@/lib/services/queue";
 import { getReceptionPatient } from "@/lib/services/reception";
@@ -24,14 +30,22 @@ export const metadata: Metadata = {
   title: "Guichet · Étape 2",
 };
 
-type SearchParams = { patientId?: string; facture?: string; ticket?: string };
+type SearchParams = {
+  patientId?: string;
+  facture?: string;
+  ticket?: string;
+  paiement?: string;
+  erreur?: string;
+};
+
+const PAYMENT_METHODS = ["cash", "wave", "orange_money", "other"] as const;
 
 export default async function GuichetStepTwoPage({
   searchParams,
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  await requirePermission("queue.view");
+  const session = await requirePermission("queue.view");
   const query = await searchParams;
 
   if (!query.patientId) {
@@ -54,6 +68,26 @@ export default async function GuichetStepTwoPage({
       ? invoiceDetail.items.map((item) => item.description).join(", ")
       : null;
 
+  const canRecordPayment = session.permissions.includes("payments.create");
+  const isOpen =
+    invoice !== null && invoice.status !== "cancelled" && invoice.status !== "refunded";
+  const canPay = Boolean(invoice && isOpen && invoice.balance_xof > 0);
+
+  const contextParams = new URLSearchParams();
+  contextParams.set("patientId", patient.id);
+  if (invoice) {
+    contextParams.set("facture", invoice.id);
+  }
+  if (ticket) {
+    contextParams.set("ticket", ticket.id);
+  }
+  const contextQuery = contextParams.toString();
+  const stepTwoHref = `/reception/guichet/etape-2?${contextQuery}`;
+  const ticketHref = ticket ? `/reception/file-attente/${ticket.id}?${contextQuery}` : null;
+  const receiptHref = invoice
+    ? `/reception/factures/${invoice.id}/recu?${contextQuery}`
+    : null;
+
   return (
     <div className="grid gap-6">
       <div className="grid gap-2">
@@ -63,12 +97,17 @@ export default async function GuichetStepTwoPage({
             Guichet
           </Link>
         </Button>
-        <h1 className="text-2xl font-semibold tracking-tight">Étape 2 · Ticket ou reçu</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Étape 2 · Ticket et reçu</h1>
         <p className="text-muted-foreground text-sm">
-          Le patient est enregistré. Imprimez son ticket d&apos;attente ou son reçu.
+          Le patient est enregistré. Imprimez son ticket d&apos;attente, encaissez le règlement puis
+          imprimez son reçu — dans l&apos;ordre que vous voulez.
         </p>
       </div>
 
+      {query.paiement ? (
+        <FormAlert variant="success" message="Paiement enregistré. La facture est à jour." />
+      ) : null}
+      {query.erreur ? <FormAlert variant="error" message={query.erreur} /> : null}
       <FormAlert
         variant="success"
         message={`Patient enregistré : ${
@@ -112,7 +151,7 @@ export default async function GuichetStepTwoPage({
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <Ticket className="text-primary size-4" />
-              1. Tirer un ticket d&apos;attente
+              1. Ticket d&apos;attente
             </CardTitle>
             <CardDescription>Remettez le ticket au patient pour son passage.</CardDescription>
           </CardHeader>
@@ -128,12 +167,14 @@ export default async function GuichetStepTwoPage({
                     Arrivée {formatSlotTime(ticket.issued_at)}
                   </p>
                 </div>
-                <Button asChild>
-                  <Link href={`/reception/file-attente/${ticket.id}`}>
-                    <Ticket className="size-4" />
-                    Afficher / imprimer le ticket
-                  </Link>
-                </Button>
+                {ticketHref ? (
+                  <Button asChild>
+                    <Link href={ticketHref}>
+                      <Ticket className="size-4" />
+                      Afficher / imprimer le ticket
+                    </Link>
+                  </Button>
+                ) : null}
               </>
             ) : (
               <p className="text-muted-foreground text-sm">Aucun ticket généré.</p>
@@ -145,26 +186,89 @@ export default async function GuichetStepTwoPage({
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <ReceiptText className="text-primary size-4" />
-              2. Tirer un reçu
+              2. Reçu de paiement
             </CardTitle>
-            <CardDescription>Reçu de la prestation (facture).</CardDescription>
+            <CardDescription>Facture de la prestation à encaisser et à remettre.</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-3">
             {invoice ? (
               <>
-                <div className="bg-muted/40 rounded-lg border border-dashed p-4 text-center">
-                  <p className="text-muted-foreground text-xs uppercase tracking-wide">Montant</p>
-                  <p className="text-2xl font-semibold">{formatXof(invoice.total_xof)}</p>
-                  <p className="text-muted-foreground mt-1 text-xs">
-                    Facture {invoice.invoice_number}
+                <div className="bg-muted/40 grid gap-1 rounded-lg border border-dashed p-4 text-center">
+                  <p className="text-muted-foreground text-xs uppercase tracking-wide">
+                    Montant total
                   </p>
+                  <p className="text-2xl font-semibold">{formatXof(invoice.total_xof)}</p>
+                  <p className="text-muted-foreground text-xs">
+                    Facture {invoice.invoice_number} · Payé {formatXof(invoice.amount_paid_xof)}
+                  </p>
+                  <p className="text-sm font-medium">
+                    Reste à payer : {formatXof(invoice.balance_xof)}
+                  </p>
+                  <div className="mt-1 flex justify-center">
+                    <InvoiceStatusBadge status={invoice.status} />
+                  </div>
                 </div>
-                <Button asChild variant="outline">
-                  <Link href={`/reception/factures/${invoice.id}/recu`}>
-                    <ReceiptText className="size-4" />
-                    Afficher / imprimer le reçu
-                  </Link>
-                </Button>
+
+                {canPay && canRecordPayment ? (
+                  <form action={recordPaymentFormAction} className="grid gap-3">
+                    <input type="hidden" name="invoiceId" value={invoice.id} />
+                    <input type="hidden" name="redirectTo" value={stepTwoHref} />
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="grid gap-1">
+                        <Label htmlFor="amountXof" className="text-xs">
+                          Montant (XOF)
+                        </Label>
+                        <Input
+                          id="amountXof"
+                          name="amountXof"
+                          type="number"
+                          min={1}
+                          max={invoice.balance_xof}
+                          step={1}
+                          defaultValue={invoice.balance_xof}
+                          required
+                        />
+                      </div>
+                      <div className="grid gap-1">
+                        <Label htmlFor="method" className="text-xs">
+                          Moyen de paiement
+                        </Label>
+                        <select
+                          id="method"
+                          name="method"
+                          defaultValue="cash"
+                          className="border-input h-9 rounded-md border bg-transparent px-3 text-sm"
+                        >
+                          {PAYMENT_METHODS.map((method) => (
+                            <option key={method} value={method}>
+                              {PAYMENT_METHOD_LABEL[method]}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                    <Button type="submit" size="sm">
+                      <CreditCard className="size-4" />
+                      Encaisser et valider le paiement
+                    </Button>
+                  </form>
+                ) : null}
+
+                {invoice.balance_xof <= 0 ? (
+                  <p className="flex items-center justify-center gap-1 text-sm font-medium text-green-700">
+                    <CheckCircle2 className="size-4" />
+                    Facture soldée
+                  </p>
+                ) : null}
+
+                {receiptHref ? (
+                  <Button asChild variant="outline">
+                    <Link href={receiptHref}>
+                      <ReceiptText className="size-4" />
+                      Afficher / imprimer le reçu
+                    </Link>
+                  </Button>
+                ) : null}
               </>
             ) : (
               <p className="text-muted-foreground text-sm">Aucune facture générée.</p>
@@ -179,6 +283,9 @@ export default async function GuichetStepTwoPage({
             <CheckCircle2 className="size-4" />
             Nouvel arrivant
           </Link>
+        </Button>
+        <Button asChild variant="ghost" size="sm">
+          <Link href={stepTwoHref}>Rafraîchir cette page</Link>
         </Button>
         <Button asChild variant="ghost" size="sm">
           <Link href={`/reception/patients/${patient.id}`}>Voir les factures du patient</Link>

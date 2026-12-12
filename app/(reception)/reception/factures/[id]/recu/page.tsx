@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronLeft, ReceiptText } from "lucide-react";
+import { ChevronLeft, ReceiptText, Ticket } from "lucide-react";
 
 import { PrintButton } from "@/components/shared/print-button";
 import { Button } from "@/components/ui/button";
@@ -16,13 +16,18 @@ export const metadata: Metadata = {
   title: "Reçu de facture",
 };
 
+type SearchParams = { patientId?: string; ticket?: string };
+
 export default async function InvoiceReceiptPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<SearchParams>;
 }) {
   await requirePermission("invoices.view");
   const { id } = await params;
+  const query = await searchParams;
   const [detail, clinic] = await Promise.all([getInvoiceDetail(id), getClinicSettings()]);
 
   if (!detail) {
@@ -30,6 +35,22 @@ export default async function InvoiceReceiptPage({
   }
 
   const { invoice, items, patient, doctorName } = detail;
+
+  const contextParams = new URLSearchParams();
+  if (patient) {
+    contextParams.set("patientId", patient.id);
+  }
+  contextParams.set("facture", invoice.id);
+  if (query.ticket) {
+    contextParams.set("ticket", query.ticket);
+  }
+  const contextQuery = contextParams.toString();
+  const stepTwoHref = query.patientId
+    ? `/reception/guichet/etape-2?${contextQuery}`
+    : null;
+  const ticketHref = query.ticket
+    ? `/reception/file-attente/${query.ticket}?${contextQuery}`
+    : null;
 
   return (
     <div className="grid gap-6">
@@ -40,7 +61,22 @@ export default async function InvoiceReceiptPage({
             Facture
           </Link>
         </Button>
-        <PrintButton label="Imprimer le reçu (80 mm)" />
+        <div className="flex flex-wrap items-center gap-2">
+          {stepTwoHref ? (
+            <Button asChild size="sm" variant="ghost">
+              <Link href={stepTwoHref}>Étape 2 (guichet)</Link>
+            </Button>
+          ) : null}
+          {ticketHref ? (
+            <Button asChild size="sm" variant="outline">
+              <Link href={ticketHref}>
+                <Ticket className="size-4" />
+                Ticket d&apos;attente
+              </Link>
+            </Button>
+          ) : null}
+          <PrintButton label="Imprimer le reçu (80 mm)" />
+        </div>
       </div>
 
       <Card className="print-area thermal-receipt mx-auto w-full max-w-sm">

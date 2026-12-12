@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronLeft, Clock, Ticket } from "lucide-react";
+import { ChevronLeft, Clock, ReceiptText, Ticket } from "lucide-react";
 
 import { FormAlert } from "@/components/auth/form-alert";
 import { QueueStatusBadge } from "@/components/reception/queue-status-badge";
@@ -18,7 +18,7 @@ export const metadata: Metadata = {
   title: "Ticket d'accueil",
 };
 
-type SearchParams = { cree?: string };
+type SearchParams = { cree?: string; patientId?: string; facture?: string };
 
 const VISIT_TYPE_LABEL: Record<string, string> = {
   walk_in: "Sans rendez-vous",
@@ -47,6 +47,22 @@ export default async function QueueTicketPage({
     ticket.status === "called" ||
     ticket.status === "in_consultation";
 
+  const contextParams = new URLSearchParams();
+  if (query.patientId) {
+    contextParams.set("patientId", query.patientId);
+  }
+  contextParams.set("ticket", ticket.id);
+  if (query.facture) {
+    contextParams.set("facture", query.facture);
+  }
+  const contextQuery = contextParams.toString();
+  const stepTwoHref = query.patientId
+    ? `/reception/guichet/etape-2?${contextQuery}`
+    : null;
+  const receiptHref = query.facture
+    ? `/reception/factures/${query.facture}/recu?${contextQuery}`
+    : null;
+
   return (
     <div className="grid gap-6">
       <div data-print-hide className="flex flex-wrap items-center justify-between gap-3">
@@ -57,10 +73,23 @@ export default async function QueueTicketPage({
           </Link>
         </Button>
         <div className="flex flex-wrap items-center gap-2">
+          {stepTwoHref ? (
+            <Button asChild size="sm" variant="ghost">
+              <Link href={stepTwoHref}>Étape 2 (guichet)</Link>
+            </Button>
+          ) : null}
+          {receiptHref ? (
+            <Button asChild size="sm" variant="outline">
+              <Link href={receiptHref}>
+                <ReceiptText className="size-4" />
+                Reçu de paiement
+              </Link>
+            </Button>
+          ) : null}
           {canManage && isActive ? (
             <CompleteTicketButton
               ticketId={ticket.id}
-              redirectTo={`/reception/file-attente/${ticket.id}`}
+              redirectTo={`/reception/file-attente/${ticket.id}?${contextQuery}`}
             />
           ) : null}
           <PrintButton label="Imprimer le ticket (80 mm)" />
