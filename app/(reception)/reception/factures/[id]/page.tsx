@@ -78,7 +78,15 @@ export default async function InvoiceDetailPage({
               {doctorName ? ` · ${doctorName}` : ""}
             </p>
           </div>
-          <InvoiceStatusBadge status={invoice.status} />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild size="sm" variant="outline">
+              <Link href={`/reception/factures/${invoice.id}/recu`}>
+                <ReceiptText className="size-4" />
+                Imprimer le reçu
+              </Link>
+            </Button>
+            <InvoiceStatusBadge status={invoice.status} />
+          </div>
         </div>
       </div>
 

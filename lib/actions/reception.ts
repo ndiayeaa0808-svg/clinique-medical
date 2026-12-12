@@ -7,7 +7,7 @@ import { z } from "zod";
 import { getSessionContext } from "@/lib/auth/session";
 import { isValidPinFormat, verifyClinicPin } from "@/lib/security/pin";
 import { createClient } from "@/lib/supabase/server";
-import type { AppointmentStatus, SexType } from "@/types/database";
+import type { AppointmentStatus, SexType, VisitType } from "@/types/database";
 import {
   checkInSchema,
   createPatientSchema,
@@ -302,6 +302,139 @@ export async function checkInFormAction(formData: FormData): Promise<void> {
   if (usedExisting) {
     target.searchParams.set("existant", "1");
   }
+  redirect(`${target.pathname}${target.search}`);
+}
+
+/**
+ * Guichet – étape 1 : enregistre l'arrivant (identité + service consulté),
+ * crée la facture de la prestation puis lui attribue immédiatement un ticket
+ * d'attente. Redirige vers l'étape 2 où la réception peut imprimer le ticket
+ * ou le reçu (facture).
+ */
+export async function guichetCheckInFormAction(formData: FormData): Promise<void> {
+  const redirectTo = "/reception";
+  const parsed = checkInSchema.safeParse({
+    firstName: read(formData, "firstName"),
+    lastName: read(formData, "lastName"),
+    dateOfBirth: read(formData, "dateOfBirth"),
+    sex: read(formData, "sex") || "unknown",
+    phone: read(formData, "phone"),
+    email: read(formData, "email"),
+    address: read(formData, "address"),
+    emergencyContactName: read(formData, "emergencyContactName"),
+    emergencyContactPhone: read(formData, "emergencyContactPhone"),
+    patientType: read(formData, "patientType") || "permanent",
+    additionalInfo: read(formData, "additionalInfo"),
+    serviceId: read(formData, "serviceId"),
+  });
+
+  if (!parsed.success) {
+    redirectWithError(redirectTo, firstError(toFieldErrors(parsed.error)));
+  }
+
+  const doctorId = read(formData, "doctorId");
+  const session = await requirePermissionOrError("patients.create", redirectTo);
+  if (!session.profile.clinic_id) {
+    redirectWithError(redirectTo, "Aucune clinique associée à votre compte.");
+  }
+
+  if (
+    !session.permissions.includes("invoices.create") ||
+    !session.permissions.includes("queue.ticket.create")
+  ) {
+    redirectWithError(
+      redirectTo,
+      "Votre compte n'a pas les droits nécessaires pour enregistrer un arrivant.",
+    );
+  }
+
+  const supabase = await createClient();
+
+  const { data: duplicates, error: duplicateError } = await supabase.rpc("find_duplicate_patient", {
+    p_clinic_id: session.profile.clinic_id,
+    p_first_name: parsed.data.firstName,
+    p_last_name: parsed.data.lastName,
+    p_phone: parsed.data.phone ? parsed.data.phone : null,
+    p_email: parsed.data.email ? parsed.data.email : null,
+    p_date_of_birth: parsed.data.dateOfBirth ? parsed.data.dateOfBirth : null,
+  });
+
+  if (duplicateError) {
+    redirectWithError(redirectTo, "Impossible de vérifier les doublons. Réessayez.");
+  }
+
+  let patientId: string | null = duplicates?.[0]?.id ?? null;
+
+  if (!patientId) {
+    const { data, error } = await supabase
+      .from("patients")
+      .insert({
+        first_name: parsed.data.firstName,
+        last_name: parsed.data.lastName,
+        date_of_birth: parsed.data.dateOfBirth ? parsed.data.dateOfBirth : null,
+        sex: parsed.data.sex as SexType,
+        phone: parsed.data.phone ? parsed.data.phone : null,
+        email: parsed.data.email ? parsed.data.email : null,
+        address: parsed.data.address ? parsed.data.address : null,
+        emergency_contact_name: parsed.data.emergencyContactName
+          ? parsed.data.emergencyContactName
+          : null,
+        emergency_contact_phone: parsed.data.emergencyContactPhone
+          ? parsed.data.emergencyContactPhone
+          : null,
+        patient_type: parsed.data.patientType,
+        additional_info: parsed.data.additionalInfo ? parsed.data.additionalInfo : null,
+        created_by: session.profile.id,
+      })
+      .select("id")
+      .single();
+
+    if (error || !data) {
+      redirectWithError(redirectTo, error?.message ?? "Impossible de créer le patient.");
+    }
+
+    patientId = data.id;
+  }
+
+  const { data: invoice, error: invoiceError } = await supabase.rpc("staff_create_invoice", {
+    p_patient_id: patientId,
+    p_service_id: parsed.data.serviceId,
+    p_quantity: 1,
+    p_discount_xof: 0,
+    p_due_days: 0,
+  });
+
+  if (invoiceError || !invoice) {
+    redirectWithError(redirectTo, invoiceError?.message ?? "Impossible de créer la facture.");
+  }
+
+  const { data: ticket, error: ticketError } = await supabase.rpc("issue_queue_ticket", {
+    p_patient_id: patientId,
+    p_doctor_id: doctorId ? doctorId : null,
+    p_service_id: parsed.data.serviceId,
+    p_appointment_id: null,
+    p_visit_type: "walk_in" as VisitType,
+    p_notes: null,
+  });
+
+  if (ticketError || !ticket) {
+    redirectWithError(redirectTo, ticketError?.message ?? "Impossible de générer le ticket.");
+  }
+
+  for (const path of [
+    "/reception",
+    "/reception/file-attente",
+    "/reception/factures",
+    "/reception/patients",
+    `/reception/patients/${patientId}`,
+  ]) {
+    revalidatePath(path);
+  }
+
+  const target = new URL("/reception/guichet/etape-2", "http://localhost");
+  target.searchParams.set("patientId", patientId);
+  target.searchParams.set("facture", invoice.id);
+  target.searchParams.set("ticket", ticket.id);
   redirect(`${target.pathname}${target.search}`);
 }
 
