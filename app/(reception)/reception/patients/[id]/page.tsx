@@ -10,6 +10,7 @@ import {
   MapPin,
   MessageCircle,
   Phone,
+  Printer,
   ReceiptText,
   TicketPlus,
   UserRound,
@@ -115,6 +116,12 @@ export default async function ReceptionPatientPage({
               <Link href={`/reception/patients/${patient.id}/factures/nouvelle`}>
                 <ReceiptText className="size-4" />
                 Facturer
+              </Link>
+            </Button>
+            <Button asChild size="sm" variant="outline">
+              <Link href={`/reception/patients/${patient.id}/factures/imprimer`}>
+                <Printer className="size-4" />
+                Imprimer toutes les factures
               </Link>
             </Button>
             {patient.is_archived ? (
