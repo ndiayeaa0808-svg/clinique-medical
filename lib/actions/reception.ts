@@ -7,7 +7,7 @@ import { z } from "zod";
 import { getSessionContext } from "@/lib/auth/session";
 import { isValidPinFormat, verifyClinicPin } from "@/lib/security/pin";
 import { createClient } from "@/lib/supabase/server";
-import type { AppointmentStatus, SexType, VisitType } from "@/types/database";
+import type { AppointmentStatus, PaymentMethod, SexType, VisitType } from "@/types/database";
 import {
   checkInSchema,
   createPatientSchema,
@@ -58,6 +58,14 @@ async function requirePermissionOrError(permission: string, redirectTo: string) 
 }
 
 const receptionStatusSchema = z.enum(["confirmed", "checked_in", "cancelled", "no_show"]);
+
+const PAYMENT_METHODS = ["cash", "wave", "orange_money", "other"] as const;
+
+function parsePaymentMethod(value: string): PaymentMethod {
+  return (PAYMENT_METHODS as readonly string[]).includes(value)
+    ? (value as PaymentMethod)
+    : "cash";
+}
 
 export async function receptionUpdateAppointmentStatusFormAction(
   formData: FormData,
@@ -333,6 +341,7 @@ export async function guichetCheckInFormAction(formData: FormData): Promise<void
   }
 
   const doctorId = read(formData, "doctorId");
+  const paymentOption = read(formData, "paymentOption") === "later" ? "later" : "now";
   const session = await requirePermissionOrError("patients.create", redirectTo);
   if (!session.profile.clinic_id) {
     redirectWithError(redirectTo, "Aucune clinique associée à votre compte.");
@@ -345,6 +354,13 @@ export async function guichetCheckInFormAction(formData: FormData): Promise<void
     redirectWithError(
       redirectTo,
       "Votre compte n'a pas les droits nécessaires pour enregistrer un arrivant.",
+    );
+  }
+
+  if (paymentOption === "now" && !session.permissions.includes("payments.create")) {
+    redirectWithError(
+      redirectTo,
+      "Votre compte n'a pas les droits nécessaires pour encaisser un paiement.",
     );
   }
 
@@ -421,6 +437,28 @@ export async function guichetCheckInFormAction(formData: FormData): Promise<void
     redirectWithError(redirectTo, ticketError?.message ?? "Impossible de générer le ticket.");
   }
 
+  const target = new URL("/reception/guichet/etape-2", "http://localhost");
+  target.searchParams.set("patientId", patientId);
+  target.searchParams.set("facture", invoice.id);
+  target.searchParams.set("ticket", ticket.id);
+
+  if (paymentOption === "now") {
+    const { error: paymentError } = await supabase.rpc("record_invoice_payment", {
+      p_invoice_id: invoice.id,
+      p_amount_xof: invoice.total_xof,
+      p_method: parsePaymentMethod(read(formData, "paymentMethod")),
+      p_reference: null,
+      p_notes: null,
+    });
+
+    if (paymentError) {
+      target.searchParams.set("erreur", paymentError.message);
+      redirect(`${target.pathname}${target.search}`);
+    }
+
+    target.searchParams.set("paiement", "1");
+  }
+
   for (const path of [
     "/reception",
     "/reception/file-attente",
@@ -431,10 +469,10 @@ export async function guichetCheckInFormAction(formData: FormData): Promise<void
     revalidatePath(path);
   }
 
-  const target = new URL("/reception/guichet/etape-2", "http://localhost");
-  target.searchParams.set("patientId", patientId);
-  target.searchParams.set("facture", invoice.id);
-  target.searchParams.set("ticket", ticket.id);
+  if (paymentOption === "now") {
+    revalidatePath("/reception/caisse");
+  }
+
   redirect(`${target.pathname}${target.search}`);
 }
 

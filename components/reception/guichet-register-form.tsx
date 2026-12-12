@@ -25,9 +25,17 @@ const SEX_OPTIONS = [
   { value: "other", label: "Autre" },
 ];
 
+const PAYMENT_METHODS = [
+  { value: "cash", label: "Espèces" },
+  { value: "wave", label: "Wave" },
+  { value: "orange_money", label: "Orange Money" },
+  { value: "other", label: "Autre" },
+] as const;
+
 export function GuichetRegisterForm({ services }: { services: GuichetService[] }) {
   const [serviceId, setServiceId] = useState("");
   const [doctorId, setDoctorId] = useState("");
+  const [paymentOption, setPaymentOption] = useState<"now" | "later">("now");
   const selected = services.find((service) => service.id === serviceId);
 
   function handleServiceChange(nextServiceId: string) {
@@ -147,9 +155,82 @@ export function GuichetRegisterForm({ services }: { services: GuichetService[] }
         </div>
       ) : null}
 
+      <fieldset className="grid gap-2">
+        <legend className="text-sm font-medium">Règlement</legend>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <label
+            className={`flex cursor-pointer items-start gap-2 rounded-lg border p-3 text-sm transition-colors ${
+              paymentOption === "now" ? "border-primary bg-primary/5" : "hover:bg-accent"
+            }`}
+          >
+            <input
+              type="radio"
+              name="paymentOption"
+              value="now"
+              checked={paymentOption === "now"}
+              onChange={() => setPaymentOption("now")}
+              className="accent-primary mt-0.5"
+            />
+            <span className="grid gap-0.5">
+              <span className="font-medium">Encaisser maintenant</span>
+              <span className="text-muted-foreground text-xs">
+                Le paiement est enregistré à l&apos;enregistrement.
+              </span>
+            </span>
+          </label>
+          <label
+            className={`flex cursor-pointer items-start gap-2 rounded-lg border p-3 text-sm transition-colors ${
+              paymentOption === "later" ? "border-primary bg-primary/5" : "hover:bg-accent"
+            }`}
+          >
+            <input
+              type="radio"
+              name="paymentOption"
+              value="later"
+              checked={paymentOption === "later"}
+              onChange={() => setPaymentOption("later")}
+              className="accent-primary mt-0.5"
+            />
+            <span className="grid gap-0.5">
+              <span className="font-medium">Encaisser plus tard</span>
+              <span className="text-muted-foreground text-xs">
+                La facture reste à régler, encaissable ensuite.
+              </span>
+            </span>
+          </label>
+        </div>
+      </fieldset>
+
+      {paymentOption === "now" ? (
+        <div className="grid gap-1.5">
+          <Label htmlFor="guichet-method">Moyen de paiement</Label>
+          <select
+            id="guichet-method"
+            name="paymentMethod"
+            defaultValue="cash"
+            className="border-input h-9 rounded-md border bg-transparent px-3 text-sm"
+          >
+            {PAYMENT_METHODS.map((method) => (
+              <option key={method.value} value={method.value}>
+                {method.label}
+              </option>
+            ))}
+          </select>
+          <p className="text-muted-foreground text-xs">
+            Montant encaissé :{" "}
+            <strong>{selected ? formatXof(selected.price_xof) : "—"}</strong>.
+          </p>
+        </div>
+      ) : (
+        <p className="text-muted-foreground text-xs">
+          La facture restera impayée. Vous pourrez l&apos;encaisser depuis le reçu ou le dossier du
+          patient.
+        </p>
+      )}
+
       <SubmitButton pendingLabel="Enregistrement…" className="w-full sm:w-fit">
         <UserPlus className="size-4" />
-        Enregistrer
+        {paymentOption === "now" ? "Enregistrer et encaisser" : "Enregistrer"}
       </SubmitButton>
     </form>
   );
