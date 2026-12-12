@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
+import { CalendarDays, CalendarPlus, ChevronLeft, ChevronRight } from "lucide-react";
 
 import { AppointmentStatusBadge } from "@/components/patient/appointment-status-badge";
 import { AppointmentReminderForm } from "@/components/reception/appointment-reminder-form";
@@ -21,7 +21,7 @@ import {
 } from "@/lib/utils/format";
 
 export const metadata: Metadata = {
-  title: "Planning",
+  title: "Rendez-vous",
 };
 
 type SearchParams = { date?: string; erreur?: string; rappel?: string };
@@ -48,23 +48,31 @@ export default async function ReceptionPlanningPage({
         <div className="grid gap-1">
           <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
             <CalendarDays className="text-primary size-5" />
-            Planning
+            Rendez-vous
           </h1>
           <p className="text-muted-foreground text-sm">
             Tous les rendez-vous de la journée, tous praticiens confondus.
           </p>
         </div>
-        <form method="get" className="flex items-end gap-2">
-          <div className="grid gap-1">
-            <Label htmlFor="date" className="text-xs">
-              Choisir une date
-            </Label>
-            <Input id="date" type="date" name="date" defaultValue={selectedDate} />
-          </div>
-          <Button type="submit" variant="outline" size="sm">
-            Afficher
+        <div className="flex flex-wrap items-end gap-2">
+          <Button asChild size="sm">
+            <Link href="/reception/planning/nouveau">
+              <CalendarPlus className="size-4" />
+              Nouveau rendez-vous
+            </Link>
           </Button>
-        </form>
+          <form method="get" className="flex items-end gap-2">
+            <div className="grid gap-1">
+              <Label htmlFor="date" className="text-xs">
+                Choisir une date
+              </Label>
+              <Input id="date" type="date" name="date" defaultValue={selectedDate} />
+            </div>
+            <Button type="submit" variant="outline" size="sm">
+              Afficher
+            </Button>
+          </form>
+        </div>
       </div>
 
       {query.erreur ? <FormAlert variant="error" message={query.erreur} /> : null}
