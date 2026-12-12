@@ -70,6 +70,7 @@ export type PrescriptionDetail = {
   items: PrescriptionItemRow[];
   patient: PatientRow | null;
   consultation: MedicalConsultationRow | null;
+  doctorName: string | null;
 };
 
 export type AppointmentDetail = {
@@ -470,25 +471,32 @@ export async function getPrescriptionDetail(
     return null;
   }
 
-  const [{ data: items }, { data: patient }, { data: consultation }] = await Promise.all([
-    supabase
-      .from("prescription_items")
-      .select("*")
-      .eq("prescription_id", prescriptionId)
-      .order("sort_order", { ascending: true }),
-    supabase.from("patients").select("*").eq("id", prescription.patient_id).maybeSingle(),
-    supabase
-      .from("medical_consultations")
-      .select("*")
-      .eq("id", prescription.consultation_id)
-      .maybeSingle(),
-  ]);
+  const [{ data: items }, { data: patient }, { data: consultation }, { data: doctor }] =
+    await Promise.all([
+      supabase
+        .from("prescription_items")
+        .select("*")
+        .eq("prescription_id", prescriptionId)
+        .order("sort_order", { ascending: true }),
+      supabase.from("patients").select("*").eq("id", prescription.patient_id).maybeSingle(),
+      supabase
+        .from("medical_consultations")
+        .select("*")
+        .eq("id", prescription.consultation_id)
+        .maybeSingle(),
+      supabase
+        .from("v_public_doctors")
+        .select("id, first_name, last_name")
+        .eq("id", prescription.doctor_id)
+        .maybeSingle(),
+    ]);
 
   return {
     prescription,
     items: items ?? [],
     patient: patient ?? null,
     consultation: consultation ?? null,
+    doctorName: doctor ? `Dr ${doctor.first_name} ${doctor.last_name}` : null,
   };
 }
 

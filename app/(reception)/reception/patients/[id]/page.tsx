@@ -2,16 +2,24 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
+  Activity,
+  AlertTriangle,
   Archive,
   ArchiveRestore,
   CalendarPlus,
   ChevronLeft,
+  ClipboardList,
+  Download,
+  FileText,
+  FlaskConical,
   Mail,
   MapPin,
   MessageCircle,
   Phone,
+  Pill,
   Printer,
   ReceiptText,
+  Stethoscope,
   TicketPlus,
   UserRound,
 } from "lucide-react";
@@ -26,12 +34,23 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { setPatientArchiveFormAction } from "@/lib/actions/patients";
 import { requirePermission } from "@/lib/auth/session";
+import {
+  CONSULTATION_STATUS_LABEL,
+  PRESCRIPTION_STATUS_LABEL,
+} from "@/lib/consultations/status";
 import { getPatientInvoices } from "@/lib/services/billing";
+import { getPatientMedicalDossier } from "@/lib/services/patient-dossier";
 import {
   getPatientAppointmentsWithNow,
   getReceptionPatient,
 } from "@/lib/services/reception";
-import { formatDate, formatSlotTime, formatXof } from "@/lib/utils/format";
+import {
+  formatDate,
+  formatDateTime,
+  formatFileSize,
+  formatSlotTime,
+  formatXof,
+} from "@/lib/utils/format";
 
 export const metadata: Metadata = {
   title: "Dossier patient",
@@ -43,6 +62,32 @@ const SEX_LABEL: Record<string, string> = {
   other: "Autre",
   unknown: "Non renseigné",
 };
+
+const DOCUMENT_CATEGORY_LABEL: Record<string, string> = {
+  prescription: "Ordonnance",
+  lab_result: "Résultat d'analyse",
+  report: "Compte rendu",
+  imaging: "Imagerie",
+  admin: "Administratif",
+};
+
+const LAB_STATUS_LABEL: Record<string, string> = {
+  requested: "Demandée",
+  completed: "Terminée",
+  cancelled: "Annulée",
+};
+
+function MedicalInfo({ label, value }: { label: string; value: string | null }) {
+  if (!value) {
+    return null;
+  }
+  return (
+    <div className="grid gap-0.5">
+      <span className="text-muted-foreground text-xs">{label}</span>
+      <span className="text-sm whitespace-pre-line">{value}</span>
+    </div>
+  );
+}
 
 function whatsAppLink(phone: string, message: string): string {
   const digits = phone.replace(/\D/g, "");
@@ -69,7 +114,28 @@ export default async function ReceptionPatientPage({
   }
 
   const { appointments, now } = await getPatientAppointmentsWithNow(patient.id);
-  const invoices = await getPatientInvoices(patient.id);
+  const [invoices, dossier] = await Promise.all([
+    getPatientInvoices(patient.id),
+    getPatientMedicalDossier(patient.id),
+  ]);
+
+  const canViewMedicalRecord = session.permissions.includes("medical_records.view");
+  const canViewConsultations = session.permissions.includes("consultations.view");
+  const canViewPrescriptions = session.permissions.includes("prescriptions.view");
+  const canPrintPrescriptions = session.permissions.includes("prescriptions.print");
+  const canViewLabRequests = session.permissions.includes("lab_requests.view");
+
+  const medicalRecord = dossier.medicalRecord;
+  const hasMedicalRecord =
+    Boolean(medicalRecord) &&
+    Boolean(
+      medicalRecord?.blood_type ||
+        medicalRecord?.chronic_conditions ||
+        medicalRecord?.surgical_history ||
+        medicalRecord?.family_history ||
+        medicalRecord?.current_treatments ||
+        medicalRecord?.notes,
+    );
 
   return (
     <div className="grid gap-6">
@@ -297,6 +363,286 @@ export default async function ReceptionPatientPage({
         </Card>
       </div>
 
+      {canViewMedicalRecord ? (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Activity className="text-primary size-4" />
+                Dossier médical
+              </CardTitle>
+              <CardDescription>Antécédents et suivi médical du patient.</CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-3 text-sm">
+              {hasMedicalRecord && medicalRecord ? (
+                <>
+                  {medicalRecord.blood_type ? (
+                    <div className="flex items-center justify-between gap-2 border-b pb-2">
+                      <span className="text-muted-foreground text-xs">Groupe sanguin</span>
+                      <span className="font-medium">{medicalRecord.blood_type}</span>
+                    </div>
+                  ) : null}
+                  <MedicalInfo label="Maladies chroniques" value={medicalRecord.chronic_conditions} />
+                  <MedicalInfo label="Antécédents chirurgicaux" value={medicalRecord.surgical_history} />
+                  <MedicalInfo label="Antécédents familiaux" value={medicalRecord.family_history} />
+                  <MedicalInfo label="Traitements en cours" value={medicalRecord.current_treatments} />
+                  <MedicalInfo label="Notes médicales" value={medicalRecord.notes} />
+                </>
+              ) : (
+                <p className="text-muted-foreground text-sm">
+                  Aucune information médicale enregistrée.
+                </p>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <AlertTriangle className="text-primary size-4" />
+                Allergies
+              </CardTitle>
+              <CardDescription>Allergies connues et réactions associées.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {dossier.allergies.filter((allergy) => allergy.is_active).length === 0 ? (
+                <p className="text-muted-foreground text-sm">Aucune allergie active.</p>
+              ) : (
+                <ul className="divide-y">
+                  {dossier.allergies
+                    .filter((allergy) => allergy.is_active)
+                    .map((allergy) => (
+                      <li key={allergy.id} className="flex items-start justify-between gap-3 py-2 first:pt-0 last:pb-0">
+                        <div className="grid gap-0.5">
+                          <span className="text-sm font-medium">{allergy.allergen}</span>
+                          {allergy.reaction ? (
+                            <span className="text-muted-foreground text-xs">{allergy.reaction}</span>
+                          ) : null}
+                        </div>
+                        <span className="border-destructive/30 bg-destructive/10 text-destructive rounded border px-2 py-0.5 text-[11px] font-medium capitalize">
+                          {allergy.severity}
+                        </span>
+                      </li>
+                    ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      ) : null}
+
+      {canViewConsultations ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Stethoscope className="text-primary size-4" />
+              Consultations
+            </CardTitle>
+            <CardDescription>
+              {dossier.consultations.length} consultation
+              {dossier.consultations.length > 1 ? "s" : ""} enregistrée
+              {dossier.consultations.length > 1 ? "s" : ""}.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {dossier.consultations.length === 0 ? (
+              <p className="text-muted-foreground text-sm">Aucune consultation enregistrée.</p>
+            ) : (
+              <ul className="divide-y">
+                {dossier.consultations.map((consultation) => (
+                  <li key={consultation.id}>
+                    <details className="group py-3 first:pt-0 last:pb-0">
+                      <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2">
+                        <div className="grid gap-0.5">
+                          <span className="text-sm font-medium">
+                            {formatDateTime(consultation.consultation_date)} ·{" "}
+                            {consultation.doctorName ?? "Médecin"}
+                          </span>
+                          <span className="text-muted-foreground text-xs">
+                            {consultation.chief_complaint ?? "Consultation médicale"}
+                          </span>
+                        </div>
+                        <span className="border-primary/20 bg-primary/10 text-primary rounded border px-2 py-0.5 text-[11px] font-medium">
+                          {CONSULTATION_STATUS_LABEL[consultation.status]}
+                        </span>
+                      </summary>
+                      <div className="bg-muted/30 mt-3 grid gap-3 rounded-lg border p-3 text-sm">
+                        {consultation.diagnoses.length > 0 || consultation.diagnosis_summary ? (
+                          <div className="grid gap-0.5">
+                            <span className="text-muted-foreground text-xs">Diagnostic</span>
+                            <span>
+                              {consultation.diagnoses.length > 0
+                                ? consultation.diagnoses.map((diagnosis) => diagnosis.label).join(", ")
+                                : consultation.diagnosis_summary}
+                            </span>
+                          </div>
+                        ) : null}
+                        <MedicalInfo label="Motif" value={consultation.chief_complaint} />
+                        <MedicalInfo label="Observations" value={consultation.observations} />
+                        <MedicalInfo label="Traitement" value={consultation.treatment_plan} />
+                        <MedicalInfo label="Recommandations" value={consultation.recommendations} />
+                        {consultation.follow_up_date ? (
+                          <div className="grid gap-0.5">
+                            <span className="text-muted-foreground text-xs">Suivi prévu</span>
+                            <span>{formatDate(consultation.follow_up_date)}</span>
+                          </div>
+                        ) : null}
+                      </div>
+                    </details>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {canViewPrescriptions ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Pill className="text-primary size-4" />
+              Ordonnances
+            </CardTitle>
+            <CardDescription>Prescriptions émises et impressions disponibles.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {dossier.prescriptions.length === 0 ? (
+              <p className="text-muted-foreground text-sm">Aucune ordonnance enregistrée.</p>
+            ) : (
+              <ul className="divide-y">
+                {dossier.prescriptions.map((prescription) => (
+                  <li
+                    key={prescription.id}
+                    className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                  >
+                    <div className="grid gap-0.5">
+                      <span className="text-sm font-medium">
+                        {prescription.prescription_number}
+                      </span>
+                      <span className="text-muted-foreground text-xs">
+                        {formatDate(prescription.issued_at)} ·{" "}
+                        {prescription.doctorName ?? "Médecin"}
+                      </span>
+                      {prescription.items.length > 0 ? (
+                        <span className="text-muted-foreground text-xs">
+                          {prescription.items.map((item) => item.medication_name).join(", ")}
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="border-muted-foreground/30 bg-muted text-muted-foreground rounded border px-2 py-0.5 text-[11px] font-medium">
+                        {PRESCRIPTION_STATUS_LABEL[prescription.status]}
+                      </span>
+                      {canPrintPrescriptions ? (
+                        <Button asChild size="sm" variant="outline">
+                          <Link href={`/reception/ordonnances/${prescription.id}`}>
+                            <Printer className="size-4" />
+                            Imprimer
+                          </Link>
+                        </Button>
+                      ) : null}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {canViewLabRequests ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <FlaskConical className="text-primary size-4" />
+              Analyses
+            </CardTitle>
+            <CardDescription>Demandes d&apos;examens et analyses du patient.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {dossier.labRequests.length === 0 ? (
+              <p className="text-muted-foreground text-sm">Aucune demande d&apos;analyses.</p>
+            ) : (
+              <ul className="divide-y">
+                {dossier.labRequests.map((request) => (
+                  <li
+                    key={request.id}
+                    className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                  >
+                    <div className="grid gap-0.5">
+                      <span className="text-sm font-medium">
+                        {request.request_number}
+                        {request.priority === "urgent" ? (
+                          <span className="text-destructive"> · Urgent</span>
+                        ) : null}
+                      </span>
+                      <span className="text-muted-foreground text-xs">
+                        {formatDateTime(request.requested_at)} ·{" "}
+                        {request.doctorName ?? "Médecin"} · {LAB_STATUS_LABEL[request.status]}
+                      </span>
+                      {request.exams.length > 0 ? (
+                        <span className="text-muted-foreground text-xs">
+                          {request.exams.map((exam) => exam.name).join(", ")}
+                        </span>
+                      ) : null}
+                    </div>
+                    <Button asChild size="sm" variant="outline">
+                      <Link href={`/reception/analyses/${request.id}`}>
+                        <ClipboardList className="size-4" />
+                        Voir / imprimer
+                      </Link>
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {canViewMedicalRecord ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <FileText className="text-primary size-4" />
+              Documents
+            </CardTitle>
+            <CardDescription>
+              Documents médicaux rattachés au dossier (hors documents confidentiels).
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {dossier.documents.length === 0 ? (
+              <p className="text-muted-foreground text-sm">Aucun document disponible.</p>
+            ) : (
+              <ul className="divide-y">
+                {dossier.documents.map((document) => (
+                  <li
+                    key={document.id}
+                    className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                  >
+                    <div className="grid gap-0.5">
+                      <span className="text-sm font-medium">{document.original_name}</span>
+                      <span className="text-muted-foreground text-xs">
+                        {DOCUMENT_CATEGORY_LABEL[document.category] ?? "Document"} ·{" "}
+                        {formatDate(document.created_at)} · {formatFileSize(document.size_bytes)}
+                      </span>
+                    </div>
+                    <Button asChild size="sm" variant="outline">
+                      <a href={`/api/documents/${document.id}`} target="_blank" rel="noreferrer">
+                        <Download className="size-4" />
+                        Télécharger
+                      </a>
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      ) : null}
+
       {patient.additional_info ? (
         <Card>
           <CardHeader>
@@ -332,7 +678,9 @@ export default async function ReceptionPatientPage({
                     <div className="grid gap-0.5">
                       <span className="text-sm font-medium">{invoice.invoice_number}</span>
                       <span className="text-muted-foreground text-xs">
-                        {formatDate(invoice.issued_at)}
+                        {formatDate(invoice.issued_at)} · Payé{" "}
+                        {formatXof(invoice.amount_paid_xof)} · Reste{" "}
+                        {formatXof(invoice.balance_xof)}
                       </span>
                     </div>
                     <div className="flex items-center gap-3">
