@@ -31,6 +31,7 @@ export type InvoiceDetail = {
 
 export async function getInvoices(filter?: {
   status?: InvoiceStatus;
+  paymentState?: "unpaid" | "paid";
   patientId?: string;
 }): Promise<InvoiceListItem[]> {
   const supabase = await createClient();
@@ -42,6 +43,12 @@ export async function getInvoices(filter?: {
 
   if (filter?.status) {
     request = request.eq("status", filter.status);
+  }
+  if (filter?.paymentState === "unpaid") {
+    request = request.gt("balance_xof", 0).in("status", ["unpaid", "partially_paid"]);
+  }
+  if (filter?.paymentState === "paid") {
+    request = request.eq("status", "paid");
   }
   if (filter?.patientId) {
     request = request.eq("patient_id", filter.patientId);

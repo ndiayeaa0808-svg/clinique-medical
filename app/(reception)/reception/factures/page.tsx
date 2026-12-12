@@ -1,29 +1,32 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Banknote, FileText, ReceiptText } from "lucide-react";
+import { Banknote, FileText, ReceiptText, UserRound } from "lucide-react";
 
 import { FormAlert } from "@/components/auth/form-alert";
 import { InvoiceStatusBadge } from "@/components/reception/invoice-status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { recordPaymentFormAction } from "@/lib/actions/billing";
 import { requirePermission } from "@/lib/auth/session";
+import { PAYMENT_METHOD_LABEL } from "@/lib/billing/status";
 import { getInvoices } from "@/lib/services/billing";
 import { formatDate, formatXof } from "@/lib/utils/format";
-import { invoiceStatusFilterSchema } from "@/lib/validations/billing";
-import type { InvoiceStatus } from "@/types/database";
 
 export const metadata: Metadata = {
   title: "Factures",
 };
 
-type SearchParams = { statut?: string; erreur?: string };
+type InvoiceFilter = "unpaid" | "paid";
 
-const FILTERS: { label: string; value?: InvoiceStatus }[] = [
+type SearchParams = { statut?: string; paiement?: string; erreur?: string };
+
+const FILTERS: { label: string; value?: InvoiceFilter }[] = [
   { label: "Toutes" },
   { label: "Impayées", value: "unpaid" },
-  { label: "Partielles", value: "partially_paid" },
   { label: "Payées", value: "paid" },
 ];
+
+const PAYMENT_METHODS = ["cash", "wave", "orange_money", "other"] as const;
 
 export default async function ReceptionInvoicesPage({
   searchParams,
@@ -32,9 +35,10 @@ export default async function ReceptionInvoicesPage({
 }) {
   await requirePermission("invoices.view");
   const query = await searchParams;
-  const statusParsed = invoiceStatusFilterSchema.safeParse(query.statut);
-  const status = statusParsed.success ? statusParsed.data : undefined;
-  const invoices = await getInvoices({ status });
+  const filter: InvoiceFilter | undefined =
+    query.statut === "unpaid" || query.statut === "paid" ? query.statut : undefined;
+
+  const invoices = await getInvoices(filter ? { paymentState: filter } : undefined);
 
   const active = invoices.filter(
     (invoice) => invoice.status !== "cancelled" && invoice.status !== "refunded",
@@ -43,7 +47,8 @@ export default async function ReceptionInvoicesPage({
   const totalOutstanding = outstanding.reduce((sum, invoice) => sum + invoice.balance_xof, 0);
   const totalPaid = active.reduce((sum, invoice) => sum + invoice.amount_paid_xof, 0);
 
-  const buildHref = (value?: InvoiceStatus) =>
+  const currentHref = filter ? `/reception/factures?statut=${filter}` : "/reception/factures";
+  const buildHref = (value?: InvoiceFilter) =>
     value ? `/reception/factures?statut=${value}` : "/reception/factures";
 
   return (
@@ -51,13 +56,17 @@ export default async function ReceptionInvoicesPage({
       <div className="grid gap-1">
         <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
           <ReceiptText className="text-primary size-5" />
-          Factures
+          Factures &amp; paiements
         </h1>
         <p className="text-muted-foreground text-sm">
-          Encaissements du comptoir et suivi des soldes (100 dernières factures).
+          Toutes les factures de la clinique (100 dernières), filtrables par solde et encaissables
+          directement.
         </p>
       </div>
 
+      {query.paiement ? (
+        <FormAlert variant="success" message="Le paiement a été enregistré." />
+      ) : null}
       {query.erreur ? <FormAlert variant="error" message={query.erreur} /> : null}
 
       <div className="grid gap-3 sm:grid-cols-3">
@@ -82,16 +91,16 @@ export default async function ReceptionInvoicesPage({
       </div>
 
       <div className="flex flex-wrap gap-2">
-        {FILTERS.map((filter) => {
-          const isActive = status === filter.value;
+        {FILTERS.map((item) => {
+          const isActive = filter === item.value;
           return (
             <Button
-              key={filter.label}
+              key={item.label}
               asChild
               size="sm"
               variant={isActive ? "default" : "outline"}
             >
-              <Link href={buildHref(filter.value)}>{filter.label}</Link>
+              <Link href={buildHref(item.value)}>{item.label}</Link>
             </Button>
           );
         })}
@@ -106,7 +115,10 @@ export default async function ReceptionInvoicesPage({
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Liste</CardTitle>
-          <CardDescription>Cliquez sur une facture pour encaisser un paiement.</CardDescription>
+          <CardDescription>
+            Le statut « impayée » regroupe les factures sans paiement et celles partiellement
+            réglées.
+          </CardDescription>
         </CardHeader>
         <CardContent>
           {invoices.length === 0 ? (
@@ -118,43 +130,99 @@ export default async function ReceptionInvoicesPage({
             </div>
           ) : (
             <ul className="divide-y">
-              {invoices.map((invoice) => (
-                <li key={invoice.id}>
-                  <Link
-                    href={`/reception/factures/${invoice.id}`}
-                    className="hover:bg-accent -mx-2 flex flex-wrap items-center justify-between gap-3 rounded-md px-2 py-3 transition-colors"
-                  >
-                    <div className="grid gap-0.5">
-                      <span className="flex items-center gap-2 text-sm font-medium">
-                        <Banknote className="text-muted-foreground size-4" />
-                        {invoice.invoice_number}
-                      </span>
-                      <span className="text-muted-foreground text-xs">
-                        {invoice.patient
-                          ? `${invoice.patient.first_name} ${invoice.patient.last_name}`
-                          : "Patient"}
-                        {invoice.patient?.patient_number
-                          ? ` · ${invoice.patient.patient_number}`
-                          : ""}
-                        {` · ${formatDate(invoice.issued_at)}`}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-4">
-                      <div className="grid text-right">
-                        <span className="text-sm font-medium">{formatXof(invoice.total_xof)}</span>
-                        {invoice.balance_xof > 0 ? (
-                          <span className="text-muted-foreground text-xs">
-                            Reste {formatXof(invoice.balance_xof)}
-                          </span>
-                        ) : (
-                          <span className="text-success text-xs">Soldée</span>
-                        )}
+              {invoices.map((invoice) => {
+                const isOpen =
+                  invoice.status !== "cancelled" && invoice.status !== "refunded";
+                const canPay = isOpen && invoice.balance_xof > 0;
+
+                return (
+                  <li key={invoice.id} className="py-3 first:pt-0 last:pb-0">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="grid gap-0.5">
+                        <Link
+                          href={`/reception/factures/${invoice.id}`}
+                          className="flex items-center gap-2 text-sm font-medium hover:underline"
+                        >
+                          <Banknote className="text-muted-foreground size-4" />
+                          {invoice.invoice_number}
+                        </Link>
+                        <span className="text-muted-foreground flex flex-wrap items-center gap-1 text-xs">
+                          <Link
+                            href={`/reception/patients/${invoice.patient_id}`}
+                            className="hover:text-foreground inline-flex items-center gap-1 hover:underline"
+                          >
+                            <UserRound className="size-3" />
+                            {invoice.patient
+                              ? `${invoice.patient.first_name} ${invoice.patient.last_name}`
+                              : "Patient"}
+                          </Link>
+                          {invoice.patient?.patient_number
+                            ? ` · ${invoice.patient.patient_number}`
+                            : ""}
+                          {` · ${formatDate(invoice.issued_at)}`}
+                        </span>
                       </div>
-                      <InvoiceStatusBadge status={invoice.status} />
+                      <div className="flex items-center gap-4">
+                        <div className="grid text-right">
+                          <span className="text-sm font-medium">
+                            {formatXof(invoice.total_xof)}
+                          </span>
+                          {invoice.balance_xof > 0 ? (
+                            <span className="text-muted-foreground text-xs">
+                              Payé {formatXof(invoice.amount_paid_xof)} · Reste{" "}
+                              {formatXof(invoice.balance_xof)}
+                            </span>
+                          ) : (
+                            <span className="text-success text-xs">Soldée</span>
+                          )}
+                        </div>
+                        <InvoiceStatusBadge status={invoice.status} />
+                      </div>
                     </div>
-                  </Link>
-                </li>
-              ))}
+
+                    <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+                      <Button asChild size="sm" variant="ghost">
+                        <Link href={`/reception/patients/${invoice.patient_id}`}>
+                          Dossier patient
+                        </Link>
+                      </Button>
+                      <Button asChild size="sm" variant="outline">
+                        <Link href={`/reception/factures/${invoice.id}`}>Ouvrir</Link>
+                      </Button>
+                      {canPay ? (
+                        <form
+                          action={recordPaymentFormAction}
+                          className="flex flex-wrap items-center gap-2"
+                        >
+                          <input type="hidden" name="invoiceId" value={invoice.id} />
+                          <input
+                            type="hidden"
+                            name="amountXof"
+                            value={invoice.balance_xof}
+                          />
+                          <input type="hidden" name="redirectTo" value={currentHref} />
+                          <select
+                            name="method"
+                            defaultValue="cash"
+                            aria-label="Moyen de paiement"
+                            className="border-input h-8 rounded-md border bg-transparent px-2 text-xs"
+                          >
+                            {PAYMENT_METHODS.map((method) => (
+                              <option key={method} value={method}>
+                                {PAYMENT_METHOD_LABEL[method]}
+                              </option>
+                            ))}
+                          </select>
+                          <Button type="submit" size="sm">
+                            <Banknote className="size-4" />
+                            Encaisser le solde
+                          </Button>
+                        </form>
+                      ) : null}
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </CardContent>

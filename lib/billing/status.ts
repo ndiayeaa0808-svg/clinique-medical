@@ -7,7 +7,7 @@ import type {
 
 export const INVOICE_STATUS_LABEL: Record<InvoiceStatus, string> = {
   unpaid: "Impayée",
-  partially_paid: "Partiellement payée",
+  partially_paid: "Impayée",
   paid: "Payée",
   cancelled: "Annulée",
   refunded: "Remboursée",
