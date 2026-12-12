@@ -118,6 +118,29 @@ export async function getQueueBoard(date: string): Promise<QueueBoard> {
   };
 }
 
+export async function getDoctorQueueTickets(
+  doctorId: string,
+  date: string,
+): Promise<QueueTicketItem[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("queue_tickets")
+    .select("*")
+    .eq("doctor_id", doctorId)
+    .eq("ticket_date", date)
+    .in("status", ["waiting", "called", "in_consultation"])
+    .order("issued_at", { ascending: true });
+
+  const tickets = await enrichTickets(data ?? []);
+  return tickets.sort((a, b) => {
+    const byStatus = STATUS_ORDER[a.status] - STATUS_ORDER[b.status];
+    if (byStatus !== 0) {
+      return byStatus;
+    }
+    return new Date(a.issued_at).getTime() - new Date(b.issued_at).getTime();
+  });
+}
+
 export async function getQueueTicket(id: string): Promise<QueueTicketItem | null> {
   const supabase = await createClient();
   const { data } = await supabase.from("queue_tickets").select("*").eq("id", id).maybeSingle();

@@ -5,6 +5,7 @@ import { ChevronLeft, Clock, Ticket } from "lucide-react";
 
 import { FormAlert } from "@/components/auth/form-alert";
 import { QueueStatusBadge } from "@/components/reception/queue-status-badge";
+import { CompleteTicketButton } from "@/components/shared/complete-ticket-button";
 import { PrintButton } from "@/components/shared/print-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -31,7 +32,7 @@ export default async function QueueTicketPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<SearchParams>;
 }) {
-  await requirePermission("queue.view");
+  const session = await requirePermission("queue.view");
   const { id } = await params;
   const query = await searchParams;
   const [ticket, clinic] = await Promise.all([getQueueTicket(id), getClinicSettings()]);
@@ -39,6 +40,12 @@ export default async function QueueTicketPage({
   if (!ticket) {
     notFound();
   }
+
+  const canManage = session.permissions.includes("queue.manage");
+  const isActive =
+    ticket.status === "waiting" ||
+    ticket.status === "called" ||
+    ticket.status === "in_consultation";
 
   return (
     <div className="grid gap-6">
@@ -49,7 +56,15 @@ export default async function QueueTicketPage({
             File d&apos;attente
           </Link>
         </Button>
-        <PrintButton label="Imprimer le ticket (80 mm)" />
+        <div className="flex flex-wrap items-center gap-2">
+          {canManage && isActive ? (
+            <CompleteTicketButton
+              ticketId={ticket.id}
+              redirectTo={`/reception/file-attente/${ticket.id}`}
+            />
+          ) : null}
+          <PrintButton label="Imprimer le ticket (80 mm)" />
+        </div>
       </div>
 
       {query.cree ? (

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { getSessionContext } from "@/lib/auth/session";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { issueQueueTicketSchema, queueTicketStatusSchema } from "@/lib/validations/queue";
 import type { QueueTicketStatus, VisitType } from "@/types/database";
@@ -26,6 +27,10 @@ function firstError(error: z.ZodError): string {
 
 function safeReceptionPath(value: string, fallback: string): string {
   return value.startsWith("/reception") ? value : fallback;
+}
+
+function safeStaffPath(value: string, fallback: string): string {
+  return value.startsWith("/reception") || value.startsWith("/medecin") ? value : fallback;
 }
 
 async function requirePermissionOrError(permission: string, redirectTo: string) {
@@ -102,6 +107,88 @@ export async function setQueueTicketStatusFormAction(formData: FormData): Promis
   for (const path of ["/reception", "/reception/file-attente"]) {
     revalidatePath(path);
   }
+
+  redirect(redirectTo);
+}
+
+/**
+ * Termine un ticket d'accueil. Accessible au médecin concerné (sans
+ * `queue.manage`) et à la réception/administration (avec `queue.manage`).
+ * La lecture passe par la session (RLS + isolation clinique) ; l'écriture se
+ * fait via le client administrateur, le trigger `enforce_clinic_id` conservant
+ * le `clinic_id` existant.
+ */
+export async function completeQueueTicketFormAction(formData: FormData): Promise<void> {
+  const ticketId = read(formData, "ticketId");
+  const redirectTo = safeStaffPath(read(formData, "redirectTo"), "/medecin/patients");
+
+  if (!ticketId) {
+    redirectWithError(redirectTo, "Ticket invalide.");
+  }
+
+  const session = await getSessionContext();
+  if (!session) {
+    redirectWithError(redirectTo, "Session expirée, reconnectez-vous.");
+  }
+
+  const canManage = session.permissions.includes("queue.manage");
+  const isDoctor = session.role === "doctor";
+
+  if (!canManage && !isDoctor) {
+    redirectWithError(redirectTo, "Accès refusé : autorisation insuffisante.");
+  }
+
+  const supabase = await createClient();
+  const { data: ticket, error: readError } = await supabase
+    .from("queue_tickets")
+    .select("id, status, doctor_id, patient_id, started_at")
+    .eq("id", ticketId)
+    .maybeSingle();
+
+  if (readError || !ticket) {
+    redirectWithError(redirectTo, "Ticket introuvable.");
+  }
+
+  if (ticket.status === "completed") {
+    redirect(redirectTo);
+  }
+
+  if (ticket.status === "cancelled" || ticket.status === "no_show") {
+    redirectWithError(redirectTo, "Ce ticket est déjà clôturé.");
+  }
+
+  if (!canManage) {
+    const { data: doctor } = await supabase
+      .from("doctors")
+      .select("id")
+      .eq("profile_id", session.user.id)
+      .eq("is_active", true)
+      .maybeSingle();
+
+    if (!doctor || ticket.doctor_id !== doctor.id) {
+      redirectWithError(redirectTo, "Ce ticket n'est pas rattaché à votre file.");
+    }
+  }
+
+  const now = new Date().toISOString();
+  const admin = createAdminClient();
+  const { error: updateError } = await admin
+    .from("queue_tickets")
+    .update({
+      status: "completed",
+      started_at: ticket.started_at ?? now,
+      completed_at: now,
+    })
+    .eq("id", ticketId);
+
+  if (updateError) {
+    redirectWithError(redirectTo, updateError.message);
+  }
+
+  for (const path of ["/medecin/patients", "/reception", "/reception/file-attente", "/reception/patients"]) {
+    revalidatePath(path);
+  }
+  revalidatePath(`/reception/patients/${ticket.patient_id}`);
 
   redirect(redirectTo);
 }

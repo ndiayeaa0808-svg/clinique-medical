@@ -161,20 +161,27 @@ export async function getDoctorPatients(doctorId: string): Promise<DoctorPatient
   const supabase = await createClient();
   const nowIso = new Date().toISOString();
 
-  const [{ data: appointments }, { data: consultations }] = await Promise.all([
-    supabase
-      .from("appointments")
-      .select("patient_id, starts_at, status")
-      .eq("doctor_id", doctorId)
-      .is("deleted_at", null)
-      .order("starts_at", { ascending: false }),
-    supabase.from("medical_consultations").select("patient_id").eq("doctor_id", doctorId),
-  ]);
+  const [{ data: appointments }, { data: consultations }, { data: queueTickets }] =
+    await Promise.all([
+      supabase
+        .from("appointments")
+        .select("patient_id, starts_at, status")
+        .eq("doctor_id", doctorId)
+        .is("deleted_at", null)
+        .order("starts_at", { ascending: false }),
+      supabase.from("medical_consultations").select("patient_id").eq("doctor_id", doctorId),
+      supabase
+        .from("queue_tickets")
+        .select("patient_id, status, issued_at, completed_at")
+        .eq("doctor_id", doctorId)
+        .in("status", ["waiting", "called", "in_consultation", "completed"]),
+    ]);
 
   const patientIds = [
     ...new Set([
       ...(appointments ?? []).map((row) => row.patient_id),
       ...(consultations ?? []).map((row) => row.patient_id),
+      ...(queueTickets ?? []).map((row) => row.patient_id),
     ]),
   ];
 
@@ -202,6 +209,14 @@ export async function getDoctorPatients(doctorId: string): Promise<DoctorPatient
     }
     if (row.starts_at >= nowIso && (row.status === "pending" || row.status === "confirmed")) {
       upcoming.set(row.patient_id, (upcoming.get(row.patient_id) ?? 0) + 1);
+    }
+  }
+
+  for (const row of queueTickets ?? []) {
+    const when = row.completed_at ?? row.issued_at;
+    const current = lastVisit.get(row.patient_id);
+    if (!current || when > current) {
+      lastVisit.set(row.patient_id, when);
     }
   }
 
