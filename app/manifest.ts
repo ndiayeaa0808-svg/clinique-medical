@@ -3,20 +3,21 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "[NOM_CLINIQUE] — Gestion médicale",
+    name: "Clinique Médicale",
     short_name: "Clinique",
     description:
-      "Logiciel interne de gestion médicale réservé au personnel autorisé.",
+      "Application sécurisée de gestion médicale : rendez-vous, dossiers patients, consultations, analyses et facturation.",
     start_url: "/",
     scope: "/",
     display: "standalone",
     display_override: ["standalone", "minimal-ui"],
-    orientation: "portrait",
+    orientation: "portrait-primary",
     lang: "fr",
     dir: "ltr",
     categories: ["medical", "health", "productivity"],
     background_color: "#ffffff",
     theme_color: "#2563eb",
+    prefer_related_applications: false,
     icons: [
       {
         src: "/icons/icon-192.png",
@@ -41,6 +42,29 @@ export default function manifest(): MetadataRoute.Manifest {
         sizes: "any",
         type: "image/svg+xml",
         purpose: "any",
+      },
+    ],
+    shortcuts: [
+      {
+        name: "Guichet",
+        short_name: "Guichet",
+        description: "Enregistrer un patient et encaisser",
+        url: "/reception/guichet",
+        icons: [{ src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
+      },
+      {
+        name: "Patients",
+        short_name: "Patients",
+        description: "Rechercher et ouvrir un dossier patient",
+        url: "/reception/patients",
+        icons: [{ src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
+      },
+      {
+        name: "Factures",
+        short_name: "Factures",
+        description: "Consulter et encaisser les factures",
+        url: "/reception/factures",
+        icons: [{ src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
       },
     ],
   };

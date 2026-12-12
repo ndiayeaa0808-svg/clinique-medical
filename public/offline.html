@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#2563eb" />
+    <title>Hors ligne | Clinique Médicale</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background: #f8fafc;
+        color: #0f172a;
+      }
+      main {
+        width: 100%;
+        max-width: 420px;
+        text-align: center;
+      }
+      .badge {
+        width: 64px;
+        height: 64px;
+        margin: 0 auto 20px;
+        display: grid;
+        place-items: center;
+        border-radius: 18px;
+        background: #2563eb;
+        color: #fff;
+        font-size: 28px;
+        font-weight: 700;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 22px;
+      }
+      p {
+        margin: 0 0 20px;
+        line-height: 1.55;
+        color: #475569;
+        font-size: 14px;
+      }
+      button {
+        appearance: none;
+        border: 0;
+        border-radius: 10px;
+        background: #2563eb;
+        color: #fff;
+        font: inherit;
+        font-weight: 600;
+        padding: 11px 18px;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #1d4ed8;
+      }
+      .hint {
+        margin-top: 16px;
+        font-size: 12px;
+        color: #64748b;
+      }
+      @media (prefers-color-scheme: dark) {
+        body {
+          background: #0b1120;
+          color: #e2e8f0;
+        }
+        p {
+          color: #94a3b8;
+        }
+        .hint {
+          color: #64748b;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="badge" aria-hidden="true">+</div>
+      <h1>Vous êtes hors ligne</h1>
+      <p>
+        Cette page nécessite une connexion Internet. Vos données médicales ne sont pas
+        enregistrées sur l'appareil. Reconnectez-vous au réseau puis réessayez.
+      </p>
+      <button type="button" onclick="window.location.reload()">Réessayer</button>
+      <p class="hint">Clinique Médicale · Application sécurisée</p>
+    </main>
+  </body>
+</html>

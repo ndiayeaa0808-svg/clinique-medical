@@ -7,7 +7,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL(publicEnv.appUrl),
-  applicationName: "Clinique",
+  applicationName: "Clinique Médicale",
   title: {
     default: "[NOM_CLINIQUE] — Gestion médicale",
     template: "%s | [NOM_CLINIQUE]",
@@ -34,8 +34,22 @@ export const metadata: Metadata = {
   },
   appleWebApp: {
     capable: true,
-    title: "Clinique",
+    title: "Clinique Médicale",
     statusBarStyle: "default",
+    startupImage: [
+      {
+        url: "/icons/icon-512.png",
+        media: "(device-width: 430px) and (device-height: 932px)",
+      },
+      {
+        url: "/icons/icon-512.png",
+        media: "(device-width: 390px) and (device-height: 844px)",
+      },
+      {
+        url: "/icons/icon-512.png",
+        media: "(device-width: 375px) and (device-height: 812px)",
+      },
+    ],
   },
 };
 
@@ -51,6 +65,14 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="fr" suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              'window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__deferredInstallPrompt=e;window.dispatchEvent(new Event("installpromptready"))});window.addEventListener("appinstalled",function(){window.__deferredInstallPrompt=null});',
+          }}
+        />
+      </head>
       <body>
         <Providers>{children}</Providers>
       </body>
