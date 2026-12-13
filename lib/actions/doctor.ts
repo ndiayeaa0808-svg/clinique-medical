@@ -51,7 +51,7 @@ function firstError(fieldErrors: Record<string, string[]>): string {
 
 async function requireDoctorOrError(redirectTo: string) {
   const session = await getSessionContext();
-  if (!session || session.role !== "doctor") {
+  if (!session || (session.role !== "doctor" && session.role !== "admin")) {
     redirectWithError(redirectTo, "Accès réservé aux médecins.");
   }
   const doctor = await getCurrentDoctor();
