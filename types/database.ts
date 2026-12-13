@@ -426,6 +426,21 @@ export type MedicalDocumentRow = {
   deleted_at: string | null;
 };
 
+export type HospitalizationRow = {
+  id: string;
+  clinic_id: string;
+  patient_id: string;
+  doctor_id: string | null;
+  admitted_at: string;
+  discharged_at: string | null;
+  ward: string | null;
+  reason: string;
+  notes: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 export type InvoiceRow = {
   id: string;
   invoice_number: string;
@@ -1138,6 +1153,24 @@ export type Database = {
         },
         Partial<Omit<MedicalDocumentRow, "id" | "created_at">>
       >;
+      hospitalizations: Table<
+        HospitalizationRow,
+        {
+          id?: string;
+          clinic_id?: string;
+          patient_id: string;
+          doctor_id?: string | null;
+          admitted_at?: string;
+          discharged_at?: string | null;
+          ward?: string | null;
+          reason: string;
+          notes?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        },
+        Partial<Omit<HospitalizationRow, "id" | "created_at">>
+      >;
       invoices: Table<
         InvoiceRow,
         {
@@ -1510,6 +1543,35 @@ export type Database = {
           p_reason?: string | null;
         };
         Returns: InvoiceRow;
+      };
+      staff_update_invoice: {
+        Args: {
+          p_invoice_id: string;
+          p_pin: string;
+          p_discount_xof?: number;
+          p_items?: Json | null;
+        };
+        Returns: InvoiceRow;
+      };
+      cancel_invoice_secure: {
+        Args: {
+          p_invoice_id: string;
+          p_pin: string;
+          p_reason?: string | null;
+        };
+        Returns: InvoiceRow;
+      };
+      record_hospitalization: {
+        Args: {
+          p_patient_id: string;
+          p_admitted_at?: string;
+          p_discharged_at?: string | null;
+          p_ward?: string | null;
+          p_reason: string;
+          p_notes?: string | null;
+          p_doctor_id?: string | null;
+        };
+        Returns: HospitalizationRow;
       };
       set_clinic_pin: {
         Args: {

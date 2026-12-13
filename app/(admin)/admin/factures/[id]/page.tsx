@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Ban, ChevronLeft, ReceiptText } from "lucide-react";
+import { Ban, ChevronLeft, Pencil, ReceiptText } from "lucide-react";
 
 import { FormAlert } from "@/components/auth/form-alert";
 import { InvoiceStatusBadge } from "@/components/reception/invoice-status-badge";
@@ -40,8 +40,8 @@ export default async function AdminInvoiceDetailPage({
 
   const { invoice, items, payments, patient, doctorName } = detail;
   const isOpen = invoice.status !== "cancelled" && invoice.status !== "refunded";
-  const canCancel =
-    isOpen && invoice.amount_paid_xof === 0 && session.permissions.includes("invoices.cancel");
+  const canEdit = isOpen && session.permissions.includes("invoices.update");
+  const canCancel = isOpen && session.permissions.includes("invoices.cancel");
 
   return (
     <div className="grid gap-6">
@@ -68,10 +68,19 @@ export default async function AdminInvoiceDetailPage({
               {doctorName ? ` · ${doctorName}` : ""}
             </p>
           </div>
-          <InvoiceStatusBadge status={invoice.status} />
+          <div className="flex flex-wrap items-center gap-2">
+            {canEdit ? (
+              <Button asChild size="sm" variant="outline">
+                <Link href={`/admin/factures/${invoice.id}/modifier`}>
+                  <Pencil className="size-4" />
+                  Modifier
+                </Link>
+              </Button>
+            ) : null}
+            <InvoiceStatusBadge status={invoice.status} />
+          </div>
         </div>
       </div>
-
       {query.annulee ? <FormAlert variant="success" message="La facture a été annulée." /> : null}
       {query.erreur ? <FormAlert variant="error" message={query.erreur} /> : null}
 
@@ -169,7 +178,8 @@ export default async function AdminInvoiceDetailPage({
                   Annuler la facture
                 </CardTitle>
                 <CardDescription>
-                  Possible uniquement tant qu&apos;aucun paiement n&apos;a été encaissé.
+                  Un code PIN est requis. Si des paiements ont été encaissés, ils seront remboursés
+                  et les reçus annulés. La facture reste visible dans l&apos;historique.
                 </CardDescription>
               </CardHeader>
               <CardContent>

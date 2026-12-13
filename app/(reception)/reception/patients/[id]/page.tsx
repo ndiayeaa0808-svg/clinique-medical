@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   Archive,
   ArchiveRestore,
+  BedDouble,
   CalendarPlus,
   ChevronLeft,
   ClipboardList,
@@ -32,7 +33,9 @@ import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { setPatientArchiveFormAction } from "@/lib/actions/patients";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { setPatientArchiveFormAction, recordHospitalizationFormAction } from "@/lib/actions/patients";
 import { requirePermission } from "@/lib/auth/session";
 import {
   CONSULTATION_STATUS_LABEL,
@@ -120,6 +123,9 @@ export default async function ReceptionPatientPage({
   ]);
 
   const canViewMedicalRecord = session.permissions.includes("medical_records.view");
+  const canUpdateMedicalRecord = session.permissions.includes("medical_records.update");
+  const canManageHospitalizations =
+    canUpdateMedicalRecord || session.permissions.includes("patients.update");
   const canViewConsultations = session.permissions.includes("consultations.view");
   const canViewPrescriptions = session.permissions.includes("prescriptions.view");
   const canPrintPrescriptions = session.permissions.includes("prescriptions.print");
@@ -136,6 +142,58 @@ export default async function ReceptionPatientPage({
         medicalRecord?.current_treatments ||
         medicalRecord?.notes,
     );
+
+  type TimelineEvent = { id: string; at: string; label: string; detail: string };
+  const timeline: TimelineEvent[] = [
+    ...appointments.map((appointment) => ({
+      id: `appt-${appointment.id}`,
+      at: appointment.starts_at,
+      label: "Rendez-vous",
+      detail: `${appointment.doctorName ?? "Praticien"}${
+        appointment.serviceName ? ` · ${appointment.serviceName}` : ""
+      }`,
+    })),
+    ...dossier.consultations.map((consultation) => ({
+      id: `cons-${consultation.id}`,
+      at: consultation.consultation_date,
+      label: "Consultation",
+      detail: `${consultation.doctorName ?? "Médecin"}${
+        consultation.chief_complaint ? ` · ${consultation.chief_complaint}` : ""
+      }`,
+    })),
+    ...dossier.prescriptions.map((prescription) => ({
+      id: `presc-${prescription.id}`,
+      at: prescription.issued_at,
+      label: "Ordonnance",
+      detail: prescription.prescription_number,
+    })),
+    ...dossier.labRequests.map((request) => ({
+      id: `lab-${request.id}`,
+      at: request.requested_at,
+      label: "Analyses",
+      detail: request.request_number,
+    })),
+    ...dossier.documents.map((document) => ({
+      id: `doc-${document.id}`,
+      at: document.created_at,
+      label: "Document",
+      detail: document.original_name,
+    })),
+    ...invoices.map((invoice) => ({
+      id: `inv-${invoice.id}`,
+      at: invoice.issued_at,
+      label: "Facture",
+      detail: `${invoice.invoice_number} · ${formatXof(invoice.total_xof)}`,
+    })),
+    ...dossier.hospitalizations.map((hospitalization) => ({
+      id: `hosp-${hospitalization.id}`,
+      at: hospitalization.admitted_at,
+      label: "Hospitalisation",
+      detail: `${hospitalization.reason}${hospitalization.ward ? ` · ${hospitalization.ward}` : ""}`,
+    })),
+  ]
+    .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
+    .slice(0, 40);
 
   return (
     <div className="grid gap-6">
@@ -362,6 +420,42 @@ export default async function ReceptionPatientPage({
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <ClipboardList className="text-primary size-4" />
+            Historique chronologique
+          </CardTitle>
+          <CardDescription>
+            Passages, rendez-vous, consultations, ordonnances, analyses, documents, factures et
+            hospitalisations, du plus récent au plus ancien.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {timeline.length === 0 ? (
+            <p className="text-muted-foreground text-sm">
+              Aucun événement enregistré pour ce dossier.
+            </p>
+          ) : (
+            <ol className="border-border ml-1 grid gap-0 border-l">
+              {timeline.map((event) => (
+                <li key={event.id} className="relative py-2 pl-4 first:pt-0 last:pb-0">
+                  <span className="bg-primary absolute top-2.5 -left-[3px] size-1.5 rounded-full" />
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <span className="text-sm font-medium">
+                      <span className="text-primary">{event.label}</span> · {event.detail}
+                    </span>
+                    <span className="text-muted-foreground text-xs">
+                      {formatDateTime(event.at)}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+        </CardContent>
+      </Card>
 
       {canViewMedicalRecord ? (
         <div className="grid gap-6 lg:grid-cols-2">
@@ -597,6 +691,85 @@ export default async function ReceptionPatientPage({
                 ))}
               </ul>
             )}
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {canViewMedicalRecord ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <BedDouble className="text-primary size-4" />
+              Hospitalisations
+            </CardTitle>
+            <CardDescription>Séjours hospitaliers enregistrés pour ce patient.</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4">
+            {dossier.hospitalizations.length === 0 ? (
+              <p className="text-muted-foreground text-sm">Aucune hospitalisation enregistrée.</p>
+            ) : (
+              <ul className="divide-y">
+                {dossier.hospitalizations.map((hospitalization) => (
+                  <li
+                    key={hospitalization.id}
+                    className="grid gap-0.5 py-3 first:pt-0 last:pb-0"
+                  >
+                    <span className="text-sm font-medium">{hospitalization.reason}</span>
+                    <span className="text-muted-foreground text-xs">
+                      {formatDateTime(hospitalization.admitted_at)}
+                      {hospitalization.discharged_at
+                        ? ` → ${formatDateTime(hospitalization.discharged_at)}`
+                        : " · en cours"}
+                      {hospitalization.ward ? ` · ${hospitalization.ward}` : ""}
+                    </span>
+                    {hospitalization.notes ? (
+                      <span className="text-sm whitespace-pre-line">{hospitalization.notes}</span>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {canManageHospitalizations ? (
+              <details className="rounded-lg border p-3">
+                <summary className="cursor-pointer text-sm font-medium">
+                  Enregistrer une hospitalisation
+                </summary>
+                <form action={recordHospitalizationFormAction} className="mt-3 grid gap-3">
+                  <input type="hidden" name="patientId" value={patient.id} />
+                  <input
+                    type="hidden"
+                    name="redirectTo"
+                    value={`/reception/patients/${patient.id}`}
+                  />
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid gap-1">
+                      <Label htmlFor="admittedAt">Admission</Label>
+                      <Input id="admittedAt" name="admittedAt" type="datetime-local" required />
+                    </div>
+                    <div className="grid gap-1">
+                      <Label htmlFor="dischargedAt">Sortie (optionnel)</Label>
+                      <Input id="dischargedAt" name="dischargedAt" type="datetime-local" />
+                    </div>
+                  </div>
+                  <div className="grid gap-1">
+                    <Label htmlFor="ward">Service / chambre (optionnel)</Label>
+                    <Input id="ward" name="ward" maxLength={120} />
+                  </div>
+                  <div className="grid gap-1">
+                    <Label htmlFor="reason">Motif</Label>
+                    <Input id="reason" name="reason" maxLength={300} required />
+                  </div>
+                  <div className="grid gap-1">
+                    <Label htmlFor="notes">Notes (optionnel)</Label>
+                    <Textarea id="notes" name="notes" rows={2} maxLength={1000} />
+                  </div>
+                  <SubmitButton size="sm" className="w-fit" pendingLabel="Enregistrement…">
+                    Enregistrer
+                  </SubmitButton>
+                </form>
+              </details>
+            ) : null}
           </CardContent>
         </Card>
       ) : null}

@@ -86,3 +86,76 @@ export async function setPatientArchiveFormAction(formData: FormData): Promise<v
 
   redirect(redirectTo);
 }
+
+const hospitalizationSchema = z.object({
+  patientId: patientIdSchema,
+  admittedAt: z
+    .string()
+    .trim()
+    .min(1, "La date d'admission est requise.")
+    .refine((value) => !Number.isNaN(Date.parse(value)), "Date d'admission invalide."),
+  dischargedAt: z
+    .string()
+    .trim()
+    .optional()
+    .refine(
+      (value) => !value || !Number.isNaN(Date.parse(value)),
+      "Date de sortie invalide.",
+    ),
+  ward: z.string().trim().max(120, "Service trop long (120 caractères max).").optional(),
+  reason: z
+    .string()
+    .trim()
+    .min(3, "Le motif d'hospitalisation est requis.")
+    .max(300, "Motif trop long (300 caractères max)."),
+  notes: z.string().trim().max(1000, "Notes trop longues (1000 caractères max).").optional(),
+});
+
+export async function recordHospitalizationFormAction(formData: FormData): Promise<void> {
+  const patientId = read(formData, "patientId");
+  const fallback = `/reception/patients/${patientId}`;
+  const redirectTo = safePatientPath(read(formData, "redirectTo"), fallback);
+
+  const parsed = hospitalizationSchema.safeParse({
+    patientId,
+    admittedAt: read(formData, "admittedAt"),
+    dischargedAt: read(formData, "dischargedAt") || undefined,
+    ward: read(formData, "ward") || undefined,
+    reason: read(formData, "reason"),
+    notes: read(formData, "notes") || undefined,
+  });
+
+  if (!parsed.success) {
+    const message = parsed.error.issues[0]?.message ?? "Données invalides.";
+    redirectWithError(redirectTo, message);
+  }
+
+  const session = await getSessionContext();
+  if (!session || !session.permissions.includes("medical_records.update")) {
+    redirectWithError(
+      redirectTo,
+      "Accès refusé : enregistrement d'hospitalisation non autorisé.",
+    );
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("record_hospitalization", {
+    p_patient_id: parsed.data.patientId,
+    p_admitted_at: new Date(parsed.data.admittedAt).toISOString(),
+    p_discharged_at: parsed.data.dischargedAt
+      ? new Date(parsed.data.dischargedAt).toISOString()
+      : null,
+    p_ward: parsed.data.ward ? parsed.data.ward : null,
+    p_reason: parsed.data.reason,
+    p_notes: parsed.data.notes ? parsed.data.notes : null,
+    p_doctor_id: null,
+  });
+
+  if (error) {
+    redirectWithError(redirectTo, error.message);
+  }
+
+  revalidatePath(`/reception/patients/${parsed.data.patientId}`);
+  revalidatePath(`/medecin/patients/${parsed.data.patientId}`);
+  redirect(redirectTo);
+}

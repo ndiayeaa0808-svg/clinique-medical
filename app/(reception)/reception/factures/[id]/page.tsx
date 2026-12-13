@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Ban, ChevronLeft, CreditCard, ReceiptText } from "lucide-react";
+import { Ban, ChevronLeft, CreditCard, Pencil, ReceiptText } from "lucide-react";
 
 import { FormAlert } from "@/components/auth/form-alert";
 import { InvoiceStatusBadge } from "@/components/reception/invoice-status-badge";
@@ -21,7 +21,13 @@ export const metadata: Metadata = {
   title: "Facture",
 };
 
-type SearchParams = { cree?: string; paiement?: string; annulee?: string; erreur?: string };
+type SearchParams = {
+  cree?: string;
+  paiement?: string;
+  annulee?: string;
+  modifie?: string;
+  erreur?: string;
+};
 
 const PAYMENT_METHODS = ["cash", "wave", "orange_money", "other"] as const;
 
@@ -44,8 +50,8 @@ export default async function InvoiceDetailPage({
   const { invoice, items, payments, patient, doctorName } = detail;
   const isOpen = invoice.status !== "cancelled" && invoice.status !== "refunded";
   const canPay = invoice.balance_xof > 0 && isOpen;
-  const canCancel =
-    isOpen && invoice.amount_paid_xof === 0 && session.permissions.includes("invoices.cancel");
+  const canEdit = isOpen && session.permissions.includes("invoices.update");
+  const canCancel = isOpen && session.permissions.includes("invoices.cancel");
 
   return (
     <div className="grid gap-6">
@@ -79,6 +85,14 @@ export default async function InvoiceDetailPage({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {canEdit ? (
+              <Button asChild size="sm" variant="outline">
+                <Link href={`/reception/factures/${invoice.id}/modifier`}>
+                  <Pencil className="size-4" />
+                  Modifier
+                </Link>
+              </Button>
+            ) : null}
             <Button asChild size="sm" variant="outline">
               <Link href={`/reception/factures/${invoice.id}/recu`}>
                 <ReceiptText className="size-4" />
@@ -91,6 +105,9 @@ export default async function InvoiceDetailPage({
       </div>
 
       {query.cree ? <FormAlert variant="success" message="La facture a été créée." /> : null}
+      {query.modifie ? (
+        <FormAlert variant="success" message="La facture a été modifiée." />
+      ) : null}
       {query.paiement ? (
         <FormAlert variant="success" message="Le paiement a été enregistré." />
       ) : null}
@@ -250,7 +267,8 @@ export default async function InvoiceDetailPage({
                   Annuler la facture
                 </CardTitle>
                 <CardDescription>
-                  Possible uniquement tant qu&apos;aucun paiement n&apos;a été encaissé.
+                  Un code PIN est requis. Si des paiements ont été encaissés, ils seront
+                  remboursés et les reçus annulés.
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -280,7 +298,7 @@ export default async function InvoiceDetailPage({
                     />
                   </div>
                   <ConfirmSubmitButton
-                    message="Annuler définitivement cette facture ?"
+                    message="Annuler définitivement cette facture ? Les paiements encaissés seront remboursés et les reçus annulés."
                     variant="destructive"
                     size="sm"
                     className="w-fit"

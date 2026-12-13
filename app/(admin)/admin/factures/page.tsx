@@ -10,8 +10,7 @@ import { requirePermission } from "@/lib/auth/session";
 import { PAYMENT_METHOD_LABEL, PAYMENT_STATUS_LABEL } from "@/lib/billing/status";
 import { getInvoices, getPayments } from "@/lib/services/billing";
 import { formatDate, formatDateTime, formatXof } from "@/lib/utils/format";
-import { invoiceStatusFilterSchema } from "@/lib/validations/billing";
-import type { InvoiceStatus, PaymentMethod, PaymentStatus } from "@/types/database";
+import type { PaymentMethod, PaymentStatus } from "@/types/database";
 
 export const metadata: Metadata = {
   title: "Factures & paiements",
@@ -24,10 +23,11 @@ type SearchParams = {
   paiement?: string;
 };
 
-const FILTERS: { label: string; value?: InvoiceStatus }[] = [
+type InvoiceFilter = "unpaid" | "paid";
+
+const FILTERS: { label: string; value?: InvoiceFilter }[] = [
   { label: "Toutes" },
   { label: "Impayées", value: "unpaid" },
-  { label: "Partielles", value: "partially_paid" },
   { label: "Payées", value: "paid" },
 ];
 
@@ -56,12 +56,12 @@ export default async function AdminInvoicesPage({
 }) {
   await requirePermission("invoices.view");
   const query = await searchParams;
-  const statusParsed = invoiceStatusFilterSchema.safeParse(query.statut);
-  const status = statusParsed.success ? statusParsed.data : undefined;
+  const filter: InvoiceFilter | undefined =
+    query.statut === "unpaid" || query.statut === "paid" ? query.statut : undefined;
   const paymentStatus = parsePaymentStatus(query.paiement);
   const paymentMethod = parsePaymentMethod(query.moyen);
   const [invoices, payments] = await Promise.all([
-    getInvoices({ status }),
+    getInvoices(filter ? { paymentState: filter } : undefined),
     getPayments({ status: paymentStatus, method: paymentMethod }),
   ]);
 
@@ -78,7 +78,7 @@ export default async function AdminInvoicesPage({
     0,
   );
 
-  const buildHref = (value?: InvoiceStatus) =>
+  const buildHref = (value?: InvoiceFilter) =>
     value ? `/admin/factures?statut=${value}` : "/admin/factures";
 
   return (
@@ -125,11 +125,16 @@ export default async function AdminInvoicesPage({
       </div>
 
       <div className="flex flex-wrap gap-2">
-        {FILTERS.map((filter) => {
-          const isActive = status === filter.value;
+        {FILTERS.map((filterItem) => {
+          const isActive = filter === filterItem.value;
           return (
-            <Button key={filter.label} asChild size="sm" variant={isActive ? "default" : "outline"}>
-              <Link href={buildHref(filter.value)}>{filter.label}</Link>
+            <Button
+              key={filterItem.label}
+              asChild
+              size="sm"
+              variant={isActive ? "default" : "outline"}
+            >
+              <Link href={buildHref(filterItem.value)}>{filterItem.label}</Link>
             </Button>
           );
         })}

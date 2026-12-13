@@ -5,6 +5,7 @@ import { parseLabExams } from "@/lib/services/doctor";
 import type {
   AllergyRow,
   DiagnosisRow,
+  HospitalizationRow,
   LabExam,
   LabRequestRow,
   MedicalConsultationRow,
@@ -36,6 +37,7 @@ export type PatientMedicalDossier = {
   prescriptions: DossierPrescription[];
   labRequests: DossierLabRequest[];
   documents: MedicalDocumentRow[];
+  hospitalizations: HospitalizationRow[];
 };
 
 export async function getPatientMedicalDossier(
@@ -50,6 +52,7 @@ export async function getPatientMedicalDossier(
     prescriptionsResult,
     labRequestsResult,
     documentsResult,
+    hospitalizationsResult,
   ] = await Promise.all([
     supabase
       .from("patient_medical_records")
@@ -85,6 +88,12 @@ export async function getPatientMedicalDossier(
       .eq("patient_id", patientId)
       .is("deleted_at", null)
       .order("created_at", { ascending: false })
+      .limit(50),
+    supabase
+      .from("hospitalizations")
+      .select("*")
+      .eq("patient_id", patientId)
+      .order("admitted_at", { ascending: false })
       .limit(50),
   ]);
 
@@ -171,5 +180,6 @@ export async function getPatientMedicalDossier(
       exams: parseLabExams(request.exams),
     })),
     documents: documentsResult.data ?? [],
+    hospitalizations: hospitalizationsResult.data ?? [],
   };
 }

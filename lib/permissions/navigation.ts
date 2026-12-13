@@ -94,6 +94,7 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
       icon: "dashboard",
       permission: "queue.view",
     },
+    { href: "/reception/patients", label: "Patients", icon: "users", permission: "patients.view" },
     {
       href: "/admin/rendez-vous",
       label: "Rendez-vous",

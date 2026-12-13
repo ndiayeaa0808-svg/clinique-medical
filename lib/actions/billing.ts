@@ -250,8 +250,8 @@ const cancelInvoiceSchema = z.object({
 });
 
 /**
- * Annule une facture sans paiement encaissé. Le contrôle d'accès repose sur la
- * permission `invoices.cancel`, révocable par l'administrateur.
+ * Annule une facture, y compris déjà payée. Un code PIN est exigé ; les
+ * paiements encaissés sont remboursés et les reçus annulés.
  */
 export async function cancelInvoiceFormAction(formData: FormData): Promise<void> {
   const invoiceId = read(formData, "invoiceId");
@@ -283,8 +283,9 @@ export async function cancelInvoiceFormAction(formData: FormData): Promise<void>
   }
 
   const supabase = await createClient();
-  const { error } = await supabase.rpc("cancel_invoice", {
+  const { error } = await supabase.rpc("cancel_invoice_secure", {
     p_invoice_id: parsed.data.invoiceId,
+    p_pin: parsed.data.pin,
     p_reason: parsed.data.reason ? parsed.data.reason : null,
   });
 
@@ -306,6 +307,91 @@ export async function cancelInvoiceFormAction(formData: FormData): Promise<void>
 
   const target = new URL(redirectTo, "http://localhost");
   target.searchParams.set("annulee", "1");
+  redirect(`${target.pathname}${target.search}`);
+}
+
+const updateInvoiceSchema = z.object({
+  invoiceId: z.string().regex(/^[0-9a-f-]{36}$/i, "Facture invalide"),
+  discountXof: z.coerce
+    .number({ message: "Remise invalide" })
+    .int("Remise invalide")
+    .min(0, "Remise invalide")
+    .max(10_000_000, "Remise trop élevée"),
+  pin: z.string().trim().regex(/^\d{4,6}$/, "Code PIN requis (4 à 6 chiffres)."),
+});
+
+export async function updateInvoiceFormAction(formData: FormData): Promise<void> {
+  const invoiceId = read(formData, "invoiceId");
+  const fallback = `/reception/factures/${invoiceId}`;
+  const redirectTo = safeBillingPath(read(formData, "redirectTo"), fallback);
+
+  const parsed = updateInvoiceSchema.safeParse({
+    invoiceId,
+    discountXof: read(formData, "discountXof"),
+    pin: read(formData, "pin"),
+  });
+
+  if (!parsed.success) {
+    redirectWithError(redirectTo, firstError(toFieldErrors(parsed.error)));
+  }
+
+  const itemIds = formData.getAll("itemId").map(String);
+  const quantities = formData.getAll("quantity").map(String);
+  const unitPrices = formData.getAll("unitPriceXof").map(String);
+
+  if (
+    itemIds.length !== quantities.length ||
+    itemIds.length !== unitPrices.length
+  ) {
+    redirectWithError(redirectTo, "Lignes de facture invalides.");
+  }
+
+  const items: { id: string; quantity: number; unit_price_xof: number }[] = [];
+  for (let index = 0; index < itemIds.length; index += 1) {
+    const quantity = Number(quantities[index]);
+    const unitPrice = Number(unitPrices[index]);
+    if (
+      !itemIds[index] ||
+      !Number.isInteger(quantity) ||
+      quantity < 1 ||
+      !Number.isInteger(unitPrice) ||
+      unitPrice < 0
+    ) {
+      redirectWithError(redirectTo, "Ligne de facture invalide.");
+    }
+    items.push({
+      id: itemIds[index],
+      quantity,
+      unit_price_xof: unitPrice,
+    });
+  }
+
+  await requirePermissionOrError("invoices.update", redirectTo);
+
+  if (!(await verifyClinicPin(parsed.data.pin))) {
+    redirectWithError(
+      redirectTo,
+      "Code PIN incorrect ou non configuré. Demandez à l'administrateur de le définir dans les paramètres.",
+    );
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("staff_update_invoice", {
+    p_invoice_id: parsed.data.invoiceId,
+    p_pin: parsed.data.pin,
+    p_discount_xof: parsed.data.discountXof,
+    p_items: items,
+  });
+
+  if (error) {
+    redirectWithError(redirectTo, error.message);
+  }
+
+  revalidatePath("/reception/factures");
+  revalidatePath(`/reception/factures/${parsed.data.invoiceId}`);
+
+  const target = new URL(redirectTo, "http://localhost");
+  target.searchParams.set("modifie", "1");
   redirect(`${target.pathname}${target.search}`);
 }
 
