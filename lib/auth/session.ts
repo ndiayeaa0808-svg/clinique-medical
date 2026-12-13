@@ -99,7 +99,9 @@ export async function requireRole(
   const context = await requireAuth();
   const list: readonly UserRole[] = typeof allowed === "string" ? [allowed] : allowed;
 
-  if (!list.includes(context.role)) {
+  // L'administrateur est super-utilisateur : il accède à tous les espaces
+  // protégés par un rôle (médecin, etc.) sans être membre de ce rôle.
+  if (context.role !== "admin" && !list.includes(context.role)) {
     redirect(ROLE_HOME[context.role]);
   }
 

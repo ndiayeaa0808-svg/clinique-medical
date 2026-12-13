@@ -143,7 +143,29 @@ export function navForRole(
 ): NavItem[] {
   const base = filterNavByPermissions(NAV_BY_ROLE[role], permissions);
 
-  if (role === "admin" || role === "patient") {
+  // L'administrateur chapeaute tous les espaces : il voit en plus les onglets
+  // Réception et Médecin, préfixés pour lever toute ambiguïté entre les menus.
+  if (role === "admin") {
+    const existing = new Set(base.map((item) => item.href));
+    const additions: NavItem[] = [];
+
+    const addGroup = (items: readonly NavItem[], prefix: string) => {
+      for (const item of filterNavByPermissions(items, permissions)) {
+        if (existing.has(item.href)) {
+          continue;
+        }
+        existing.add(item.href);
+        additions.push({ ...item, label: `${prefix} · ${item.label}` });
+      }
+    };
+
+    addGroup(NAV_BY_ROLE.receptionist, "Réception");
+    addGroup(NAV_BY_ROLE.doctor, "Médecin");
+
+    return [...base, ...additions];
+  }
+
+  if (role === "patient") {
     return base;
   }
 
