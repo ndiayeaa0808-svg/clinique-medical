@@ -11,7 +11,9 @@ test("un espace protégé redirige vers la connexion", async ({ page }) => {
   await expect(page).toHaveURL(/\/connexion/);
 });
 
-test("l'inscription publique a été retirée", async ({ page }) => {
-  await page.goto("/inscription");
-  await expect(page).toHaveURL(/\/connexion/);
+test("l'inscription reste accessible depuis la connexion", async ({ page }) => {
+  await page.goto("/connexion");
+  await page.getByRole("link", { name: /Créer un espace clinique/ }).click();
+  await expect(page).toHaveURL(/\/inscription/);
+  await expect(page.getByRole("heading", { name: "Créer une clinique" })).toBeVisible();
 });

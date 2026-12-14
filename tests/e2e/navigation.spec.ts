@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 const AUTH_ROUTES = [
   "/connexion",
+  "/inscription",
   "/mot-de-passe-oublie",
   "/reinitialiser-mot-de-passe",
   "/acces-refuse",
@@ -19,7 +20,6 @@ const REMOVED_ROUTES = [
   "/mentions-legales",
   "/confidentialite",
   "/cgu",
-  "/inscription",
   "/verifier-email",
   "/patient",
 ] as const;
@@ -28,7 +28,10 @@ const PROTECTED_ROUTES = [
   "/admin",
   "/admin/rendez-vous",
   "/medecin",
+  "/medecin/agenda",
+  "/medecin/patients",
   "/reception",
+  "/reception/guichet",
   "/notifications",
 ] as const;
 
@@ -51,6 +54,8 @@ for (const route of PROTECTED_ROUTES) {
   test(`protection de ${route}`, async ({ page }) => {
     await page.goto(route);
     await expect(page).toHaveURL(/\/connexion/);
+    await expect(page.getByRole("button", { name: "Se connecter" })).toBeVisible();
+    await expect(page.getByText("Page introuvable")).toHaveCount(0);
   });
 }
 
@@ -78,9 +83,6 @@ test("les ressources techniques répondent", async ({ request }) => {
   const robots = await request.get("/robots.txt");
   expect(robots.status()).toBe(200);
   expect(await robots.text()).toContain("Disallow: /");
-
-  const sitemap = await request.get("/sitemap.xml", { maxRedirects: 0 });
-  expect([307, 308]).toContain(sitemap.status());
 
   const unknown = await request.get("/cette-page-nexiste-pas", { maxRedirects: 0 });
   expect([307, 308]).toContain(unknown.status());

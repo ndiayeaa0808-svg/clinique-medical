@@ -2,6 +2,8 @@ import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { Bell, HeartPulse, LogOut } from "lucide-react";
 
+import { BreadcrumbNav } from "@/components/shared/breadcrumb-nav";
+import { GlobalSearch } from "@/components/shared/global-search";
 import { InstallAppButton } from "@/components/shared/install-app-button";
 import { NotificationBell } from "@/components/shared/notification-bell";
 import { SessionInactivity } from "@/components/shared/session-inactivity";
@@ -63,7 +65,9 @@ export async function DashboardShell({
             <HeartPulse className="text-primary size-5" />
             <span className="truncate">[NOM_CLINIQUE]</span>
           </Link>
+          <BreadcrumbNav />
           <div className="ml-auto flex items-center gap-3">
+            <GlobalSearch role={context.role} />
             <InstallAppButton />
             <ThemeToggle />
             <Suspense

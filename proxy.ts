@@ -17,13 +17,26 @@ import { createProxyClient } from "@/lib/supabase/proxy";
  * Les comptes sans rôle « personnel » sont renvoyés vers /acces-refuse.
  */
 function isAuthPage(pathname: string): boolean {
-  return AUTH_ROUTES.some(
-    (route) => pathname === route || pathname.startsWith(`${route}/`),
-  );
+  return AUTH_ROUTES.some((route) => pathname === route || pathname.startsWith(`${route}/`));
 }
 
 function isApiRoute(pathname: string): boolean {
   return pathname.startsWith("/api/");
+}
+
+/**
+ * Ressources techniques publiques (PWA, favicon, robots) : elles doivent être
+ * servies sans session pour que le manifeste et les icônes soient récupérables
+ * avant connexion. Le reste de l'application reste protégé.
+ */
+function isPublicAsset(pathname: string): boolean {
+  return (
+    pathname === "/manifest.webmanifest" ||
+    pathname === "/sw.js" ||
+    pathname === "/robots.txt" ||
+    pathname === "/sitemap.xml" ||
+    pathname === "/icon.svg"
+  );
 }
 
 function redirectTo(request: NextRequest, pathname: string, next?: string) {
@@ -44,7 +57,7 @@ export async function proxy(request: NextRequest) {
   }
 
   if (!isSupabaseConfigured()) {
-    if (isAuthPage(pathname) || isApiRoute(pathname)) {
+    if (isAuthPage(pathname) || isApiRoute(pathname) || isPublicAsset(pathname)) {
       return NextResponse.next();
     }
     return redirectTo(request, "/connexion", pathname);
@@ -61,7 +74,7 @@ export async function proxy(request: NextRequest) {
   const user = session?.user;
 
   if (!user) {
-    if (isAuthPage(pathname) || isApiRoute(pathname)) {
+    if (isAuthPage(pathname) || isApiRoute(pathname) || isPublicAsset(pathname)) {
       return getResponse();
     }
     return redirectTo(request, "/connexion", pathname);

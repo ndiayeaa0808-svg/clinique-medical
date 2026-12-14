@@ -33,6 +33,8 @@ export type NavItem = {
   icon: NavIcon;
   /** Permission requise pour afficher l'entrée. Absente = toujours visible. */
   permission?: PermissionKey;
+  /** Groupe d'affichage (Administration, Réception, Médecin…). */
+  section?: string;
 };
 
 /**
@@ -50,7 +52,12 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
       icon: "clipboard",
       permission: "lab_requests.view",
     },
-    { href: "/medecin/patients", label: "Mes patients", icon: "users", permission: "patients.view" },
+    {
+      href: "/medecin/patients",
+      label: "Mes patients",
+      icon: "users",
+      permission: "patients.view",
+    },
     { href: "/medecin/disponibilites", label: "Disponibilités", icon: "clock" },
     { href: "/medecin/conges", label: "Congés", icon: "calendar-off" },
   ],
@@ -60,6 +67,24 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
       label: "Guichet",
       icon: "dashboard",
       permission: "dashboard.view",
+    },
+    {
+      href: "/reception/accueil",
+      label: "Accueil · Arrivées",
+      icon: "users",
+      permission: "queue.view",
+    },
+    {
+      href: "/reception/file-attente",
+      label: "File d'attente",
+      icon: "clock",
+      permission: "queue.view",
+    },
+    {
+      href: "/reception/guichet",
+      label: "Guichet express",
+      icon: "user",
+      permission: "patients.view",
     },
     {
       href: "/reception/planning",
@@ -85,16 +110,21 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
       icon: "receipt",
       permission: "invoices.view",
     },
+    {
+      href: "/reception/caisse",
+      label: "Caisse",
+      icon: "banknote",
+      permission: "payments.view",
+    },
   ],
   admin: [
     { href: "/admin", label: "Tableau de bord", icon: "dashboard", permission: "dashboard.view" },
     {
-      href: "/reception",
-      label: "Réception · Guichet",
-      icon: "dashboard",
-      permission: "queue.view",
+      href: "/admin/statistiques",
+      label: "Statistiques",
+      icon: "chart",
+      permission: "statistics.view",
     },
-    { href: "/reception/patients", label: "Patients", icon: "users", permission: "patients.view" },
     {
       href: "/admin/rendez-vous",
       label: "Rendez-vous",
@@ -119,8 +149,30 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
     { href: "/admin/depenses", label: "Dépenses", icon: "banknote", permission: "expenses.view" },
     { href: "/admin/horaires", label: "Horaires", icon: "clock", permission: "settings.view" },
     { href: "/admin/conges", label: "Congés", icon: "calendar-off", permission: "users.view" },
-    { href: "/admin/audit", label: "Journal d'audit", icon: "scroll", permission: "users.audit.view" },
-    { href: "/admin/parametres", label: "Paramètres", icon: "settings", permission: "settings.view" },
+    {
+      href: "/admin/contenu",
+      label: "Contenu",
+      icon: "file",
+      permission: "settings.view",
+    },
+    {
+      href: "/admin/messages",
+      label: "Messages",
+      icon: "message",
+      permission: "settings.view",
+    },
+    {
+      href: "/admin/audit",
+      label: "Journal d'audit",
+      icon: "scroll",
+      permission: "users.audit.view",
+    },
+    {
+      href: "/admin/parametres",
+      label: "Paramètres",
+      icon: "settings",
+      permission: "settings.view",
+    },
   ],
 };
 
@@ -137,25 +189,39 @@ export function filterNavByPermissions(
  * d'administration auxquels une permission a été explicitement accordée.
  * C'est ce qui rend les autorisations accordées visibles dans le menu.
  */
-export function navForRole(
-  role: UserRole,
-  permissions: readonly string[],
-): NavItem[] {
-  const base = filterNavByPermissions(NAV_BY_ROLE[role], permissions);
+const ROLE_SECTION: Record<Exclude<UserRole, "patient">, string> = {
+  admin: "Administration",
+  receptionist: "Réception",
+  doctor: "Médecin",
+};
 
-  // L'administrateur chapeaute tous les espaces : il voit en plus les onglets
-  // Réception et Médecin, préfixés pour lever toute ambiguïté entre les menus.
+function withSection(items: readonly NavItem[], section: string): NavItem[] {
+  return items.map((item) => ({ ...item, section }));
+}
+
+export function navForRole(role: UserRole, permissions: readonly string[]): NavItem[] {
+  if (role === "patient") {
+    return filterNavByPermissions(NAV_BY_ROLE[role], permissions);
+  }
+
+  const base = withSection(
+    filterNavByPermissions(NAV_BY_ROLE[role], permissions),
+    ROLE_SECTION[role],
+  );
+
+  // L'administrateur chapeaute tous les espaces : le menu est regroupé en
+  // sections Administration / Réception / Médecin (plus de doublons à plat).
   if (role === "admin") {
     const existing = new Set(base.map((item) => item.href));
     const additions: NavItem[] = [];
 
-    const addGroup = (items: readonly NavItem[], prefix: string) => {
-      for (const item of filterNavByPermissions(items, permissions)) {
+    const addGroup = (items: readonly NavItem[], section: string) => {
+      for (const item of withSection(filterNavByPermissions(items, permissions), section)) {
         if (existing.has(item.href)) {
           continue;
         }
         existing.add(item.href);
-        additions.push({ ...item, label: `${prefix} · ${item.label}` });
+        additions.push(item);
       }
     };
 
@@ -165,13 +231,12 @@ export function navForRole(
     return [...base, ...additions];
   }
 
-  if (role === "patient") {
-    return base;
-  }
-
   const existing = new Set(base.map((item) => item.href));
-  const extras = filterNavByPermissions(NAV_BY_ROLE.admin, permissions).filter(
-    (item) => item.href !== "/admin" && !existing.has(item.href),
+  const extras = withSection(
+    filterNavByPermissions(NAV_BY_ROLE.admin, permissions).filter(
+      (item) => item.href !== "/admin" && !existing.has(item.href),
+    ),
+    "Administration",
   );
 
   return [...base, ...extras];
