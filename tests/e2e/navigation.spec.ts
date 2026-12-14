@@ -22,6 +22,11 @@ const REMOVED_ROUTES = [
   "/cgu",
   "/verifier-email",
   "/patient",
+  "/admin/contenu",
+  "/admin/messages",
+  "/admin/conges",
+  "/medecin/conges",
+  "/medecin/disponibilites",
 ] as const;
 
 const PROTECTED_ROUTES = [

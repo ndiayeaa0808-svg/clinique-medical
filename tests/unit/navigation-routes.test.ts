@@ -55,13 +55,35 @@ describe("navigation", () => {
     expect(new Set(hrefs).size).toBe(hrefs.length);
   });
 
-  it("le menu administrateur est regroupé par espace", () => {
-    const items = navForRole("admin", Object.values(PERMISSIONS));
-    const sections = new Set(items.map((item) => item.section));
+  it("chaque espace a son propre menu, sans onglet croisé", () => {
+    const admin = navForRole("admin", Object.values(PERMISSIONS));
+    const reception = navForRole("receptionist", Object.values(PERMISSIONS));
+    const doctor = navForRole("doctor", Object.values(PERMISSIONS));
 
-    expect(sections).toEqual(new Set(["Administration", "Réception", "Médecin"]));
-    expect(items.some((item) => item.href === "/admin/statistiques")).toBe(true);
-    expect(items.some((item) => item.href === "/admin/contenu")).toBe(true);
-    expect(items.some((item) => item.href === "/admin/messages")).toBe(true);
+    expect(new Set(admin.map((item) => item.section))).toEqual(new Set(["Administration"]));
+    expect(new Set(reception.map((item) => item.section))).toEqual(new Set(["Réception"]));
+    expect(new Set(doctor.map((item) => item.section))).toEqual(new Set(["Médecin"]));
+
+    expect(admin.some((item) => item.href.startsWith("/reception"))).toBe(false);
+    expect(admin.some((item) => item.href.startsWith("/medecin"))).toBe(false);
+  });
+
+  it("les onglets retirés ne sont plus exposés", () => {
+    const hrefs = Object.values(NAV_BY_ROLE)
+      .flat()
+      .map((item) => item.href);
+
+    for (const removed of [
+      "/admin/contenu",
+      "/admin/messages",
+      "/admin/conges",
+      "/medecin/conges",
+      "/medecin/disponibilites",
+    ]) {
+      expect(hrefs).not.toContain(removed);
+    }
+
+    const admin = navForRole("admin", Object.values(PERMISSIONS));
+    expect(admin.some((item) => item.href === "/admin/statistiques")).toBe(true);
   });
 });

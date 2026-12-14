@@ -5,7 +5,6 @@ import {
   Banknote,
   BarChart3,
   CalendarDays,
-  CalendarOff,
   ClipboardList,
   Clock,
   ReceiptText,
@@ -24,7 +23,11 @@ import { requirePermission } from "@/lib/auth/session";
 import { PAYMENT_METHOD_LABEL } from "@/lib/billing/status";
 import { getCatalogStats } from "@/lib/services/admin-catalog";
 import { getAdminDoctorStats } from "@/lib/services/admin-doctors";
-import { type ActivityPeriod, getAdminStatistics, getPeriodActivity } from "@/lib/services/admin-stats";
+import {
+  type ActivityPeriod,
+  getAdminStatistics,
+  getPeriodActivity,
+} from "@/lib/services/admin-stats";
 import { getAdminUserStats } from "@/lib/services/admin-users";
 import { formatXof } from "@/lib/utils/format";
 
@@ -123,15 +126,6 @@ export default async function AdminDashboardPage({
         <Card className="gap-2 py-4">
           <CardContent className="flex items-center justify-between px-4">
             <div className="grid gap-0.5">
-              <p className="text-muted-foreground text-xs">Congés en attente</p>
-              <p className="text-2xl font-semibold">{doctorStats.pendingLeaves}</p>
-            </div>
-            <CalendarOff className="text-warning size-5" />
-          </CardContent>
-        </Card>
-        <Card className="gap-2 py-4">
-          <CardContent className="flex items-center justify-between px-4">
-            <div className="grid gap-0.5">
               <p className="text-muted-foreground text-xs">Administrateurs</p>
               <p className="text-2xl font-semibold">{stats.byRole.admin}</p>
             </div>
@@ -206,7 +200,9 @@ export default async function AdminDashboardPage({
           <CardContent className="grid gap-1.5 text-sm sm:grid-cols-2">
             {current.statusBreakdown.map((row) => (
               <p key={row.status} className="flex items-center justify-between gap-2">
-                <span className="text-muted-foreground">{APPOINTMENT_STATUS_LABEL[row.status]}</span>
+                <span className="text-muted-foreground">
+                  {APPOINTMENT_STATUS_LABEL[row.status]}
+                </span>
                 <span className="font-medium tabular-nums">{row.count}</span>
               </p>
             ))}
@@ -250,9 +246,9 @@ export default async function AdminDashboardPage({
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Médecins et disponibilités</CardTitle>
+            <CardTitle className="text-base">Médecins</CardTitle>
             <CardDescription>
-              Créez les fiches praticiens, gérez les plages horaires et les congés.
+              Créez et gérez les fiches des praticiens de la clinique.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2">
@@ -261,9 +257,6 @@ export default async function AdminDashboardPage({
                 Gérer les médecins
                 <ArrowRight className="size-4" />
               </Link>
-            </Button>
-            <Button asChild size="sm" variant="outline">
-              <Link href="/admin/conges">Voir les congés</Link>
             </Button>
           </CardContent>
         </Card>

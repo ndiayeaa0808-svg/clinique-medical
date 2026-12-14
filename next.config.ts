@@ -57,6 +57,13 @@ const nextConfig: NextConfig = {
         destination: "/icon.svg",
         permanent: true,
       },
+      { source: "/admin/contenu", destination: "/admin", permanent: false },
+      { source: "/admin/contenu/:path*", destination: "/admin", permanent: false },
+      { source: "/admin/messages", destination: "/admin", permanent: false },
+      { source: "/admin/messages/:path*", destination: "/admin", permanent: false },
+      { source: "/admin/conges", destination: "/admin", permanent: false },
+      { source: "/medecin/conges", destination: "/medecin", permanent: false },
+      { source: "/medecin/disponibilites", destination: "/medecin", permanent: false },
     ];
   },
   async headers() {

@@ -24,11 +24,13 @@ export function AppointmentExpress({
   services,
   doctors,
   doctorIdsByService,
+  redirectTo,
 }: {
   patientId: string;
   services: Service[];
   doctors: Doctor[];
   doctorIdsByService: Record<string, string[]>;
+  redirectTo?: string;
 }) {
   const [serviceId, setServiceId] = useState("");
   const [doctorId, setDoctorId] = useState("");
@@ -114,7 +116,11 @@ export function AppointmentExpress({
   return (
     <form action={staffBookAppointmentFormAction} className="grid gap-4">
       <input type="hidden" name="patientId" value={patientId} />
-      <input type="hidden" name="redirectTo" value={`/reception/guichet/${patientId}`} />
+      <input
+        type="hidden"
+        name="redirectTo"
+        value={redirectTo ?? `/reception/guichet/${patientId}`}
+      />
 
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="grid gap-1.5">
@@ -139,38 +145,45 @@ export function AppointmentExpress({
         </div>
 
         <div className="grid gap-1.5">
-          <Label htmlFor="rdv-doctor">Praticien *</Label>
-          <select
-            id="rdv-doctor"
-            name="doctorId"
+          <Label htmlFor="rdv-date">Date du rendez-vous *</Label>
+          <input
+            id="rdv-date"
+            type="date"
+            name="date"
             required
-            disabled={!serviceId}
-            value={doctorId}
-            onChange={(event) => onDoctorChange(event.target.value)}
-            className="border-input h-9 rounded-md border bg-transparent px-3 text-sm disabled:opacity-50"
-          >
-            <option value="" disabled>
-              {serviceId ? "Choisir un praticien" : "Choisir d'abord une prestation"}
-            </option>
-            {availableDoctors.map((doctor) => (
-              <option key={doctor.id} value={doctor.id}>
-                {doctor.name}
-              </option>
-            ))}
-          </select>
+            value={date}
+            min={todayInDakar()}
+            onChange={(event) => onDateChange(event.target.value)}
+            className="border-input h-9 w-full rounded-md border bg-transparent px-3 text-sm"
+          />
         </div>
       </div>
 
       <div className="grid gap-1.5">
-        <Label htmlFor="rdv-date">Date *</Label>
-        <input
-          id="rdv-date"
-          type="date"
-          value={date}
-          min={todayInDakar()}
-          onChange={(event) => onDateChange(event.target.value)}
-          className="border-input h-9 w-full rounded-md border bg-transparent px-3 text-sm sm:max-w-xs"
-        />
+        <Label htmlFor="rdv-doctor">Praticien *</Label>
+        <select
+          id="rdv-doctor"
+          name="doctorId"
+          required
+          disabled={!serviceId}
+          value={doctorId}
+          onChange={(event) => onDoctorChange(event.target.value)}
+          className="border-input h-9 rounded-md border bg-transparent px-3 text-sm disabled:opacity-50"
+        >
+          <option value="" disabled>
+            {serviceId ? "Choisir un praticien" : "Choisir d'abord une prestation"}
+          </option>
+          {availableDoctors.map((doctor) => (
+            <option key={doctor.id} value={doctor.id}>
+              {doctor.name}
+            </option>
+          ))}
+        </select>
+        {serviceId && availableDoctors.length === 0 ? (
+          <p className="text-destructive text-xs">
+            Aucun praticien disponible pour cette prestation.
+          </p>
+        ) : null}
       </div>
 
       <div className="grid gap-2">

@@ -58,8 +58,6 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
       icon: "users",
       permission: "patients.view",
     },
-    { href: "/medecin/disponibilites", label: "Disponibilités", icon: "clock" },
-    { href: "/medecin/conges", label: "Congés", icon: "calendar-off" },
   ],
   receptionist: [
     {
@@ -148,19 +146,6 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
     },
     { href: "/admin/depenses", label: "Dépenses", icon: "banknote", permission: "expenses.view" },
     { href: "/admin/horaires", label: "Horaires", icon: "clock", permission: "settings.view" },
-    { href: "/admin/conges", label: "Congés", icon: "calendar-off", permission: "users.view" },
-    {
-      href: "/admin/contenu",
-      label: "Contenu",
-      icon: "file",
-      permission: "settings.view",
-    },
-    {
-      href: "/admin/messages",
-      label: "Messages",
-      icon: "message",
-      permission: "settings.view",
-    },
     {
       href: "/admin/audit",
       label: "Journal d'audit",
@@ -185,9 +170,9 @@ export function filterNavByPermissions(
 }
 
 /**
- * Navigation effective : les entrées du rôle, complétées par les modules
- * d'administration auxquels une permission a été explicitement accordée.
- * C'est ce qui rend les autorisations accordées visibles dans le menu.
+ * Navigation effective : uniquement les entrées de l'espace du rôle courant.
+ * Aucun menu croisé (Réception/Médecin pour l'admin, Administration pour les
+ * autres) : chaque espace a son propre menu, sans doublon dans la sidebar.
  */
 const ROLE_SECTION: Record<Exclude<UserRole, "patient">, string> = {
   admin: "Administration",
@@ -195,49 +180,13 @@ const ROLE_SECTION: Record<Exclude<UserRole, "patient">, string> = {
   doctor: "Médecin",
 };
 
-function withSection(items: readonly NavItem[], section: string): NavItem[] {
-  return items.map((item) => ({ ...item, section }));
-}
-
 export function navForRole(role: UserRole, permissions: readonly string[]): NavItem[] {
+  const items = filterNavByPermissions(NAV_BY_ROLE[role], permissions);
+
   if (role === "patient") {
-    return filterNavByPermissions(NAV_BY_ROLE[role], permissions);
+    return items;
   }
 
-  const base = withSection(
-    filterNavByPermissions(NAV_BY_ROLE[role], permissions),
-    ROLE_SECTION[role],
-  );
-
-  // L'administrateur chapeaute tous les espaces : le menu est regroupé en
-  // sections Administration / Réception / Médecin (plus de doublons à plat).
-  if (role === "admin") {
-    const existing = new Set(base.map((item) => item.href));
-    const additions: NavItem[] = [];
-
-    const addGroup = (items: readonly NavItem[], section: string) => {
-      for (const item of withSection(filterNavByPermissions(items, permissions), section)) {
-        if (existing.has(item.href)) {
-          continue;
-        }
-        existing.add(item.href);
-        additions.push(item);
-      }
-    };
-
-    addGroup(NAV_BY_ROLE.receptionist, "Réception");
-    addGroup(NAV_BY_ROLE.doctor, "Médecin");
-
-    return [...base, ...additions];
-  }
-
-  const existing = new Set(base.map((item) => item.href));
-  const extras = withSection(
-    filterNavByPermissions(NAV_BY_ROLE.admin, permissions).filter(
-      (item) => item.href !== "/admin" && !existing.has(item.href),
-    ),
-    "Administration",
-  );
-
-  return [...base, ...extras];
+  const section = ROLE_SECTION[role];
+  return items.map((item) => ({ ...item, section }));
 }
