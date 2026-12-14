@@ -170,9 +170,10 @@ export function filterNavByPermissions(
 }
 
 /**
- * Navigation effective : uniquement les entrées de l'espace du rôle courant.
- * Aucun menu croisé (Réception/Médecin pour l'admin, Administration pour les
- * autres) : chaque espace a son propre menu, sans doublon dans la sidebar.
+ * Navigation effective : chaque espace a son menu. L'administrateur chapeaute
+ * Administration, Réception et Médecin. Une même route n'est jamais répétée ;
+ * si deux espaces partagent un libellé pour des pages différentes, le libellé
+ * est qualifié par son espace pour lever toute ambiguïté.
  */
 const ROLE_SECTION: Record<Exclude<UserRole, "patient">, string> = {
   admin: "Administration",
@@ -180,13 +181,45 @@ const ROLE_SECTION: Record<Exclude<UserRole, "patient">, string> = {
   doctor: "Médecin",
 };
 
-export function navForRole(role: UserRole, permissions: readonly string[]): NavItem[] {
-  const items = filterNavByPermissions(NAV_BY_ROLE[role], permissions);
+const ADMIN_SECTIONS: { section: string; role: Exclude<UserRole, "patient"> }[] = [
+  { section: "Administration", role: "admin" },
+  { section: "Réception", role: "receptionist" },
+  { section: "Médecin", role: "doctor" },
+];
 
+export function navForRole(role: UserRole, permissions: readonly string[]): NavItem[] {
   if (role === "patient") {
-    return items;
+    return filterNavByPermissions(NAV_BY_ROLE[role], permissions);
   }
 
-  const section = ROLE_SECTION[role];
-  return items.map((item) => ({ ...item, section }));
+  if (role !== "admin") {
+    const section = ROLE_SECTION[role];
+    return filterNavByPermissions(NAV_BY_ROLE[role], permissions).map((item) => ({
+      ...item,
+      section,
+    }));
+  }
+
+  const seenHrefs = new Set<string>();
+  const seenLabels = new Set<string>();
+  const menu: NavItem[] = [];
+
+  for (const { section, role: sectionRole } of ADMIN_SECTIONS) {
+    for (const item of filterNavByPermissions(NAV_BY_ROLE[sectionRole], permissions)) {
+      if (seenHrefs.has(item.href)) {
+        continue;
+      }
+      seenHrefs.add(item.href);
+
+      let label = item.label;
+      if (seenLabels.has(label.trim().toLowerCase())) {
+        label = `${item.label} (${section.toLowerCase()})`;
+      }
+      seenLabels.add(label.trim().toLowerCase());
+
+      menu.push({ ...item, label, section });
+    }
+  }
+
+  return menu;
 }

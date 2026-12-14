@@ -51,21 +51,37 @@ describe("navigation", () => {
   it("le menu administrateur ne contient aucun doublon", () => {
     const items = navForRole("admin", Object.values(PERMISSIONS));
     const hrefs = items.map((item) => item.href);
+    const labels = items.map((item) => item.label.trim().toLowerCase());
 
     expect(new Set(hrefs).size).toBe(hrefs.length);
+    expect(new Set(labels).size).toBe(labels.length);
   });
 
-  it("chaque espace a son propre menu, sans onglet croisé", () => {
+  it("l'admin voit les trois espaces, les autres un seul", () => {
     const admin = navForRole("admin", Object.values(PERMISSIONS));
     const reception = navForRole("receptionist", Object.values(PERMISSIONS));
     const doctor = navForRole("doctor", Object.values(PERMISSIONS));
 
-    expect(new Set(admin.map((item) => item.section))).toEqual(new Set(["Administration"]));
+    expect(new Set(admin.map((item) => item.section))).toEqual(
+      new Set(["Administration", "Réception", "Médecin"]),
+    );
     expect(new Set(reception.map((item) => item.section))).toEqual(new Set(["Réception"]));
     expect(new Set(doctor.map((item) => item.section))).toEqual(new Set(["Médecin"]));
 
-    expect(admin.some((item) => item.href.startsWith("/reception"))).toBe(false);
-    expect(admin.some((item) => item.href.startsWith("/medecin"))).toBe(false);
+    expect(admin.some((item) => item.href.startsWith("/reception"))).toBe(true);
+    expect(admin.some((item) => item.href.startsWith("/medecin"))).toBe(true);
+    expect(reception.some((item) => item.href.startsWith("/admin"))).toBe(false);
+    expect(doctor.some((item) => item.href.startsWith("/admin"))).toBe(false);
+  });
+
+  it("l'admin retrouve toutes les entrées Réception et Médecin", () => {
+    const adminHrefs = new Set(
+      navForRole("admin", Object.values(PERMISSIONS)).map((item) => item.href),
+    );
+
+    for (const item of [...NAV_BY_ROLE.receptionist, ...NAV_BY_ROLE.doctor]) {
+      expect(adminHrefs.has(item.href), `entrée manquante : ${item.href}`).toBe(true);
+    }
   });
 
   it("les onglets retirés ne sont plus exposés", () => {
