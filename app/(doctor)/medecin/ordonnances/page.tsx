@@ -1,0 +1,108 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Pill, Printer } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { requirePermission } from "@/lib/auth/session";
+import { PRESCRIPTION_STATUS_LABEL } from "@/lib/consultations/status";
+import { getCurrentDoctor, getDoctorPrescriptions } from "@/lib/services/doctor";
+import { formatDate } from "@/lib/utils/format";
+
+export const metadata: Metadata = {
+  title: "Ordonnances",
+};
+
+export default async function DoctorPrescriptionsPage() {
+  await requirePermission("prescriptions.view");
+  const doctor = await getCurrentDoctor();
+
+  if (!doctor) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>Profil médecin incomplet</CardTitle>
+          <CardDescription>
+            Contactez l&apos;administration pour activer votre profil.
+          </CardDescription>
+        </CardHeader>
+      </Card>
+    );
+  }
+
+  const prescriptions = await getDoctorPrescriptions(doctor.id);
+
+  return (
+    <div className="grid gap-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="grid gap-1">
+          <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
+            <Pill className="text-primary size-5" />
+            Ordonnances
+          </h1>
+          <p className="text-muted-foreground text-sm">
+            Vos ordonnances récentes, consultables et imprimables.
+          </p>
+        </div>
+        <Button asChild variant="outline" size="sm">
+          <Link href="/medecin/consultations">Consultations</Link>
+        </Button>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Mes ordonnances</CardTitle>
+          <CardDescription>
+            {prescriptions.length} ordonnance{prescriptions.length > 1 ? "s" : ""} sur les 100
+            dernières.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {prescriptions.length === 0 ? (
+            <div className="bg-muted/40 rounded-lg border border-dashed p-6 text-center">
+              <p className="text-sm font-medium">Aucune ordonnance pour le moment.</p>
+              <p className="text-muted-foreground mt-1 text-xs">
+                Les ordonnances créées depuis une consultation finalisée apparaîtront ici.
+              </p>
+            </div>
+          ) : (
+            <ul className="divide-y">
+              {prescriptions.map((prescription) => (
+                <li
+                  key={prescription.id}
+                  className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                >
+                  <div className="grid min-w-0 gap-0.5">
+                    <span className="text-sm font-medium">
+                      {prescription.prescription_number}
+                      <span className="text-muted-foreground ml-2 text-xs font-normal">
+                        {PRESCRIPTION_STATUS_LABEL[prescription.status]}
+                      </span>
+                    </span>
+                    <span className="text-muted-foreground text-xs">
+                      {prescription.patient
+                        ? `${prescription.patient.first_name} ${prescription.patient.last_name}`
+                        : "Patient"}{" "}
+                      · {formatDate(prescription.issued_at)}
+                    </span>
+                    {prescription.items.length > 0 ? (
+                      <span className="text-muted-foreground truncate text-xs">
+                        {prescription.items.map((item) => item.medication_name).join(", ")}
+                      </span>
+                    ) : null}
+                  </div>
+                  <Button asChild size="sm" variant="outline">
+                    <Link href={`/medecin/ordonnances/${prescription.id}`}>
+                      <Printer className="size-4" />
+                      Voir / imprimer
+                    </Link>
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

@@ -1,27 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import {
-  ArrowRight,
-  Banknote,
-  BarChart3,
-  CalendarDays,
-  ClipboardList,
-  Clock,
-  ReceiptText,
-  ScrollText,
-  Settings,
-  ShieldCheck,
-  Stethoscope,
-  UserCheck,
-  Users,
-} from "lucide-react";
+import { ShieldCheck, Stethoscope, UserCheck, Users } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { APPOINTMENT_STATUS_LABEL } from "@/lib/appointments/status";
 import { requirePermission } from "@/lib/auth/session";
 import { PAYMENT_METHOD_LABEL } from "@/lib/billing/status";
-import { getCatalogStats } from "@/lib/services/admin-catalog";
 import { getAdminDoctorStats } from "@/lib/services/admin-doctors";
 import {
   type ActivityPeriod,
@@ -29,7 +16,7 @@ import {
   getPeriodActivity,
 } from "@/lib/services/admin-stats";
 import { getAdminUserStats } from "@/lib/services/admin-users";
-import { formatXof } from "@/lib/utils/format";
+import { formatXof, isValidIsoDate, todayInDakar } from "@/lib/utils/format";
 
 export const metadata: Metadata = {
   title: "Administration",
@@ -49,17 +36,17 @@ function resolvePeriod(value: string | undefined): ActivityPeriod {
 export default async function AdminDashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ periode?: string }>;
+  searchParams: Promise<{ periode?: string; date?: string }>;
 }) {
   const { profile } = await requirePermission("dashboard.view");
   const query = await searchParams;
   const period = resolvePeriod(query.periode);
-  const [stats, doctorStats, catalogStats, activity, current] = await Promise.all([
+  const selectedDate = query.date && isValidIsoDate(query.date) ? query.date : todayInDakar();
+  const [stats, doctorStats, activity, current] = await Promise.all([
     getAdminUserStats(),
     getAdminDoctorStats(),
-    getCatalogStats(),
     getAdminStatistics(),
-    getPeriodActivity(period),
+    getPeriodActivity(period, selectedDate),
   ]);
   const greeting = profile.first_name ? `Bonjour ${profile.first_name}` : "Bienvenue";
 
@@ -72,17 +59,37 @@ export default async function AdminDashboardPage({
             Activité de la clinique et accès aux outils d&apos;administration.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-1">
-          {PERIOD_OPTIONS.map((option) => (
-            <Button
-              key={option.value}
-              asChild
-              size="sm"
-              variant={period === option.value ? "default" : "outline"}
-            >
-              <Link href={`/admin?periode=${option.param}`}>{option.label}</Link>
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="flex flex-wrap items-center gap-1">
+            {PERIOD_OPTIONS.map((option) => (
+              <Button
+                key={option.value}
+                asChild
+                size="sm"
+                variant={period === option.value ? "default" : "outline"}
+              >
+                <Link href={`/admin?periode=${option.param}&date=${selectedDate}`}>
+                  {option.label}
+                </Link>
+              </Button>
+            ))}
+          </div>
+          <form method="get" className="flex flex-wrap items-end gap-2">
+            <input
+              type="hidden"
+              name="periode"
+              value={PERIOD_OPTIONS.find((o) => o.value === period)?.param}
+            />
+            <div className="grid gap-1">
+              <Label htmlFor="date" className="text-xs">
+                Date
+              </Label>
+              <Input id="date" type="date" name="date" defaultValue={selectedDate} />
+            </div>
+            <Button type="submit" variant="outline" size="sm">
+              Filtrer
             </Button>
-          ))}
+          </form>
         </div>
       </div>
 
@@ -226,178 +233,56 @@ export default async function AdminDashboardPage({
         </Card>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      {current.period === "week" && current.daily.length > 0 ? (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Utilisateurs et rôles</CardTitle>
+            <CardTitle className="text-base">Activité par jour de la semaine</CardTitle>
             <CardDescription>
-              Gérez les comptes, attribuez les rôles et activez ou désactivez un accès.
+              Détail quotidien de la semaine sélectionnée, du lundi au dimanche.
             </CardDescription>
           </CardHeader>
-          <CardContent>
-            <Button asChild size="sm">
-              <Link href="/admin/utilisateurs">
-                Ouvrir la gestion des utilisateurs
-                <ArrowRight className="size-4" />
-              </Link>
-            </Button>
+          <CardContent className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-muted-foreground border-b text-left text-xs">
+                  <th className="py-2 pr-3 font-medium">Jour</th>
+                  <th className="py-2 pr-3 text-right font-medium">Nouveaux patients</th>
+                  <th className="py-2 pr-3 text-right font-medium">Rendez-vous</th>
+                  <th className="py-2 pr-3 text-right font-medium">Terminés</th>
+                  <th className="py-2 pr-3 text-right font-medium">Consultations</th>
+                  <th className="py-2 pr-3 text-right font-medium">Encaissé</th>
+                  <th className="py-2 pr-3 text-right font-medium">Dépenses</th>
+                  <th className="py-2 pr-3 text-right font-medium">Résultat</th>
+                  <th className="py-2 text-right font-medium">Tickets</th>
+                </tr>
+              </thead>
+              <tbody>
+                {current.daily.map((day) => (
+                  <tr key={day.date} className="border-b last:border-b-0">
+                    <td className="py-2 pr-3 whitespace-nowrap">{day.label}</td>
+                    <td className="py-2 pr-3 text-right tabular-nums">{day.newPatients}</td>
+                    <td className="py-2 pr-3 text-right tabular-nums">{day.appointments}</td>
+                    <td className="py-2 pr-3 text-right tabular-nums">
+                      {day.completedAppointments}
+                    </td>
+                    <td className="py-2 pr-3 text-right tabular-nums">{day.consultations}</td>
+                    <td className="py-2 pr-3 text-right whitespace-nowrap tabular-nums">
+                      {formatXof(day.revenue)}
+                    </td>
+                    <td className="py-2 pr-3 text-right whitespace-nowrap tabular-nums">
+                      {formatXof(day.expenses)}
+                    </td>
+                    <td className="py-2 pr-3 text-right whitespace-nowrap tabular-nums">
+                      {formatXof(day.net)}
+                    </td>
+                    <td className="py-2 text-right tabular-nums">{day.queueTotal}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </CardContent>
         </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Médecins</CardTitle>
-            <CardDescription>
-              Créez et gérez les fiches des praticiens de la clinique.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-wrap gap-2">
-            <Button asChild size="sm">
-              <Link href="/admin/medecins">
-                Gérer les médecins
-                <ArrowRight className="size-4" />
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <ClipboardList className="text-primary size-4" />
-              Services et tarifs
-            </CardTitle>
-            <CardDescription>
-              {catalogStats.activeServices} service
-              {catalogStats.activeServices > 1 ? "s" : ""} actif
-              {catalogStats.activeServices > 1 ? "s" : ""} · {catalogStats.activeSpecialties}{" "}
-              spécialité
-              {catalogStats.activeSpecialties > 1 ? "s" : ""} active
-              {catalogStats.activeSpecialties > 1 ? "s" : ""}.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-wrap gap-2">
-            <Button asChild size="sm">
-              <Link href="/admin/services">
-                Gérer le catalogue
-                <ArrowRight className="size-4" />
-              </Link>
-            </Button>
-            <Button asChild size="sm" variant="outline">
-              <Link href="/admin/tarifs">Modifier les tarifs</Link>
-            </Button>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <CalendarDays className="text-primary size-4" />
-              Rendez-vous
-            </CardTitle>
-            <CardDescription>
-              Planning global de la clinique : consultez la journée et ajustez les statuts.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button asChild size="sm">
-              <Link href="/admin/rendez-vous">
-                Voir les rendez-vous
-                <ArrowRight className="size-4" />
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Settings className="text-primary size-4" />
-              Paramètres et horaires
-            </CardTitle>
-            <CardDescription>
-              Coordonnées, identité visuelle et jours d&apos;ouverture de la clinique.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-wrap gap-2">
-            <Button asChild size="sm">
-              <Link href="/admin/parametres">
-                Paramètres
-                <ArrowRight className="size-4" />
-              </Link>
-            </Button>
-            <Button asChild size="sm" variant="outline">
-              <Link href="/admin/horaires">
-                <Clock className="size-4" />
-                Horaires
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <BarChart3 className="text-primary size-4" />
-              Statistiques
-            </CardTitle>
-            <CardDescription>
-              Activité, recettes et performances des praticiens et des services.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-wrap gap-2">
-            <Button asChild size="sm">
-              <Link href="/admin/statistiques">
-                Ouvrir les statistiques
-                <ArrowRight className="size-4" />
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Banknote className="text-primary size-4" />
-              Finances
-            </CardTitle>
-            <CardDescription>
-              Factures, encaissements et soldes restant à recouvrer.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-wrap gap-2">
-            <Button asChild size="sm">
-              <Link href="/admin/factures">
-                <ReceiptText className="size-4" />
-                Factures
-              </Link>
-            </Button>
-            <Button asChild size="sm" variant="outline">
-              <Link href="/admin/factures#journal-paiements">Paiements</Link>
-            </Button>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <ScrollText className="text-primary size-4" />
-              Journal d&apos;audit
-            </CardTitle>
-            <CardDescription>
-              Trace des créations, modifications et suppressions sur les données sensibles.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button asChild size="sm">
-              <Link href="/admin/audit">
-                Consulter le journal
-                <ArrowRight className="size-4" />
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
+      ) : null}
 
       <Card>
         <CardHeader>

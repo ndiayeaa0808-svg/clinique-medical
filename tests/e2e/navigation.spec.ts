@@ -35,8 +35,15 @@ const PROTECTED_ROUTES = [
   "/medecin",
   "/medecin/agenda",
   "/medecin/patients",
+  "/medecin/dossiers",
+  "/medecin/consultations",
+  "/medecin/ordonnances",
+  "/medecin/historique",
   "/reception",
   "/reception/guichet",
+  "/reception/tableau-de-bord",
+  "/reception/dossiers",
+  "/profil",
   "/notifications",
 ] as const;
 

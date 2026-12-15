@@ -5,6 +5,7 @@ import {
   addDaysToIsoDate,
   formatIsoDateLong,
   formatIsoDateShort,
+  isValidIsoDate,
   todayInDakar,
 } from "@/lib/utils/format";
 import type { AppointmentStatus, PaymentMethod, QueueTicketStatus } from "@/types/database";
@@ -60,7 +61,8 @@ export type QueueTodaySummary = {
   noShow: number;
 };
 
-export type AdminStatistics = {  patientsTotal: number;
+export type AdminStatistics = {
+  patientsTotal: number;
   patientsToday: number;
   doctorsActive: number;
   appointmentsToday: number;
@@ -314,8 +316,23 @@ export async function getAdminStatistics(): Promise<AdminStatistics> {
 
 export type ActivityPeriod = "day" | "week" | "month";
 
+export type DailyActivity = {
+  date: string;
+  label: string;
+  newPatients: number;
+  appointments: number;
+  completedAppointments: number;
+  consultations: number;
+  revenue: number;
+  paymentsCount: number;
+  expenses: number;
+  net: number;
+  queueTotal: number;
+};
+
 export type PeriodActivity = {
   period: ActivityPeriod;
+  referenceDate: string;
   label: string;
   startDate: string;
   endDate: string;
@@ -330,26 +347,28 @@ export type PeriodActivity = {
   queue: QueueTodaySummary;
   statusBreakdown: AppointmentStatusCount[];
   methodTotals: PaymentMethodTotal[];
+  daily: DailyActivity[];
 };
 
-function periodRange(period: ActivityPeriod): {
+function periodRange(
+  period: ActivityPeriod,
+  referenceDate: string,
+): {
   startDate: string;
   endDate: string;
   label: string;
 } {
-  const today = todayInDakar();
-
   if (period === "day") {
     return {
-      startDate: today,
-      endDate: addDaysToIsoDate(today, 1),
-      label: formatIsoDateLong(today),
+      startDate: referenceDate,
+      endDate: addDaysToIsoDate(referenceDate, 1),
+      label: formatIsoDateLong(referenceDate),
     };
   }
 
   if (period === "week") {
-    const day = new Date(`${today}T00:00:00.000Z`).getUTCDay();
-    const startDate = addDaysToIsoDate(today, -((day + 6) % 7));
+    const day = new Date(`${referenceDate}T00:00:00.000Z`).getUTCDay();
+    const startDate = addDaysToIsoDate(referenceDate, -((day + 6) % 7));
     const endDate = addDaysToIsoDate(startDate, 7);
     return {
       startDate,
@@ -361,19 +380,25 @@ function periodRange(period: ActivityPeriod): {
   }
 
   return {
-    startDate: monthStart(today),
-    endDate: monthStart(today, 1),
-    label: monthKeyLabel(today.slice(0, 7)),
+    startDate: monthStart(referenceDate),
+    endDate: monthStart(referenceDate, 1),
+    label: monthKeyLabel(referenceDate.slice(0, 7)),
   };
 }
 
 /**
  * Activité de la clinique sur une période courte (jour / semaine / mois),
- * utilisée par les filtres du tableau de bord.
+ * utilisée par les filtres du tableau de bord. `referenceDate` permet de
+ * choisir une date précise (par défaut aujourd'hui) ; pour la semaine, le
+ * détail par jour est renvoyé dans `daily`.
  */
-export async function getPeriodActivity(period: ActivityPeriod): Promise<PeriodActivity> {
+export async function getPeriodActivity(
+  period: ActivityPeriod,
+  referenceDate?: string,
+): Promise<PeriodActivity> {
   const supabase = await createClient();
-  const { startDate, endDate, label } = periodRange(period);
+  const reference = referenceDate && isValidIsoDate(referenceDate) ? referenceDate : todayInDakar();
+  const { startDate, endDate, label } = periodRange(period, reference);
   const startIso = `${startDate}T00:00:00.000Z`;
   const endIso = `${endDate}T00:00:00.000Z`;
 
@@ -387,35 +412,35 @@ export async function getPeriodActivity(period: ActivityPeriod): Promise<PeriodA
   ] = await Promise.all([
     supabase
       .from("patients")
-      .select("id", { count: "exact", head: true })
+      .select("created_at", { count: "exact" })
       .is("deleted_at", null)
       .gte("created_at", startIso)
       .lt("created_at", endIso),
     supabase
       .from("appointments")
-      .select("status, service_id, doctor_id")
+      .select("status, service_id, doctor_id, starts_at")
       .is("deleted_at", null)
       .gte("starts_at", startIso)
       .lt("starts_at", endIso),
     supabase
       .from("medical_consultations")
-      .select("id", { count: "exact", head: true })
+      .select("finalized_at", { count: "exact" })
       .gte("finalized_at", startIso)
       .lt("finalized_at", endIso),
     supabase
       .from("payments")
-      .select("amount_xof, method")
+      .select("amount_xof, method, paid_at")
       .eq("status", "confirmed")
       .gte("paid_at", startIso)
       .lt("paid_at", endIso),
     supabase
       .from("expenses")
-      .select("amount_xof")
+      .select("amount_xof, spent_at")
       .gte("spent_at", startDate)
       .lt("spent_at", endDate),
     supabase
       .from("queue_tickets")
-      .select("status")
+      .select("status, ticket_date")
       .gte("ticket_date", startDate)
       .lt("ticket_date", endDate),
   ]);
@@ -443,24 +468,77 @@ export async function getPeriodActivity(period: ActivityPeriod): Promise<PeriodA
     methodMap.set(payment.method, entry);
   }
 
-  const expenses = (expensesResult.data ?? []).reduce(
-    (sum, expense) => sum + expense.amount_xof,
-    0,
-  );
+  const expenseRows = expensesResult.data ?? [];
+  const expenses = expenseRows.reduce((sum, expense) => sum + expense.amount_xof, 0);
 
   const tickets = queueResult.data ?? [];
   const queueCount = (status: QueueTicketStatus) =>
     tickets.filter((ticket) => ticket.status === status).length;
 
+  const daily: DailyActivity[] = [];
+  if (period === "week") {
+    const dayMap = new Map<string, DailyActivity>();
+    for (let index = 0; index < 7; index += 1) {
+      const date = addDaysToIsoDate(startDate, index);
+      dayMap.set(date, {
+        date,
+        label: formatIsoDateShort(date),
+        newPatients: 0,
+        appointments: 0,
+        completedAppointments: 0,
+        consultations: 0,
+        revenue: 0,
+        paymentsCount: 0,
+        expenses: 0,
+        net: 0,
+        queueTotal: 0,
+      });
+    }
+    const entryFor = (dateKey: string) => dayMap.get(dateKey);
+    for (const patient of newPatientsResult.data ?? []) {
+      const entry = entryFor((patient.created_at ?? "").slice(0, 10));
+      if (entry) entry.newPatients += 1;
+    }
+    for (const appointment of appointments) {
+      const entry = entryFor((appointment.starts_at ?? "").slice(0, 10));
+      if (!entry) continue;
+      entry.appointments += 1;
+      if (appointment.status === "completed") entry.completedAppointments += 1;
+    }
+    for (const consultation of consultationsResult.data ?? []) {
+      const entry = entryFor((consultation.finalized_at ?? "").slice(0, 10));
+      if (entry) entry.consultations += 1;
+    }
+    for (const payment of payments) {
+      const entry = entryFor((payment.paid_at ?? "").slice(0, 10));
+      if (!entry) continue;
+      entry.revenue += payment.amount_xof;
+      entry.paymentsCount += 1;
+      entry.net += payment.amount_xof;
+    }
+    for (const expense of expenseRows) {
+      const entry = entryFor((expense.spent_at ?? "").slice(0, 10));
+      if (!entry) continue;
+      entry.expenses += expense.amount_xof;
+      entry.net -= expense.amount_xof;
+    }
+    for (const ticket of tickets) {
+      const entry = entryFor((ticket.ticket_date ?? "").slice(0, 10));
+      if (entry) entry.queueTotal += 1;
+    }
+    daily.push(...dayMap.values());
+  }
+
   return {
     period,
+    referenceDate: reference,
     label,
     startDate,
     endDate,
-    newPatients: newPatientsResult.count ?? 0,
+    newPatients: newPatientsResult.count ?? newPatientsResult.data?.length ?? 0,
     appointments: appointments.length,
     completedAppointments: statusCounts.get("completed") ?? 0,
-    consultations: consultationsResult.count ?? 0,
+    consultations: consultationsResult.count ?? consultationsResult.data?.length ?? 0,
     revenue,
     paymentsCount: payments.length,
     expenses,
@@ -483,5 +561,6 @@ export async function getPeriodActivity(period: ActivityPeriod): Promise<PeriodA
       total: methodMap.get(method)?.total ?? 0,
       count: methodMap.get(method)?.count ?? 0,
     })),
+    daily,
   };
 }

@@ -37,7 +37,18 @@ function collectPageRoutes(dir: string, segments: string[] = []): string[] {
 
 const PAGE_ROUTES = new Set(collectPageRoutes(APP_DIR));
 
-const ALL_STATIC_NAV_ITEMS: NavItem[] = USER_ROLES.flatMap((role) => NAV_BY_ROLE[role]);
+type FlatNavLink = { href: string; label: string };
+
+function flattenNav(items: readonly NavItem[]): FlatNavLink[] {
+  return items.flatMap((item) => [
+    { href: item.href, label: item.label },
+    ...(item.children ?? []).map((child) => ({ href: child.href, label: child.label })),
+  ]);
+}
+
+const ALL_STATIC_NAV_ITEMS: FlatNavLink[] = USER_ROLES.flatMap((role) =>
+  flattenNav(NAV_BY_ROLE[role]),
+);
 
 describe("navigation", () => {
   it("chaque entrée du menu correspond à une page existante", () => {
@@ -49,12 +60,20 @@ describe("navigation", () => {
   });
 
   it("le menu administrateur ne contient aucun doublon", () => {
-    const items = navForRole("admin", Object.values(PERMISSIONS));
-    const hrefs = items.map((item) => item.href);
-    const labels = items.map((item) => item.label.trim().toLowerCase());
+    const admin = navForRole("admin", Object.values(PERMISSIONS));
+    const topHrefs = admin.map((item) => item.href);
+    expect(new Set(topHrefs).size).toBe(topHrefs.length);
 
-    expect(new Set(hrefs).size).toBe(hrefs.length);
+    const links = flattenNav(admin);
+    const labels = links.map((item) => item.label.trim().toLowerCase());
     expect(new Set(labels).size).toBe(labels.length);
+
+    // Un sous-menu peut pointer vers la page de son parent, jamais ailleurs.
+    const selfLinkedChildren = admin.filter((item) =>
+      (item.children ?? []).some((child) => child.href === item.href),
+    ).length;
+    const hrefs = links.map((item) => item.href);
+    expect(hrefs.length - new Set(hrefs).size).toBe(selfLinkedChildren);
   });
 
   it("l'admin voit les trois espaces, les autres un seul", () => {
@@ -76,10 +95,13 @@ describe("navigation", () => {
 
   it("l'admin retrouve toutes les entrées Réception et Médecin", () => {
     const adminHrefs = new Set(
-      navForRole("admin", Object.values(PERMISSIONS)).map((item) => item.href),
+      flattenNav(navForRole("admin", Object.values(PERMISSIONS))).map((item) => item.href),
     );
 
-    for (const item of [...NAV_BY_ROLE.receptionist, ...NAV_BY_ROLE.doctor]) {
+    for (const item of [
+      ...flattenNav(NAV_BY_ROLE.receptionist),
+      ...flattenNav(NAV_BY_ROLE.doctor),
+    ]) {
       expect(adminHrefs.has(item.href), `entrée manquante : ${item.href}`).toBe(true);
     }
   });
@@ -87,7 +109,7 @@ describe("navigation", () => {
   it("les onglets retirés ne sont plus exposés", () => {
     const hrefs = Object.values(NAV_BY_ROLE)
       .flat()
-      .map((item) => item.href);
+      .flatMap((item) => [item.href, ...(item.children ?? []).map((child) => child.href)]);
 
     for (const removed of [
       "/admin/contenu",

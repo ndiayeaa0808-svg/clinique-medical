@@ -10,7 +10,7 @@ import {
   startConsultationFormAction,
   updateAppointmentStatusFormAction,
 } from "@/lib/actions/doctor";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import { getDoctorAppointmentDetail } from "@/lib/services/doctor";
 import { formatDate, formatSlotTime } from "@/lib/utils/format";
 
@@ -48,7 +48,7 @@ export default async function DoctorAppointmentPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  await requireRole("doctor");
+  await requirePermission("appointments.view");
   const { id } = await params;
   const detail = await getDoctorAppointmentDetail(id);
 

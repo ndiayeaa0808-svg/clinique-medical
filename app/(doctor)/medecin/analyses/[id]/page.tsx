@@ -6,7 +6,7 @@ import { ChevronLeft } from "lucide-react";
 import { LabRequestDocument } from "@/components/documents/lab-request-document";
 import { PrintButton } from "@/components/shared/print-button";
 import { Button } from "@/components/ui/button";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import {
   getCurrentDoctor,
   getLabRequestDetail,
@@ -23,7 +23,7 @@ export default async function LabRequestPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const { profile } = await requireRole("doctor");
+  const { profile } = await requirePermission("lab_requests.view");
   const { id } = await params;
   const [detail, clinic, doctor] = await Promise.all([
     getLabRequestDetail(id),

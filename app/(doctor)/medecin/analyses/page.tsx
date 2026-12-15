@@ -4,7 +4,7 @@ import { ClipboardList, Printer } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import { getCurrentDoctor, getDoctorLabRequests } from "@/lib/services/doctor";
 import { formatDateTime } from "@/lib/utils/format";
 
@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 };
 
 export default async function DoctorLabRequestsPage() {
-  await requireRole("doctor");
+  await requirePermission("lab_requests.view");
   const doctor = await getCurrentDoctor();
   const requests = doctor ? await getDoctorLabRequests(doctor.id) : [];
 

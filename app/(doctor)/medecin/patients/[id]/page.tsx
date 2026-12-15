@@ -24,7 +24,7 @@ import {
   deleteAllergyFormAction,
   saveMedicalRecordFormAction,
 } from "@/lib/actions/doctor";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import {
   CONSULTATION_STATUS_CLASS,
   CONSULTATION_STATUS_LABEL,
@@ -48,7 +48,7 @@ export default async function DoctorPatientPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<PatientPageSearchParams>;
 }) {
-  await requireRole("doctor");
+  await requirePermission("patients.view");
   const { id } = await params;
   const query = await searchParams;
   const detail = await getDoctorPatientDetail(id);

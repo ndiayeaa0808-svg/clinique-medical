@@ -578,3 +578,146 @@ export async function getDoctorBlockedSlots(doctorId: string): Promise<BlockedSl
 
   return data ?? [];
 }
+
+type PatientLite = Pick<PatientRow, "id" | "first_name" | "last_name" | "patient_number">;
+
+export type DoctorConsultationSummary = MedicalConsultationRow & {
+  patient: PatientLite | null;
+};
+
+export async function getDoctorConsultations(
+  doctorId: string,
+  limit = 100,
+): Promise<DoctorConsultationSummary[]> {
+  const supabase = await createClient();
+  const { data: consultations } = await supabase
+    .from("medical_consultations")
+    .select("*")
+    .eq("doctor_id", doctorId)
+    .order("consultation_date", { ascending: false })
+    .limit(limit);
+
+  const rows = consultations ?? [];
+  if (rows.length === 0) {
+    return [];
+  }
+
+  const patientIds = [...new Set(rows.map((row) => row.patient_id))];
+  const { data: patients } = await supabase
+    .from("patients")
+    .select("id, first_name, last_name, patient_number")
+    .in("id", patientIds);
+  const patientById = new Map((patients ?? []).map((patient) => [patient.id, patient]));
+
+  return rows.map((row) => ({
+    ...row,
+    patient: patientById.get(row.patient_id) ?? null,
+  }));
+}
+
+export type PrescriptionSummary = PrescriptionRow & {
+  patient: PatientLite | null;
+  doctorName: string | null;
+  items: PrescriptionItemRow[];
+};
+
+async function enrichPrescriptions(rows: PrescriptionRow[]): Promise<PrescriptionSummary[]> {
+  if (rows.length === 0) {
+    return [];
+  }
+
+  const supabase = await createClient();
+  const patientIds = [...new Set(rows.map((row) => row.patient_id))];
+  const doctorIds = [...new Set(rows.map((row) => row.doctor_id))];
+  const prescriptionIds = rows.map((row) => row.id);
+
+  const [{ data: patients }, { data: items }, { data: doctors }] = await Promise.all([
+    supabase
+      .from("patients")
+      .select("id, first_name, last_name, patient_number")
+      .in("id", patientIds),
+    supabase
+      .from("prescription_items")
+      .select("*")
+      .in("prescription_id", prescriptionIds)
+      .order("sort_order", { ascending: true }),
+    supabase.from("v_public_doctors").select("id, first_name, last_name").in("id", doctorIds),
+  ]);
+
+  const patientById = new Map((patients ?? []).map((patient) => [patient.id, patient]));
+  const doctorById = new Map(
+    (doctors ?? []).map((doctor) => [doctor.id, `Dr ${doctor.first_name} ${doctor.last_name}`]),
+  );
+  const itemsByPrescription = new Map<string, PrescriptionItemRow[]>();
+  for (const item of items ?? []) {
+    const list = itemsByPrescription.get(item.prescription_id) ?? [];
+    list.push(item);
+    itemsByPrescription.set(item.prescription_id, list);
+  }
+
+  return rows.map((row) => ({
+    ...row,
+    patient: patientById.get(row.patient_id) ?? null,
+    doctorName: doctorById.get(row.doctor_id) ?? null,
+    items: itemsByPrescription.get(row.id) ?? [],
+  }));
+}
+
+export async function getDoctorPrescriptions(
+  doctorId: string,
+  limit = 100,
+): Promise<PrescriptionSummary[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("prescriptions")
+    .select("*")
+    .eq("doctor_id", doctorId)
+    .order("issued_at", { ascending: false })
+    .limit(limit);
+
+  return enrichPrescriptions(data ?? []);
+}
+
+export async function getClinicPrescriptions(limit = 100): Promise<PrescriptionSummary[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("prescriptions")
+    .select("*")
+    .order("issued_at", { ascending: false })
+    .limit(limit);
+
+  return enrichPrescriptions(data ?? []);
+}
+
+export type DoctorMedicalDossierSummary = {
+  patient: PatientRow;
+  medicalRecord: PatientMedicalRecordRow | null;
+  lastVisit: string | null;
+  consultationCount: number;
+};
+
+export async function getDoctorMedicalDossiers(
+  doctorId: string,
+): Promise<DoctorMedicalDossierSummary[]> {
+  const patients = await getDoctorPatients(doctorId);
+  if (patients.length === 0) {
+    return [];
+  }
+
+  const supabase = await createClient();
+  const { data: records } = await supabase
+    .from("patient_medical_records")
+    .select("*")
+    .in(
+      "patient_id",
+      patients.map((entry) => entry.patient.id),
+    );
+  const recordByPatient = new Map((records ?? []).map((record) => [record.patient_id, record]));
+
+  return patients.map(({ patient, lastVisit, consultationCount }) => ({
+    patient,
+    medicalRecord: recordByPatient.get(patient.id) ?? null,
+    lastVisit,
+    consultationCount,
+  }));
+}

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import { getCurrentDoctor, getDoctorAgenda } from "@/lib/services/doctor";
 import {
   addDaysToIsoDate,
@@ -28,7 +28,7 @@ export default async function DoctorAgendaPage({
 }: {
   searchParams: Promise<AgendaSearchParams>;
 }) {
-  await requireRole("doctor");
+  await requirePermission("appointments.view");
   const doctor = await getCurrentDoctor();
   const params = await searchParams;
 

@@ -25,7 +25,30 @@ export type NavIcon =
   | "banknote"
   | "message"
   | "scroll"
-  | "settings";
+  | "settings"
+  | "search"
+  | "user-plus"
+  | "flask"
+  | "pill"
+  | "folder";
+
+/** Clés de compteurs réels affichés en pastille dans le menu. */
+export type NavBadgeKey =
+  | "queueWaiting"
+  | "pendingAdmissions"
+  | "todayAppointments"
+  | "unpaidInvoices"
+  | "availableLabResults";
+
+export type NavBadges = Partial<Record<NavBadgeKey, number>>;
+
+export type NavChildItem = {
+  href: string;
+  label: string;
+  /** Permission requise pour afficher l'entrée. Absente = toujours visible. */
+  permission?: PermissionKey;
+  badge?: NavBadgeKey;
+};
 
 export type NavItem = {
   href: string;
@@ -35,6 +58,10 @@ export type NavItem = {
   permission?: PermissionKey;
   /** Groupe d'affichage (Administration, Réception, Médecin…). */
   section?: string;
+  /** Compteur dynamique affiché en pastille. */
+  badge?: NavBadgeKey;
+  /** Sous-entrées dépliables. */
+  children?: readonly NavChildItem[];
 };
 
 /**
@@ -45,12 +72,12 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
   patient: [],
   doctor: [
     { href: "/medecin", label: "Tableau de bord", icon: "dashboard", permission: "dashboard.view" },
-    { href: "/medecin/agenda", label: "Agenda", icon: "calendar", permission: "appointments.view" },
     {
-      href: "/medecin/analyses",
-      label: "Analyses",
-      icon: "clipboard",
-      permission: "lab_requests.view",
+      href: "/medecin/agenda",
+      label: "Mon agenda",
+      icon: "calendar",
+      permission: "appointments.view",
+      badge: "todayAppointments",
     },
     {
       href: "/medecin/patients",
@@ -58,37 +85,85 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
       icon: "users",
       permission: "patients.view",
     },
+    {
+      href: "/medecin/dossiers",
+      label: "Dossiers médicaux",
+      icon: "folder",
+      permission: "medical_records.view",
+    },
+    {
+      href: "/medecin/consultations",
+      label: "Consultations",
+      icon: "stethoscope",
+      permission: "consultations.view",
+    },
+    {
+      href: "/medecin/ordonnances",
+      label: "Ordonnances",
+      icon: "pill",
+      permission: "prescriptions.view",
+    },
+    {
+      href: "/medecin/analyses",
+      label: "Résultats d'analyses",
+      icon: "flask",
+      permission: "lab_requests.view",
+      badge: "availableLabResults",
+    },
+    {
+      href: "/medecin/historique",
+      label: "Historique des consultations",
+      icon: "history",
+      permission: "consultations.view",
+    },
   ],
   receptionist: [
     {
-      href: "/reception",
-      label: "Guichet",
+      href: "/reception/tableau-de-bord",
+      label: "Tableau de bord",
       icon: "dashboard",
       permission: "dashboard.view",
     },
     {
+      href: "/reception",
+      label: "Guichet",
+      icon: "user-plus",
+      permission: "queue.view",
+    },
+    {
       href: "/reception/accueil",
-      label: "Accueil · Arrivées",
+      label: "Accueil et nouvelles admissions",
       icon: "users",
       permission: "queue.view",
+      badge: "pendingAdmissions",
+      children: [
+        { href: "/reception/accueil", label: "Arrivées" },
+        {
+          href: "/reception/file-attente/nouveau",
+          label: "Nouveau ticket",
+          permission: "queue.ticket.create",
+        },
+      ],
     },
     {
       href: "/reception/file-attente",
       label: "File d'attente",
       icon: "clock",
       permission: "queue.view",
+      badge: "queueWaiting",
     },
     {
       href: "/reception/guichet",
       label: "Guichet express",
-      icon: "user",
+      icon: "search",
       permission: "patients.view",
     },
     {
       href: "/reception/planning",
-      label: "Rendez-vous",
+      label: "Rendez-vous (réception)",
       icon: "calendar",
       permission: "appointments.view",
+      badge: "todayAppointments",
     },
     {
       href: "/reception/patients",
@@ -97,16 +172,24 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
       permission: "patients.view",
     },
     {
+      href: "/reception/dossiers",
+      label: "Dossiers et ordonnances",
+      icon: "folder",
+      permission: "medical_records.view",
+    },
+    {
       href: "/reception/analyses",
       label: "Analyses",
-      icon: "clipboard",
+      icon: "flask",
       permission: "lab_requests.view",
+      badge: "availableLabResults",
     },
     {
       href: "/reception/factures",
-      label: "Factures & paiements",
+      label: "Factures et paiements",
       icon: "receipt",
       permission: "invoices.view",
+      badge: "unpaidInvoices",
     },
     {
       href: "/reception/caisse",
@@ -119,7 +202,7 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
     { href: "/admin", label: "Tableau de bord", icon: "dashboard", permission: "dashboard.view" },
     {
       href: "/admin/statistiques",
-      label: "Statistiques",
+      label: "Statistiques et rapports",
       icon: "chart",
       permission: "statistics.view",
     },
@@ -128,24 +211,57 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
       label: "Rendez-vous",
       icon: "calendar",
       permission: "appointments.view",
+      badge: "todayAppointments",
     },
-    { href: "/admin/utilisateurs", label: "Utilisateurs", icon: "users", permission: "users.view" },
-    { href: "/admin/medecins", label: "Médecins", icon: "stethoscope", permission: "users.view" },
+    {
+      href: "/admin/utilisateurs",
+      label: "Utilisateurs et gestion des accès",
+      icon: "users",
+      permission: "users.view",
+      children: [
+        { href: "/admin/utilisateurs", label: "Liste des comptes" },
+        {
+          href: "/admin/utilisateurs/nouveau",
+          label: "Nouvel utilisateur",
+          permission: "users.create",
+        },
+      ],
+    },
+    {
+      href: "/admin/medecins",
+      label: "Médecins",
+      icon: "stethoscope",
+      permission: "users.view",
+      children: [
+        { href: "/admin/medecins", label: "Liste des médecins" },
+        {
+          href: "/admin/medecins/nouveau",
+          label: "Nouveau médecin",
+          permission: "users.update",
+        },
+      ],
+    },
     {
       href: "/admin/services",
-      label: "Services & spécialités",
+      label: "Services et spécialités",
       icon: "clipboard",
       permission: "catalog.view",
     },
     { href: "/admin/tarifs", label: "Tarifs", icon: "tags", permission: "catalog.view" },
     {
       href: "/admin/factures",
-      label: "Factures & paiements",
+      label: "Factures et paiements",
       icon: "receipt",
       permission: "invoices.view",
+      badge: "unpaidInvoices",
     },
     { href: "/admin/depenses", label: "Dépenses", icon: "banknote", permission: "expenses.view" },
-    { href: "/admin/horaires", label: "Horaires", icon: "clock", permission: "settings.view" },
+    {
+      href: "/admin/horaires",
+      label: "Horaires et disponibilités",
+      icon: "clock",
+      permission: "settings.view",
+    },
     {
       href: "/admin/audit",
       label: "Journal d'audit",
@@ -161,12 +277,29 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
   ],
 };
 
-/** Filtre la navigation selon les permissions effectives de la session. */
+/** Filtre la navigation (et ses sous-entrées) selon les permissions effectives. */
 export function filterNavByPermissions(
   items: readonly NavItem[],
   permissions: readonly string[],
 ): NavItem[] {
-  return items.filter((item) => !item.permission || permissions.includes(item.permission));
+  const filtered: NavItem[] = [];
+
+  for (const item of items) {
+    if (item.permission && !permissions.includes(item.permission)) {
+      continue;
+    }
+
+    const children = item.children?.filter(
+      (child) => !child.permission || permissions.includes(child.permission),
+    );
+
+    filtered.push({
+      ...item,
+      children: children && children.length > 0 ? children : undefined,
+    });
+  }
+
+  return filtered;
 }
 
 /**

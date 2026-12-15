@@ -15,6 +15,7 @@ const EXTRA_LABELS: Record<string, string> = {
   "/admin/patients/nouveau": "Nouveau patient",
   "/reception/factures/nouvelle": "Nouvelle facture",
   "/reception/patients/nouveau": "Nouveau patient",
+  "/profil": "Mon profil",
 };
 
 function buildLabels(): Record<string, string> {
@@ -23,6 +24,11 @@ function buildLabels(): Record<string, string> {
     for (const item of items) {
       if (!labels[item.href]) {
         labels[item.href] = item.label;
+      }
+      for (const child of item.children ?? []) {
+        if (!labels[child.href]) {
+          labels[child.href] = child.label;
+        }
       }
     }
   }

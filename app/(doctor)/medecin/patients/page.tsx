@@ -7,7 +7,7 @@ import { QueueStatusBadge } from "@/components/reception/queue-status-badge";
 import { CompleteTicketButton } from "@/components/shared/complete-ticket-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import { getCurrentDoctor, getDoctorPatients } from "@/lib/services/doctor";
 import { getDoctorQueueTickets } from "@/lib/services/queue";
 import { formatDate, formatSlotTime, initials, todayInDakar } from "@/lib/utils/format";
@@ -23,7 +23,7 @@ export default async function DoctorPatientsPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  await requireRole("doctor");
+  await requirePermission("patients.view");
   const doctor = await getCurrentDoctor();
 
   if (!doctor) {

@@ -6,7 +6,7 @@ import { ChevronLeft } from "lucide-react";
 import { PrintButton } from "@/components/shared/print-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import { PRESCRIPTION_STATUS_LABEL } from "@/lib/consultations/status";
 import { getCurrentDoctor, getPrescriptionDetail } from "@/lib/services/doctor";
 import { getClinicSettings } from "@/lib/services/public";
@@ -21,7 +21,7 @@ export default async function PrescriptionPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const { profile } = await requireRole("doctor");
+  const { profile } = await requirePermission("prescriptions.view");
   const { id } = await params;
   const [detail, clinic, doctor] = await Promise.all([
     getPrescriptionDetail(id),

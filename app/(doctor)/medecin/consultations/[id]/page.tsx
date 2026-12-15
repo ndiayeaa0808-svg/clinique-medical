@@ -25,7 +25,7 @@ import {
   saveConsultationFormAction,
 } from "@/lib/actions/doctor";
 import { createLabRequestFormAction } from "@/lib/actions/lab";
-import { requireRole } from "@/lib/auth/session";
+import { requirePermission } from "@/lib/auth/session";
 import {
   CONSULTATION_STATUS_CLASS,
   CONSULTATION_STATUS_LABEL,
@@ -62,7 +62,7 @@ export default async function ConsultationPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<ConsultationSearchParams>;
 }) {
-  await requireRole("doctor");
+  await requirePermission("consultations.view");
   const { id } = await params;
   const query = await searchParams;
   const detail = await getConsultationDetail(id);
