@@ -76,7 +76,7 @@ export function ServiceWorkerRegister() {
     document.addEventListener("visibilitychange", onVisibilityChange);
 
     navigator.serviceWorker
-      .register("/sw.js", { scope: "/" })
+      .register("/sw.js", { scope: "/", updateViaCache: "none" })
       .then((registered) => {
         registration = registered;
         watchRegistration(registered);

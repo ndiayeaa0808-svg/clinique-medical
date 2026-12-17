@@ -1,12 +1,14 @@
-const VERSION = "clinique-v3";
+const VERSION = "clinique-v4";
 const STATIC_CACHE = `${VERSION}-static`;
 const PRECACHE_URLS = [
   "/offline.html",
   "/icon.svg",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
+  "/icons/icon-maskable-192.png",
   "/icons/icon-maskable-512.png",
   "/icons/apple-touch-icon-180.png",
+  "/apple-touch-icon.png",
   "/manifest.webmanifest",
 ];
 
@@ -14,7 +16,15 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(STATIC_CACHE);
-      await cache.addAll(PRECACHE_URLS);
+      await Promise.all(
+        PRECACHE_URLS.map(async (url) => {
+          try {
+            await cache.add(new Request(url, { cache: "reload" }));
+          } catch {
+            // Une ressource indisponible ne doit pas empêcher l'installation du SW.
+          }
+        }),
+      );
       if (!self.registration.active) {
         await self.skipWaiting();
       }
@@ -30,6 +40,9 @@ self.addEventListener("activate", (event) => {
         keys.filter((key) => key !== STATIC_CACHE).map((key) => caches.delete(key)),
       );
       await self.clients.claim();
+      await self.clients.matchAll({ type: "window" }).then((clients) => {
+        clients.forEach((client) => client.postMessage({ type: "SW_ACTIVATED", version: VERSION }));
+      });
     })(),
   );
 });
@@ -44,7 +57,8 @@ async function networkFirstNavigation(request) {
   try {
     return await fetch(request);
   } catch {
-    const fallback = await caches.match("/offline.html");
+    const cache = await caches.open(STATIC_CACHE);
+    const fallback = await cache.match("/offline.html");
     if (fallback) {
       return fallback;
     }
@@ -93,6 +107,7 @@ self.addEventListener("fetch", (event) => {
     url.pathname.startsWith("/_next/static/") ||
     url.pathname.startsWith("/icons/") ||
     url.pathname === "/icon.svg" ||
+    url.pathname === "/apple-touch-icon.png" ||
     url.pathname === "/manifest.webmanifest" ||
     url.pathname === "/offline.html";
 

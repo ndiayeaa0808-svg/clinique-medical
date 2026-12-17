@@ -33,6 +33,7 @@ function isPublicAsset(pathname: string): boolean {
   return (
     pathname === "/manifest.webmanifest" ||
     pathname === "/sw.js" ||
+    pathname === "/offline.html" ||
     pathname === "/robots.txt" ||
     pathname === "/sitemap.xml" ||
     pathname === "/icon.svg"

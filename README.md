@@ -293,10 +293,19 @@ exemple toutes les heures.
 
 ## PWA, thème et accessibilité
 
-- `app/manifest.ts` + `public/icon.svg` : application installable (mode `standalone`).
+- `app/manifest.ts` : manifeste PWA complet (`standalone`, icônes 192/512 `any` et `maskable`,
+  raccourcis). Icônes et écrans de lancement iOS générés dans `public/icons/` et
+  `public/icons/splash/` (métadonnées Apple dans `app/layout.tsx`).
 - `public/sw.js` : service worker conservateur (met en cache uniquement les ressources
-  statiques hachées sous `/_next/static/` et l'icône ; jamais les données médicales). Enregistré
-  en production via `ServiceWorkerRegister`.
+  statiques et une page hors ligne ; jamais les données médicales). Enregistré en production
+  via `ServiceWorkerRegister`, mises à jour proposées par notification sans désinstallation.
+- `components/shared/install-app-button.tsx` : bouton « Installer l'application » — déclenche
+  l'installation native sur Android/Chrome/Edge, affiche un guide illustré sur iPhone/iPad
+  (Safari : Partager → Sur l'écran d'accueil → Ajouter) et disparaît une fois l'application
+  installée. `components/shared/offline-indicator.tsx` affiche un bandeau en cas de perte de
+  connexion.
+- Installation : Android via Chrome/Edge (menu ⋮ → Installer l'application) ; iPhone/iPad via
+  Safari (Partager → Sur l'écran d'accueil → Ajouter). HTTPS obligatoire (assuré par Vercel).
 - Mode sombre via `next-themes`, bascule dans l'en-tête public et les espaces connectés.
 - Lien d'évitement « Aller au contenu principal », libellés ARIA sur les actions importantes.
 - Titres `h1` sur les pages publiques et d'authentification, hiérarchie de titres cohérente.

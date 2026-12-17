@@ -90,7 +90,37 @@ test("les ressources techniques répondent", async ({ request }) => {
   expect(manifest.status()).toBe(200);
   const manifestBody = await manifest.json();
   expect(manifestBody.start_url).toBe("/connexion");
+  expect(manifestBody.display).toBe("standalone");
+  expect(manifestBody.name).toBe("Clinique Médicale");
+  expect(manifestBody.background_color).toBeTruthy();
+  expect(manifestBody.theme_color).toBeTruthy();
   expect(Array.isArray(manifestBody.icons)).toBe(true);
+  const iconPurposes = manifestBody.icons.map(
+    (icon: { sizes: string; purpose?: string }) => `${icon.sizes}:${icon.purpose ?? "any"}`,
+  );
+  expect(iconPurposes).toContain("192x192:any");
+  expect(iconPurposes).toContain("512x512:any");
+  expect(iconPurposes).toContain("192x192:maskable");
+  expect(iconPurposes).toContain("512x512:maskable");
+
+  for (const asset of [
+    "/sw.js",
+    "/offline.html",
+    "/apple-touch-icon.png",
+    "/icons/apple-touch-icon-180.png",
+    "/icons/icon-maskable-512.png",
+    "/icons/splash/splash-390x844@3x.png",
+  ]) {
+    const response = await request.get(asset);
+    expect(response.status(), asset).toBe(200);
+  }
+
+  const login = await request.get("/connexion");
+  const html = await login.text();
+  expect(html).toContain('rel="manifest"');
+  expect(html).toContain("apple-mobile-web-app-capable");
+  expect(html).toContain("apple-touch-icon");
+  expect(html).toContain("apple-touch-startup-image");
 
   const robots = await request.get("/robots.txt");
   expect(robots.status()).toBe(200);

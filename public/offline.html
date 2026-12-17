@@ -28,16 +28,11 @@
         text-align: center;
       }
       .badge {
-        width: 64px;
-        height: 64px;
+        width: 72px;
+        height: 72px;
         margin: 0 auto 20px;
-        display: grid;
-        place-items: center;
+        display: block;
         border-radius: 18px;
-        background: #2563eb;
-        color: #fff;
-        font-size: 28px;
-        font-weight: 700;
       }
       h1 {
         margin: 0 0 8px;
@@ -84,11 +79,12 @@
   </head>
   <body>
     <main>
-      <div class="badge" aria-hidden="true">+</div>
+      <img class="badge" src="/icons/icon-192.png" alt="" width="72" height="72" />
       <h1>Vous êtes hors ligne</h1>
       <p>
-        Cette page nécessite une connexion Internet. Vos données médicales ne sont pas
-        enregistrées sur l'appareil. Reconnectez-vous au réseau puis réessayez.
+        Cette page nécessite une connexion Internet pour protéger vos données médicales.
+        Rien n'est perdu : reconnectez-vous au réseau puis réessayez, vos informations
+        seront synchronisées automatiquement.
       </p>
       <button type="button" onclick="window.location.reload()">Réessayer</button>
       <p class="hint">Clinique Médicale · Application sécurisée</p>

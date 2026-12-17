@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "next-themes";
 import { Toaster } from "sonner";
 
+import { OfflineIndicator } from "@/components/shared/offline-indicator";
 import { ServiceWorkerRegister } from "@/components/shared/service-worker-register";
 
 export function Providers({ children }: { children: React.ReactNode }) {
@@ -27,6 +28,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
         {children}
         <Toaster richColors closeButton position="top-right" />
         <ServiceWorkerRegister />
+        <OfflineIndicator />
       </QueryClientProvider>
     </ThemeProvider>
   );

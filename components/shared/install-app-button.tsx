@@ -1,9 +1,29 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Download, X } from "lucide-react";
+import {
+  Bookmark,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Download,
+  Info,
+  MoreVertical,
+  Share,
+  ShieldCheck,
+  Smartphone,
+  SquarePlus,
+  X,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import {
+  getDevicePlatform,
+  isIosSafari,
+  isStandaloneDisplay,
+  STANDALONE_DISPLAY_MODES,
+} from "@/lib/pwa/install";
 import { cn } from "@/lib/utils";
 
 type BeforeInstallPromptEvent = Event & {
@@ -15,34 +35,35 @@ type InstallWindow = Window & {
   __deferredInstallPrompt?: BeforeInstallPromptEvent | null;
 };
 
+type NavigatorWithStandalone = Navigator & { standalone?: boolean };
+
 function subscribe(): () => void {
   return () => undefined;
 }
 
-function isStandalone(): boolean {
-  if (window.matchMedia("(display-mode: standalone)").matches) {
-    return true;
-  }
-
-  return (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
+function getStandaloneState(): boolean {
+  return isStandaloneDisplay(
+    (query) => window.matchMedia(query).matches,
+    (window.navigator as NavigatorWithStandalone).standalone === true,
+  );
 }
 
-function isIosDevice(): boolean {
-  const ua = window.navigator.userAgent;
-  if (/iphone|ipad|ipod/i.test(ua)) {
-    return true;
-  }
-  return /macintosh/i.test(ua) && window.navigator.maxTouchPoints > 1;
+function subscribeToDisplayMode(callback: () => void): () => void {
+  const queries = STANDALONE_DISPLAY_MODES.map((mode) =>
+    window.matchMedia(`(display-mode: ${mode})`),
+  );
+  queries.forEach((query) => query.addEventListener("change", callback));
+  return () => queries.forEach((query) => query.removeEventListener("change", callback));
 }
 
 export function InstallAppButton({ className }: { className?: string }) {
   const hydrated = useSyncExternalStore(subscribe, () => true, () => false);
+  const standalone = useSyncExternalStore(subscribeToDisplayMode, getStandaloneState, () => false);
   const [promptEvent, setPromptEvent] = useState<BeforeInstallPromptEvent | null>(null);
   const [installedByEvent, setInstalledByEvent] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
 
-  const installed = installedByEvent || (hydrated && isStandalone());
-  const isIos = hydrated && isIosDevice();
+  const installed = installedByEvent || (hydrated && standalone);
 
   useEffect(() => {
     const installWindow = window as InstallWindow;
@@ -79,19 +100,47 @@ export function InstallAppButton({ className }: { className?: string }) {
     };
   }, []);
 
+  useEffect(() => {
+    if (!showHelp) {
+      return;
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setShowHelp(false);
+      }
+    }
+    document.addEventListener("keydown", handleKeyDown);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [showHelp]);
+
+  const userAgent = hydrated ? window.navigator.userAgent : "";
+  const maxTouchPoints = hydrated ? window.navigator.maxTouchPoints : 0;
+  const isIos = hydrated && getDevicePlatform(userAgent, maxTouchPoints) === "ios";
+  const isSafariOnIos = hydrated && isIosSafari(userAgent, maxTouchPoints);
+
   async function install() {
     if (promptEvent) {
-      await promptEvent.prompt();
-      const choice = await promptEvent.userChoice;
-      if (choice.outcome === "accepted") {
-        setInstalledByEvent(true);
-      }
+      const event = promptEvent;
       (window as InstallWindow).__deferredInstallPrompt = null;
       setPromptEvent(null);
+      try {
+        await event.prompt();
+        const choice = await event.userChoice;
+        if (choice.outcome === "accepted") {
+          setInstalledByEvent(true);
+        }
+      } catch {
+        setShowHelp(true);
+      }
       return;
     }
 
-    setShowHelp((visible) => !visible);
+    setShowHelp(true);
   }
 
   if (installed) {
@@ -99,68 +148,221 @@ export function InstallAppButton({ className }: { className?: string }) {
   }
 
   return (
-    <div className={cn("relative", className)}>
+    <>
       <Button
         type="button"
         variant="outline"
         size="sm"
         onClick={install}
         aria-label="Installer l'application"
-        aria-expanded={showHelp}
-        title="Installer l'application sur votre appareil"
-        className="gap-2"
+        aria-haspopup="dialog"
+        title="Installer l'application sur votre téléphone ou votre ordinateur"
+        className={cn("gap-2", className)}
       >
-        <Download className="size-4" />
-        <span className="hidden sm:inline">Installer</span>
+        <Download className="size-4" aria-hidden="true" />
+        <span>Installer l&apos;application</span>
       </Button>
+
       {showHelp ? (
         <div
-          role="dialog"
-          aria-label="Installation de l'application"
-          className="bg-popover text-popover-foreground absolute right-0 z-30 mt-2 w-72 rounded-lg border p-3 text-xs shadow-lg"
+          className="fixed inset-0 z-[90] flex items-end justify-center bg-black/50 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setShowHelp(false);
+            }
+          }}
         >
-          <div className="flex items-start justify-between gap-2">
-            <p className="text-sm font-medium">Installer l&apos;application</p>
-            <button
-              type="button"
-              onClick={() => setShowHelp(false)}
-              aria-label="Fermer"
-              className="text-muted-foreground hover:text-foreground -mt-1 -mr-1 rounded p-1"
-            >
-              <X className="size-3.5" />
-            </button>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="install-app-title"
+            className="bg-background max-h-[88vh] w-full max-w-md overflow-y-auto rounded-t-2xl border p-5 shadow-xl sm:rounded-2xl"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-xl">
+                  <Smartphone className="size-5" aria-hidden="true" />
+                </span>
+                <div>
+                  <h2 id="install-app-title" className="text-base font-semibold">
+                    Installer l&apos;application
+                  </h2>
+                  <p className="text-muted-foreground text-xs">
+                    Clinique Médicale sur votre écran d&apos;accueil
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowHelp(false)}
+                aria-label="Fermer"
+                autoFocus
+                className="text-muted-foreground hover:text-foreground -mt-1 -mr-1 rounded-lg p-2"
+              >
+                <X className="size-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            {isIos ? (
+              <div className="mt-4 grid gap-3">
+                {!isSafariOnIos ? (
+                  <p className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+                    <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      Sur iPhone et iPad, l&apos;installation se fait depuis{" "}
+                      <strong>Safari</strong>. Ouvrez cette adresse dans Safari, puis suivez les
+                      étapes ci-dessous.
+                    </span>
+                  </p>
+                ) : null}
+
+                <ol className="grid gap-2.5">
+                  <GuideStep
+                    number={1}
+                    title="Ouvrez la page dans Safari"
+                    description="Utilisez le navigateur Safari, pas un navigateur intégré à une autre application."
+                  />
+                  <GuideStep
+                    number={2}
+                    title="Touchez le bouton Partager"
+                    description="C'est l'icône carré avec une flèche vers le haut, en bas de l'écran."
+                    icon={<Share className="size-4" aria-hidden="true" />}
+                  />
+                  <GuideStep
+                    number={3}
+                    title="Choisissez « Sur l'écran d'accueil »"
+                    description="Faites défiler le menu de partage puis touchez cette option."
+                    icon={<SquarePlus className="size-4" aria-hidden="true" />}
+                  />
+                  <GuideStep
+                    number={4}
+                    title="Touchez « Ajouter »"
+                    description="L'icône Clinique Médicale apparaît sur votre écran d'accueil."
+                    icon={<Check className="size-4" aria-hidden="true" />}
+                  />
+                </ol>
+
+                <div
+                  aria-hidden="true"
+                  className="bg-muted/50 mt-1 rounded-2xl border p-3"
+                >
+                  <p className="text-muted-foreground mb-2 text-center text-[11px] font-medium">
+                    Barre d&apos;outils Safari
+                  </p>
+                  <div className="bg-background text-muted-foreground flex items-center justify-around rounded-xl border px-2 py-2">
+                    <ChevronLeft className="size-4" />
+                    <ChevronRight className="size-4" />
+                    <span className="text-primary flex flex-col items-center gap-1 rounded-lg border border-primary bg-primary/10 px-2 py-1">
+                      <Share className="size-4" />
+                      <span className="text-[10px] font-semibold">Partager</span>
+                    </span>
+                    <Bookmark className="size-4" />
+                    <Copy className="size-4" />
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-4 grid gap-3">
+                <ol className="grid gap-2.5">
+                  <GuideStep
+                    number={1}
+                    title="Ouvrez le menu de votre navigateur"
+                    description="Touchez l'icône ⋮ ou … en haut à droite de Chrome, Edge ou Samsung Internet."
+                    icon={<MoreVertical className="size-4" aria-hidden="true" />}
+                  />
+                  <GuideStep
+                    number={2}
+                    title="Choisissez « Installer l'application »"
+                    description="Selon le navigateur : « Installer l'application » ou « Ajouter à l'écran d'accueil »."
+                    icon={<Download className="size-4" aria-hidden="true" />}
+                  />
+                  <GuideStep
+                    number={3}
+                    title="Confirmez l'installation"
+                    description="Touchez « Installer » ou « Ajouter ». L'application s'ouvre alors dans sa propre fenêtre."
+                    icon={<Check className="size-4" aria-hidden="true" />}
+                  />
+                </ol>
+
+                <div aria-hidden="true" className="bg-muted/50 mt-1 rounded-2xl border p-3">
+                  <p className="text-muted-foreground mb-2 text-center text-[11px] font-medium">
+                    Menu du navigateur
+                  </p>
+                  <div className="bg-background rounded-xl border p-2 text-xs">
+                    <div className="text-muted-foreground flex items-center justify-between px-2 pb-2">
+                      <span>Clinique Médicale</span>
+                      <span className="text-primary flex size-6 items-center justify-center rounded-lg border border-primary bg-primary/10">
+                        <MoreVertical className="size-3.5" />
+                      </span>
+                    </div>
+                    <div className="text-primary flex items-center gap-2 rounded-lg border bg-primary/10 px-2 py-1.5 font-medium">
+                      <Download className="size-4" />
+                      Installer l&apos;application
+                    </div>
+                  </div>
+                </div>
+
+                {hydrated && getDevicePlatform(userAgent, maxTouchPoints) === "other" ? (
+                  <p className="text-muted-foreground flex items-start gap-2 rounded-xl border p-3 text-xs">
+                    <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      Si cette option n&apos;apparaît pas, votre navigateur ne permet pas
+                      l&apos;installation directe. Utilisez Chrome ou Edge sur ordinateur, ou
+                      Chrome sur Android. Sur iPhone, utilisez Safari.
+                    </span>
+                  </p>
+                ) : (
+                  <p className="text-muted-foreground flex items-start gap-2 rounded-xl border p-3 text-xs">
+                    <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      Si l&apos;option n&apos;apparaît pas, votre navigateur ne propose pas
+                      l&apos;installation directe. Essayez avec Chrome ou Samsung Internet.
+                    </span>
+                  </p>
+                )}
+              </div>
+            )}
+
+            <p className="text-muted-foreground mt-4 flex items-start gap-2 text-[11px] leading-relaxed">
+              <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                L&apos;application s&apos;ouvre en plein écran, sans barre d&apos;adresse. Vous
+                gardez le même compte, les mêmes identifiants et les mêmes données que sur le
+                site web.
+              </span>
+            </p>
           </div>
-          {isIos ? (
-            <ol className="text-muted-foreground mt-2 grid list-decimal gap-1 pl-4">
-              <li>Ouvrez cette page dans Safari.</li>
-              <li>
-                Touchez le bouton <span className="text-foreground font-medium">Partager</span>.
-              </li>
-              <li>
-                Choisissez{" "}
-                <span className="text-foreground font-medium">Sur l&apos;écran d&apos;accueil</span>.
-              </li>
-              <li>Validez avec « Ajouter ».</li>
-            </ol>
-          ) : (
-            <ol className="text-muted-foreground mt-2 grid list-decimal gap-1 pl-4">
-              <li>
-                Ouvrez le menu du navigateur (
-                <span className="text-foreground font-medium">⋮</span> ou{" "}
-                <span className="text-foreground font-medium">…</span>).
-              </li>
-              <li>
-                Choisissez{" "}
-                <span className="text-foreground font-medium">Installer l&apos;application</span>{" "}
-                ou <span className="text-foreground font-medium">Ajouter à l&apos;écran d&apos;accueil</span>.
-              </li>
-            </ol>
-          )}
-          <p className="text-muted-foreground mt-2 text-[11px]">
-            L&apos;application s&apos;ouvre ensuite en plein écran, sans barre d&apos;adresse.
-          </p>
         </div>
       ) : null}
-    </div>
+    </>
+  );
+}
+
+function GuideStep({
+  number,
+  title,
+  description,
+  icon,
+}: {
+  number: number;
+  title: string;
+  description: string;
+  icon?: React.ReactNode;
+}) {
+  return (
+    <li className="flex items-start gap-3 rounded-xl border p-3">
+      <span className="bg-primary text-primary-foreground flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
+        {number}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-1.5 text-sm font-medium">
+          {title}
+          {icon}
+        </span>
+        <span className="text-muted-foreground mt-0.5 block text-xs leading-relaxed">
+          {description}
+        </span>
+      </span>
+    </li>
   );
 }
