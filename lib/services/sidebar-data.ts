@@ -58,18 +58,13 @@ export async function getSidebarBadges(
   if (permissions.includes(PERMISSIONS.APPOINTMENTS_VIEW)) {
     tasks.push(
       (async () => {
-        let request = supabase
+        void doctorId;
+        const { data } = await supabase
           .from("appointments")
           .select("status")
           .is("deleted_at", null)
           .gte("starts_at", `${today}T00:00:00.000Z`)
           .lt("starts_at", `${tomorrow}T00:00:00.000Z`);
-
-        if (context.role === "doctor" && doctorId) {
-          request = request.eq("doctor_id", doctorId);
-        }
-
-        const { data } = await request;
         badges.todayAppointments = (data ?? []).filter(
           (row) => row.status !== "cancelled" && row.status !== "no_show",
         ).length;
@@ -94,16 +89,10 @@ export async function getSidebarBadges(
   if (permissions.includes(PERMISSIONS.LAB_REQUESTS_VIEW)) {
     tasks.push(
       (async () => {
-        let request = supabase
+        const { count } = await supabase
           .from("lab_requests")
           .select("id", { count: "exact", head: true })
-          .eq("status", "completed");
-
-        if (context.role === "doctor" && doctorId) {
-          request = request.eq("doctor_id", doctorId);
-        }
-
-        const { count } = await request;
+          .eq("status", "results_available");
         badges.availableLabResults = count ?? 0;
       })(),
     );

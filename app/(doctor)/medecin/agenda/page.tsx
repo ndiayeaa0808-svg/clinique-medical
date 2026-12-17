@@ -31,25 +31,13 @@ export default async function DoctorAgendaPage({
   await requirePermission("appointments.view");
   const doctor = await getCurrentDoctor();
   const params = await searchParams;
-
-  if (!doctor) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Profil médecin incomplet</CardTitle>
-          <CardDescription>Contactez l&apos;administration pour activer votre profil.</CardDescription>
-        </CardHeader>
-      </Card>
-    );
-  }
-
   const today = todayInDakar();
   const selectedDate = params.date && isValidIsoDate(params.date) ? params.date : today;
   const previous = addDaysToIsoDate(selectedDate, -1);
   const next = addDaysToIsoDate(selectedDate, 1);
 
   const entries = await getDoctorAgenda(
-    doctor.id,
+    doctor?.id ?? "",
     `${selectedDate}T00:00:00.000Z`,
     `${addDaysToIsoDate(selectedDate, 1)}T00:00:00.000Z`,
   );
@@ -62,9 +50,10 @@ export default async function DoctorAgendaPage({
     <div className="grid gap-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="grid gap-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Agenda</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Agenda commun</h1>
           <p className="text-muted-foreground text-sm">
-            Rendez-vous de la journée, classés par heure.
+            Tous les rendez-vous de la clinique, classés par heure. Le médecin prévu et la prise en
+            charge sont indiqués.
           </p>
         </div>
         <form method="get" className="flex items-end gap-2">
@@ -121,7 +110,7 @@ export default async function DoctorAgendaPage({
             <div className="bg-muted/40 rounded-lg border border-dashed p-6 text-center">
               <p className="text-sm font-medium">Aucun rendez-vous ce jour.</p>
               <p className="text-muted-foreground mt-1 text-xs">
-                Sélectionnez une autre date ou consultez vos disponibilités.
+                Sélectionnez une autre date pour consulter les rendez-vous de la clinique.
               </p>
             </div>
           ) : (
@@ -150,6 +139,11 @@ export default async function DoctorAgendaPage({
                           ? ` · ${entry.patient.patient_number}`
                           : ""}
                         {entry.reason ? ` · ${entry.reason}` : ""}
+                      </span>
+                      <span className="text-muted-foreground text-xs">
+                        {entry.responsibleDoctorName
+                          ? `Pris en charge par ${entry.responsibleDoctorName}`
+                          : `Prévu avec ${entry.doctorName ?? "un médecin"}`}
                       </span>
                     </div>
                   </div>

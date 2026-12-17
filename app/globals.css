@@ -106,10 +106,27 @@
   }
 }
 
+@page medical-a4 {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
 @media print {
   @page {
     size: 80mm auto;
     margin: 3mm;
+  }
+
+  .medical-print-sheet {
+    page: medical-a4;
+    width: auto !important;
+    max-width: none !important;
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #fff !important;
+    color: #000 !important;
   }
 
   [data-print-hide] {

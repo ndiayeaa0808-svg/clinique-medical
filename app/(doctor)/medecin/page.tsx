@@ -81,20 +81,21 @@ export default async function DoctorDashboardPage() {
         <div className="grid gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">{greeting}</h1>
           <p className="text-muted-foreground text-sm">
-            Dr {profile.first_name} {profile.last_name} · {doctor.doctor_number}
+            Dr {profile.first_name} {profile.last_name} · {doctor.doctor_number} · Espace collectif
+            de la clinique
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline" size="sm">
             <Link href="/medecin/agenda">
               <CalendarDays className="size-4" />
-              Agenda
+              Agenda commun
             </Link>
           </Button>
           <Button asChild variant="outline" size="sm">
             <Link href="/medecin/patients">
               <Users className="size-4" />
-              Mes patients
+              Patients de la clinique
             </Link>
           </Button>
         </div>
@@ -132,7 +133,7 @@ export default async function DoctorDashboardPage() {
             <div className="bg-muted/40 rounded-lg border border-dashed p-6 text-center">
               <p className="text-sm font-medium">Aucun rendez-vous aujourd&apos;hui.</p>
               <p className="text-muted-foreground mt-1 text-xs">
-                Consultez votre agenda pour préparer les prochains jours.
+                Consultez l&apos;agenda commun pour préparer les prochains jours.
               </p>
             </div>
           ) : (

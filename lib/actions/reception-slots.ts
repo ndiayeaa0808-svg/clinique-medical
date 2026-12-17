@@ -9,11 +9,12 @@ const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 export type SlotsResult = { slots: string[]; error: string | null };
 
 /**
- * Charge les créneaux disponibles pour un praticien et une prestation à une
- * date donnée, sans recharger la page (utilisé par le rendez-vous express).
+ * Charge les créneaux disponibles pour une prestation à une date donnée.
+ * Sans médecin désigné, les créneaux sont calculés sur les horaires de la
+ * clinique : le patient pourra être reçu par n'importe quel médecin.
  */
 export async function fetchAvailableSlotsAction(input: {
-  doctorId: string;
+  doctorId?: string;
   serviceId: string;
   date: string;
 }): Promise<SlotsResult> {
@@ -23,7 +24,7 @@ export async function fetchAvailableSlotsAction(input: {
   }
 
   if (
-    !UUID_PATTERN.test(input.doctorId) ||
+    (input.doctorId && !UUID_PATTERN.test(input.doctorId)) ||
     !UUID_PATTERN.test(input.serviceId) ||
     !DATE_PATTERN.test(input.date)
   ) {
@@ -31,6 +32,20 @@ export async function fetchAvailableSlotsAction(input: {
   }
 
   const supabase = await createClient();
+
+  if (!input.doctorId) {
+    const { data, error } = await supabase.rpc("get_open_slots", {
+      p_service_id: input.serviceId,
+      p_date: input.date,
+    });
+
+    if (error) {
+      return { slots: [], error: "Impossible de charger les créneaux." };
+    }
+
+    return { slots: data ?? [], error: null };
+  }
+
   const { data, error } = await supabase.rpc("get_available_slots", {
     p_doctor_id: input.doctorId,
     p_service_id: input.serviceId,

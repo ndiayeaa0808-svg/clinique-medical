@@ -497,10 +497,13 @@ export async function staffBookAppointmentFormAction(formData: FormData): Promis
 
   await requirePermissionOrError("appointments.create", redirectTo);
 
+  const doctorId =
+    parsed.data.doctorId && parsed.data.doctorId.length > 0 ? parsed.data.doctorId : null;
+
   const supabase = await createClient();
   const { error } = await supabase.rpc("staff_book_appointment", {
     p_patient_id: parsed.data.patientId,
-    p_doctor_id: parsed.data.doctorId,
+    p_doctor_id: doctorId,
     p_service_id: parsed.data.serviceId,
     p_starts_at: new Date(parsed.data.startsAt).toISOString(),
     p_reason: parsed.data.reason ? parsed.data.reason : null,

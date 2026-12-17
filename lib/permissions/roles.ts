@@ -44,7 +44,7 @@ export const ROLE_LABEL: Record<UserRole, string> = {
 
 export const ROLE_DESCRIPTION: Record<UserRole, string> = {
   patient: "Accès à son dossier, à ses rendez-vous et à ses factures.",
-  doctor: "Agenda, consultations, ordonnances et patients rattachés.",
+  doctor: "Agenda commun, consultations, ordonnances et patients de la clinique.",
   receptionist: "Planning, file d'attente, dossiers patients et facturation.",
   admin: "Gestion complète de la clinique, des comptes et des paramètres.",
 };

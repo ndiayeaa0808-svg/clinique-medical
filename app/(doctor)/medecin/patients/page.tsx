@@ -13,7 +13,7 @@ import { getDoctorQueueTickets } from "@/lib/services/queue";
 import { formatDate, formatSlotTime, initials, todayInDakar } from "@/lib/utils/format";
 
 export const metadata: Metadata = {
-  title: "Mes patients",
+  title: "Patients de la clinique",
 };
 
 type SearchParams = { erreur?: string };
@@ -47,10 +47,10 @@ export default async function DoctorPatientsPage({
       <div className="grid gap-1">
         <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
           <Users className="text-primary size-5" />
-          Mes patients
+          Patients de la clinique
         </h1>
         <p className="text-muted-foreground text-sm">
-          Patients ayant un rendez-vous ou une consultation avec vous.
+          Tous les patients suivis dans la clinique, partagés entre les médecins.
         </p>
       </div>
 
@@ -63,7 +63,7 @@ export default async function DoctorPatientsPage({
             File d&apos;attente ({queueTickets.length})
           </CardTitle>
           <CardDescription>
-            Patients enregistrés au guichet pour vous. Cliquez sur « Terminer » à la fin de la
+            Patients enregistrés au guichet de la clinique. Cliquez sur « Terminer » à la fin de la
             consultation.
           </CardDescription>
         </CardHeader>
@@ -110,7 +110,7 @@ export default async function DoctorPatientsPage({
             <div className="bg-muted/40 rounded-lg border border-dashed p-6 text-center">
               <p className="text-sm font-medium">Aucun patient pour le moment.</p>
               <p className="text-muted-foreground mt-1 text-xs">
-                Vos patients apparaîtront ici dès leur premier rendez-vous.
+                Les patients de la clinique apparaîtront ici dès leur premier rendez-vous.
               </p>
             </div>
           </CardContent>

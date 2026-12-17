@@ -74,12 +74,14 @@ export async function getPatientMedicalDossier(
       .from("prescriptions")
       .select("*")
       .eq("patient_id", patientId)
+      .neq("status", "draft")
       .order("issued_at", { ascending: false })
       .limit(50),
     supabase
       .from("lab_requests")
       .select("*")
       .eq("patient_id", patientId)
+      .neq("status", "draft")
       .order("requested_at", { ascending: false })
       .limit(50),
     supabase

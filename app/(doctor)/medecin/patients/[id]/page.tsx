@@ -7,7 +7,9 @@ import {
   Download,
   FileHeart,
   FileText,
+  FlaskConical,
   Phone,
+  Pill,
   Plus,
   Trash2,
 } from "lucide-react";
@@ -28,9 +30,13 @@ import { requirePermission } from "@/lib/auth/session";
 import {
   CONSULTATION_STATUS_CLASS,
   CONSULTATION_STATUS_LABEL,
+  LAB_REQUEST_STATUS_CLASS,
+  LAB_REQUEST_STATUS_LABEL,
+  PRESCRIPTION_STATUS_CLASS,
+  PRESCRIPTION_STATUS_LABEL,
 } from "@/lib/consultations/status";
 import { DOCUMENT_CATEGORY_LABEL } from "@/lib/documents/status";
-import { getDoctorPatientDetail } from "@/lib/services/doctor";
+import { getDoctorPatientDetail, parseLabExams } from "@/lib/services/doctor";
 import { getPatientDocuments } from "@/lib/services/documents";
 import { cn } from "@/lib/utils";
 import { formatDate, formatDateTime, formatFileSize } from "@/lib/utils/format";
@@ -57,7 +63,7 @@ export default async function DoctorPatientPage({
     notFound();
   }
 
-  const { patient, medicalRecord, allergies, consultations } = detail;
+  const { patient, medicalRecord, allergies, consultations, prescriptions, labRequests } = detail;
   const documents = await getPatientDocuments(patient.id);
 
   return (
@@ -66,7 +72,7 @@ export default async function DoctorPatientPage({
         <Button asChild variant="ghost" size="sm" className="w-fit">
           <Link href="/medecin/patients">
             <ChevronLeft className="size-4" />
-            Mes patients
+            Patients de la clinique
           </Link>
         </Button>
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -291,6 +297,111 @@ export default async function DoctorPatientPage({
           )}
         </CardContent>
       </Card>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Pill className="text-primary size-4" />
+              Ordonnances
+            </CardTitle>
+            <CardDescription>{prescriptions.length} ordonnance(s) pour ce patient.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {prescriptions.length === 0 ? (
+              <p className="text-muted-foreground text-sm">Aucune ordonnance enregistrée.</p>
+            ) : (
+              <ul className="divide-y">
+                {prescriptions.map((prescription) => (
+                  <li
+                    key={prescription.id}
+                    className="flex flex-wrap items-center justify-between gap-2 py-3 first:pt-0 last:pb-0"
+                  >
+                    <div className="grid gap-0.5">
+                      <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                        {prescription.prescription_number}
+                        <span
+                          className={cn(
+                            "inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium",
+                            PRESCRIPTION_STATUS_CLASS[prescription.status],
+                          )}
+                        >
+                          {PRESCRIPTION_STATUS_LABEL[prescription.status]}
+                        </span>
+                      </span>
+                      <span className="text-muted-foreground text-xs">
+                        {formatDate(prescription.issued_at)}
+                      </span>
+                    </div>
+                    <Button asChild variant="outline" size="sm">
+                      <Link href={`/medecin/ordonnances/${prescription.id}`}>
+                        {prescription.status === "draft" ? "Reprendre" : "Ouvrir"}
+                      </Link>
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <FlaskConical className="text-primary size-4" />
+              Demandes d&apos;analyses
+            </CardTitle>
+            <CardDescription>{labRequests.length} demande(s) pour ce patient.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {labRequests.length === 0 ? (
+              <p className="text-muted-foreground text-sm">Aucune demande d&apos;analyses.</p>
+            ) : (
+              <ul className="divide-y">
+                {labRequests.map((request) => {
+                  const exams = parseLabExams(request.exams);
+                  return (
+                    <li
+                      key={request.id}
+                      className="flex flex-wrap items-center justify-between gap-2 py-3 first:pt-0 last:pb-0"
+                    >
+                      <div className="grid min-w-0 gap-0.5">
+                        <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                          {request.request_number}
+                          {request.priority === "urgent" ? (
+                            <span className="text-destructive text-xs font-semibold uppercase">
+                              Urgent
+                            </span>
+                          ) : null}
+                          <span
+                            className={cn(
+                              "inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium",
+                              LAB_REQUEST_STATUS_CLASS[request.status],
+                            )}
+                          >
+                            {LAB_REQUEST_STATUS_LABEL[request.status]}
+                          </span>
+                        </span>
+                        <span className="text-muted-foreground truncate text-xs">
+                          {formatDateTime(request.requested_at)}
+                          {exams.length > 0
+                            ? ` · ${exams.map((exam) => exam.name).join(", ")}`
+                            : ""}
+                        </span>
+                      </div>
+                      <Button asChild variant="outline" size="sm">
+                        <Link href={`/medecin/analyses/${request.id}`}>
+                          {request.status === "draft" ? "Reprendre" : "Ouvrir"}
+                        </Link>
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      </div>
 
       <Card>
         <CardHeader>

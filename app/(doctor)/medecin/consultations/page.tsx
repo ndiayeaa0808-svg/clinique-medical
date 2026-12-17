@@ -46,12 +46,12 @@ export default async function DoctorConsultationsPage() {
             Consultations
           </h1>
           <p className="text-muted-foreground text-sm">
-            Vos consultations récentes, des plus récentes aux plus anciennes.
+            Toutes les consultations de la clinique, des plus récentes aux plus anciennes.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline" size="sm">
-            <Link href="/medecin/agenda">Mon agenda</Link>
+            <Link href="/medecin/agenda">Agenda commun</Link>
           </Button>
           <Button asChild variant="outline" size="sm">
             <Link href="/medecin/historique">
@@ -106,7 +106,7 @@ export default async function DoctorConsultationsPage() {
             <div className="bg-muted/40 rounded-lg border border-dashed p-6 text-center">
               <p className="text-sm font-medium">Aucune consultation pour le moment.</p>
               <p className="text-muted-foreground mt-1 text-xs">
-                Ouvrez un rendez-vous du jour depuis votre agenda pour démarrer une consultation.
+                Ouvrez un rendez-vous du jour depuis l&apos;agenda commun pour démarrer une consultation.
               </p>
             </div>
           ) : (

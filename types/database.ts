@@ -240,7 +240,10 @@ export type BlockedSlotRow = {
 export type AppointmentRow = {
   id: string;
   patient_id: string;
-  doctor_id: string;
+  doctor_id: string | null;
+  responsible_doctor_id: string | null;
+  taken_at: string | null;
+  taken_by: string | null;
   service_id: string | null;
   starts_at: string;
   ends_at: string;
@@ -265,6 +268,17 @@ export type AppointmentStatusHistoryRow = {
   created_at: string;
 };
 
+export type AppointmentResponsibilityHistoryRow = {
+  id: string;
+  clinic_id: string | null;
+  appointment_id: string;
+  from_doctor_id: string | null;
+  to_doctor_id: string | null;
+  changed_by: string | null;
+  reason: string | null;
+  created_at: string;
+};
+
 export type ReminderChannel = "call" | "whatsapp";
 
 export type ReminderOutcome = "sent" | "reached" | "no_answer" | "callback";
@@ -280,7 +294,14 @@ export type AppointmentReminderRow = {
   created_at: string;
 };
 
-export type LabRequestStatus = "requested" | "completed" | "cancelled";
+export type LabRequestStatus =
+  | "draft"
+  | "requested"
+  | "collected"
+  | "in_progress"
+  | "results_available"
+  | "validated"
+  | "cancelled";
 
 export type LabRequestPriority = "normal" | "urgent";
 
@@ -301,6 +322,63 @@ export type LabRequestRow = {
   clinical_notes: string | null;
   exams: Json;
   requested_at: string;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+  sample_instructions: string | null;
+  results_summary: string | null;
+  collected_at: string | null;
+  collected_by: string | null;
+  results_recorded_at: string | null;
+  results_recorded_by: string | null;
+  validated_at: string | null;
+  validated_by: string | null;
+  cancelled_at: string | null;
+  cancelled_by: string | null;
+  cancel_reason: string | null;
+  result_file_path: string | null;
+  result_file_name: string | null;
+  result_mime_type: string | null;
+  result_size_bytes: number | null;
+  updated_by: string | null;
+};
+
+export type LabRequestHistoryRow = {
+  id: string;
+  clinic_id: string;
+  lab_request_id: string;
+  from_status: string | null;
+  to_status: LabRequestStatus;
+  changed_by: string | null;
+  note: string | null;
+  created_at: string;
+};
+
+export type MedicationCatalogRow = {
+  id: string;
+  clinic_id: string;
+  name: string;
+  dosage: string | null;
+  form: string | null;
+  presentation: string | null;
+  route: string | null;
+  notes: string | null;
+  is_active: boolean;
+  sort_order: number;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type LabExamCatalogRow = {
+  id: string;
+  clinic_id: string;
+  category: string;
+  name: string;
+  sample_type: string | null;
+  preparation: string | null;
+  is_active: boolean;
+  sort_order: number;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -395,6 +473,12 @@ export type PrescriptionRow = {
   issued_at: string;
   status: PrescriptionStatus;
   pdf_path: string | null;
+  general_instructions: string | null;
+  finalized_at: string | null;
+  finalized_by: string | null;
+  cancelled_at: string | null;
+  cancelled_by: string | null;
+  cancel_reason: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -402,10 +486,15 @@ export type PrescriptionRow = {
 export type PrescriptionItemRow = {
   id: string;
   prescription_id: string;
+  catalog_medication_id: string | null;
   medication_name: string;
-  dosage: string;
-  frequency: string;
-  duration: string;
+  presentation: string | null;
+  dosage: string | null;
+  form: string | null;
+  route: string | null;
+  frequency: string | null;
+  duration: string | null;
+  quantity: string | null;
   instructions: string | null;
   sort_order: number;
 };
@@ -944,7 +1033,10 @@ export type Database = {
         {
           id?: string;
           patient_id: string;
-          doctor_id: string;
+          doctor_id?: string | null;
+          responsible_doctor_id?: string | null;
+          taken_at?: string | null;
+          taken_by?: string | null;
           service_id?: string | null;
           starts_at: string;
           ends_at: string;
@@ -972,6 +1064,20 @@ export type Database = {
           created_at?: string;
         },
         Partial<Omit<AppointmentStatusHistoryRow, "id" | "created_at">>
+      >;
+      appointment_responsibility_history: Table<
+        AppointmentResponsibilityHistoryRow,
+        {
+          id?: string;
+          clinic_id?: string | null;
+          appointment_id: string;
+          from_doctor_id?: string | null;
+          to_doctor_id?: string | null;
+          changed_by?: string | null;
+          reason?: string | null;
+          created_at?: string;
+        },
+        Partial<Omit<AppointmentResponsibilityHistoryRow, "id" | "created_at">>
       >;
       appointment_reminders: Table<
         AppointmentReminderRow,
@@ -1004,8 +1110,74 @@ export type Database = {
           created_by?: string | null;
           created_at?: string;
           updated_at?: string;
+          sample_instructions?: string | null;
+          results_summary?: string | null;
+          collected_at?: string | null;
+          collected_by?: string | null;
+          results_recorded_at?: string | null;
+          results_recorded_by?: string | null;
+          validated_at?: string | null;
+          validated_by?: string | null;
+          cancelled_at?: string | null;
+          cancelled_by?: string | null;
+          cancel_reason?: string | null;
+          result_file_path?: string | null;
+          result_file_name?: string | null;
+          result_mime_type?: string | null;
+          result_size_bytes?: number | null;
+          updated_by?: string | null;
         },
         Partial<Omit<LabRequestRow, "id" | "created_at">>
+      >;
+      lab_request_history: Table<
+        LabRequestHistoryRow,
+        {
+          id?: string;
+          clinic_id: string;
+          lab_request_id: string;
+          from_status?: string | null;
+          to_status: LabRequestStatus;
+          changed_by?: string | null;
+          note?: string | null;
+          created_at?: string;
+        },
+        Partial<Omit<LabRequestHistoryRow, "id" | "created_at">>
+      >;
+      medication_catalog: Table<
+        MedicationCatalogRow,
+        {
+          id?: string;
+          clinic_id?: string;
+          name: string;
+          dosage?: string | null;
+          form?: string | null;
+          presentation?: string | null;
+          route?: string | null;
+          notes?: string | null;
+          is_active?: boolean;
+          sort_order?: number;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        },
+        Partial<Omit<MedicationCatalogRow, "id" | "created_at">>
+      >;
+      lab_exam_catalog: Table<
+        LabExamCatalogRow,
+        {
+          id?: string;
+          clinic_id?: string;
+          category?: string;
+          name: string;
+          sample_type?: string | null;
+          preparation?: string | null;
+          is_active?: boolean;
+          sort_order?: number;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        },
+        Partial<Omit<LabExamCatalogRow, "id" | "created_at">>
       >;
       patient_medical_records: Table<
         PatientMedicalRecordRow,
@@ -1115,6 +1287,12 @@ export type Database = {
           issued_at?: string;
           status?: PrescriptionStatus;
           pdf_path?: string | null;
+          general_instructions?: string | null;
+          finalized_at?: string | null;
+          finalized_by?: string | null;
+          cancelled_at?: string | null;
+          cancelled_by?: string | null;
+          cancel_reason?: string | null;
           created_at?: string;
           updated_at?: string;
         },
@@ -1125,10 +1303,15 @@ export type Database = {
         {
           id?: string;
           prescription_id: string;
+          catalog_medication_id?: string | null;
           medication_name: string;
-          dosage: string;
-          frequency: string;
-          duration: string;
+          presentation?: string | null;
+          dosage?: string | null;
+          form?: string | null;
+          route?: string | null;
+          frequency?: string | null;
+          duration?: string | null;
+          quantity?: string | null;
           instructions?: string | null;
           sort_order?: number;
         },
@@ -1490,6 +1673,13 @@ export type Database = {
         };
         Returns: string[];
       };
+      get_open_slots: {
+        Args: {
+          p_service_id: string;
+          p_date: string;
+        };
+        Returns: string[];
+      };
       doctor_set_appointment_status: {
         Args: {
           p_appointment_id: string;
@@ -1497,6 +1687,26 @@ export type Database = {
           p_reason?: string | null;
         };
         Returns: AppointmentRow;
+      };
+      take_appointment_charge: {
+        Args: { p_appointment_id: string };
+        Returns: MedicalConsultationRow;
+      };
+      transfer_appointment_charge: {
+        Args: {
+          p_appointment_id: string;
+          p_new_doctor_id: string;
+          p_reason?: string | null;
+        };
+        Returns: AppointmentRow;
+      };
+      is_clinic_doctor: {
+        Args: Record<string, never>;
+        Returns: boolean;
+      };
+      can_manage_consultation: {
+        Args: { p_consultation_id: string };
+        Returns: boolean;
       };
       staff_set_appointment_status: {
         Args: {
@@ -1509,7 +1719,7 @@ export type Database = {
       staff_book_appointment: {
         Args: {
           p_patient_id: string;
-          p_doctor_id: string;
+          p_doctor_id: string | null;
           p_service_id: string;
           p_starts_at: string;
           p_reason?: string | null;
@@ -1617,6 +1827,56 @@ export type Database = {
       create_prescription: {
         Args: { p_consultation_id: string; p_items: Json };
         Returns: PrescriptionRow;
+      };
+      save_prescription_draft: {
+        Args: {
+          p_prescription_id: string | null;
+          p_consultation_id: string;
+          p_items: Json;
+          p_general_instructions?: string | null;
+        };
+        Returns: PrescriptionRow;
+      };
+      issue_prescription: {
+        Args: { p_prescription_id: string };
+        Returns: PrescriptionRow;
+      };
+      cancel_prescription: {
+        Args: { p_prescription_id: string; p_reason: string };
+        Returns: PrescriptionRow;
+      };
+      save_lab_request_draft: {
+        Args: {
+          p_request_id: string | null;
+          p_consultation_id: string;
+          p_exams: Json;
+          p_priority: string;
+          p_clinical_notes: string | null;
+          p_sample_instructions?: string | null;
+        };
+        Returns: LabRequestRow;
+      };
+      submit_lab_request: {
+        Args: { p_request_id: string };
+        Returns: LabRequestRow;
+      };
+      update_lab_request_status: {
+        Args: { p_request_id: string; p_status: string; p_note?: string | null };
+        Returns: LabRequestRow;
+      };
+      record_lab_results: {
+        Args: { p_request_id: string; p_results_summary: string | null };
+        Returns: LabRequestRow;
+      };
+      set_lab_result_file: {
+        Args: {
+          p_request_id: string;
+          p_path: string;
+          p_file_name: string;
+          p_mime_type: string;
+          p_size_bytes: number;
+        };
+        Returns: LabRequestRow;
       };
       patient_update_profile: {
         Args: {

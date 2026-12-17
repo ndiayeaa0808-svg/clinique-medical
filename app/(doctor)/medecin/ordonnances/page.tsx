@@ -1,12 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Pill, Printer } from "lucide-react";
+import { Pill } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requirePermission } from "@/lib/auth/session";
-import { PRESCRIPTION_STATUS_LABEL } from "@/lib/consultations/status";
+import {
+  PRESCRIPTION_STATUS_CLASS,
+  PRESCRIPTION_STATUS_LABEL,
+} from "@/lib/consultations/status";
 import { getCurrentDoctor, getDoctorPrescriptions } from "@/lib/services/doctor";
+import { cn } from "@/lib/utils";
 import { formatDate } from "@/lib/utils/format";
 
 export const metadata: Metadata = {
@@ -41,7 +45,7 @@ export default async function DoctorPrescriptionsPage() {
             Ordonnances
           </h1>
           <p className="text-muted-foreground text-sm">
-            Vos ordonnances récentes, consultables et imprimables.
+            Ordonnances récentes de la clinique, consultables et imprimables.
           </p>
         </div>
         <Button asChild variant="outline" size="sm">
@@ -73,9 +77,14 @@ export default async function DoctorPrescriptionsPage() {
                   className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
                 >
                   <div className="grid min-w-0 gap-0.5">
-                    <span className="text-sm font-medium">
+                    <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
                       {prescription.prescription_number}
-                      <span className="text-muted-foreground ml-2 text-xs font-normal">
+                      <span
+                        className={cn(
+                          "inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium",
+                          PRESCRIPTION_STATUS_CLASS[prescription.status],
+                        )}
+                      >
                         {PRESCRIPTION_STATUS_LABEL[prescription.status]}
                       </span>
                     </span>
@@ -93,8 +102,11 @@ export default async function DoctorPrescriptionsPage() {
                   </div>
                   <Button asChild size="sm" variant="outline">
                     <Link href={`/medecin/ordonnances/${prescription.id}`}>
-                      <Printer className="size-4" />
-                      Voir / imprimer
+                      {prescription.status === "draft"
+                        ? "Reprendre"
+                        : prescription.status === "issued"
+                          ? "Voir / imprimer"
+                          : "Consulter"}
                     </Link>
                   </Button>
                 </li>

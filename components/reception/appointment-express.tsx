@@ -69,7 +69,7 @@ export function AppointmentExpress({
   }
 
   useEffect(() => {
-    if (!serviceId || !doctorId || !date) {
+    if (!serviceId || !date) {
       return;
     }
 
@@ -82,7 +82,11 @@ export function AppointmentExpress({
       setError(null);
 
       try {
-        const result = await fetchAvailableSlotsAction({ doctorId, serviceId, date });
+        const result = await fetchAvailableSlotsAction({
+          doctorId: doctorId || undefined,
+          serviceId,
+          date,
+        });
         if (!active) return;
         if (result.error) {
           setError(result.error);
@@ -160,28 +164,28 @@ export function AppointmentExpress({
       </div>
 
       <div className="grid gap-1.5">
-        <Label htmlFor="rdv-doctor">Praticien *</Label>
+        <Label htmlFor="rdv-doctor">Médecin (optionnel)</Label>
         <select
           id="rdv-doctor"
           name="doctorId"
-          required
           disabled={!serviceId}
           value={doctorId}
           onChange={(event) => onDoctorChange(event.target.value)}
           className="border-input h-9 rounded-md border bg-transparent px-3 text-sm disabled:opacity-50"
         >
-          <option value="" disabled>
-            {serviceId ? "Choisir un praticien" : "Choisir d'abord une prestation"}
-          </option>
+          <option value="">Aucun médecin désigné — reçu par le premier médecin disponible</option>
           {availableDoctors.map((doctor) => (
             <option key={doctor.id} value={doctor.id}>
               {doctor.name}
             </option>
           ))}
         </select>
-        {serviceId && availableDoctors.length === 0 ? (
-          <p className="text-destructive text-xs">
-            Aucun praticien disponible pour cette prestation.
+        {!serviceId ? (
+          <p className="text-muted-foreground text-xs">Choisissez d&apos;abord une prestation.</p>
+        ) : !doctorId ? (
+          <p className="text-muted-foreground text-xs">
+            Le rendez-vous apparaîtra dans l&apos;espace commun et sera pris en charge par le
+            premier médecin disponible.
           </p>
         ) : null}
       </div>
@@ -201,7 +205,7 @@ export function AppointmentExpress({
           </p>
         ) : null}
 
-        {!loading && serviceId && doctorId && slots.length === 0 && !error ? (
+        {!loading && serviceId && date && slots.length === 0 && !error ? (
           <p className="text-muted-foreground text-sm">
             Aucun créneau disponible. Choisissez une autre date.
           </p>

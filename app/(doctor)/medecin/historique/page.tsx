@@ -95,7 +95,8 @@ export default async function DoctorHistoryPage() {
             Historique des consultations
           </h1>
           <p className="text-muted-foreground text-sm">
-            Chronologie de votre activité : consultations, ordonnances et demandes d&apos;analyses.
+            Chronologie de l&apos;activité de la clinique : consultations, ordonnances et demandes
+            d&apos;analyses.
           </p>
         </div>
         <Button asChild variant="outline" size="sm">
@@ -115,7 +116,7 @@ export default async function DoctorHistoryPage() {
             <div className="bg-muted/40 rounded-lg border border-dashed p-6 text-center">
               <p className="text-sm font-medium">Aucun événement enregistré.</p>
               <p className="text-muted-foreground mt-1 text-xs">
-                Vos consultations, ordonnances et analyses apparaîtront ici.
+                  Les consultations, ordonnances et analyses de la clinique apparaîtront ici.
               </p>
             </div>
           ) : (

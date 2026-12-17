@@ -119,6 +119,17 @@ describe("staffBookAppointmentSchema", () => {
     expect(result.success).toBe(true);
   });
 
+  it("accepte un rendez-vous sans médecin désigné", () => {
+    const result = staffBookAppointmentSchema.safeParse({
+      patientId: uuid,
+      serviceId: uuid,
+      doctorId: "",
+      startsAt: "2026-12-02T09:00:00.000Z",
+      reason: "",
+    });
+    expect(result.success).toBe(true);
+  });
+
   it("rejette un identifiant de patient invalide", () => {
     const result = staffBookAppointmentSchema.safeParse({
       patientId: "abc",

@@ -14,6 +14,7 @@ export type ReceptionAppointment = AppointmentRow & {
     "id" | "first_name" | "last_name" | "patient_number" | "phone"
   > | null;
   doctorName: string | null;
+  responsibleDoctorName: string | null;
   specialtyName: string | null;
   serviceName: string | null;
   lastReminder: AppointmentReminderRow | null;
@@ -26,7 +27,13 @@ async function enrichAppointments(rows: AppointmentRow[]): Promise<ReceptionAppo
 
   const supabase = await createClient();
   const patientIds = [...new Set(rows.map((row) => row.patient_id))];
-  const doctorIds = [...new Set(rows.map((row) => row.doctor_id))];
+  const doctorIds = [
+    ...new Set(
+      rows
+        .flatMap((row) => [row.doctor_id, row.responsible_doctor_id])
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
   const serviceIds = [
     ...new Set(rows.map((row) => row.service_id).filter((id): id is string => Boolean(id))),
   ];
@@ -38,10 +45,19 @@ async function enrichAppointments(rows: AppointmentRow[]): Promise<ReceptionAppo
         .from("patients")
         .select("id, first_name, last_name, patient_number, phone")
         .in("id", patientIds),
-      supabase
-        .from("v_public_doctors")
-        .select("id, first_name, last_name, specialty_name")
-        .in("id", doctorIds),
+      doctorIds.length > 0
+        ? supabase
+            .from("v_public_doctors")
+            .select("id, first_name, last_name, specialty_name")
+            .in("id", doctorIds)
+        : Promise.resolve({
+            data: [] as {
+              id: string;
+              first_name: string;
+              last_name: string;
+              specialty_name: string | null;
+            }[],
+          }),
       serviceIds.length > 0
         ? supabase.from("services").select("id, name").in("id", serviceIds)
         : Promise.resolve({ data: [] as { id: string; name: string }[] }),
@@ -65,11 +81,17 @@ async function enrichAppointments(rows: AppointmentRow[]): Promise<ReceptionAppo
   }
 
   return rows.map((row) => {
-    const doctor = doctorById.get(row.doctor_id);
+    const doctor = row.doctor_id ? doctorById.get(row.doctor_id) : undefined;
+    const responsibleDoctor = row.responsible_doctor_id
+      ? doctorById.get(row.responsible_doctor_id)
+      : undefined;
     return {
       ...row,
       patient: patientById.get(row.patient_id) ?? null,
       doctorName: doctor ? `Dr ${doctor.first_name} ${doctor.last_name}` : null,
+      responsibleDoctorName: responsibleDoctor
+        ? `Dr ${responsibleDoctor.first_name} ${responsibleDoctor.last_name}`
+        : null,
       specialtyName: doctor?.specialty_name ?? null,
       serviceName: row.service_id ? (serviceById.get(row.service_id) ?? null) : null,
       lastReminder: lastReminderById.get(row.id) ?? null,

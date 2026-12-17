@@ -119,14 +119,13 @@ export async function getQueueBoard(date: string): Promise<QueueBoard> {
 }
 
 export async function getDoctorQueueTickets(
-  doctorId: string,
+  _doctorId: string,
   date: string,
 ): Promise<QueueTicketItem[]> {
   const supabase = await createClient();
   const { data } = await supabase
     .from("queue_tickets")
     .select("*")
-    .eq("doctor_id", doctorId)
     .eq("ticket_date", date)
     .in("status", ["waiting", "called", "in_consultation"])
     .order("issued_at", { ascending: true });

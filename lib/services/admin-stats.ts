@@ -195,7 +195,9 @@ export async function getAdminStatistics(): Promise<AdminStatistics> {
 
   for (const appointment of monthAppointments) {
     statusCounts.set(appointment.status, (statusCounts.get(appointment.status) ?? 0) + 1);
-    increment(doctorCounts, appointment.doctor_id);
+    if (appointment.doctor_id) {
+      increment(doctorCounts, appointment.doctor_id);
+    }
     if (appointment.service_id) {
       increment(serviceCounts, appointment.service_id);
     }

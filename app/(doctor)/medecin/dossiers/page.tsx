@@ -44,7 +44,7 @@ export default async function DoctorDossiersPage() {
           </p>
         </div>
         <Button asChild variant="outline" size="sm">
-          <Link href="/medecin/patients">Mes patients</Link>
+          <Link href="/medecin/patients">Patients de la clinique</Link>
         </Button>
       </div>
 

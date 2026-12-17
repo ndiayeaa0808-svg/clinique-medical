@@ -2,15 +2,19 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
+  AlertTriangle,
   ChevronLeft,
   ClipboardList,
-  FileText,
+  History,
+  Pill,
   Plus,
-  Printer,
+  Stethoscope,
   Trash2,
 } from "lucide-react";
 
 import { FormAlert } from "@/components/auth/form-alert";
+import { LabRequestEditor } from "@/components/medical/lab-request-editor";
+import { PrescriptionEditor } from "@/components/medical/prescription-editor";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -19,22 +23,27 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   addDiagnosisFormAction,
   amendConsultationFormAction,
-  createPrescriptionFormAction,
   deleteDiagnosisFormAction,
   finalizeConsultationFormAction,
   saveConsultationFormAction,
 } from "@/lib/actions/doctor";
-import { createLabRequestFormAction } from "@/lib/actions/lab";
 import { requirePermission } from "@/lib/auth/session";
 import {
   CONSULTATION_STATUS_CLASS,
   CONSULTATION_STATUS_LABEL,
+  LAB_REQUEST_STATUS_CLASS,
+  LAB_REQUEST_STATUS_LABEL,
+  PRESCRIPTION_STATUS_CLASS,
   PRESCRIPTION_STATUS_LABEL,
 } from "@/lib/consultations/status";
-import { getConsultationDetail, getCurrentDoctor } from "@/lib/services/doctor";
+import { getConsultationDetail, getCurrentDoctor, parseLabExams } from "@/lib/services/doctor";
+import {
+  getActiveLabExamCatalog,
+  getActiveMedicationCatalog,
+} from "@/lib/services/medical-catalog";
 import { cn } from "@/lib/utils";
-import { formatDate, formatSlotTime } from "@/lib/utils/format";
-import type { Json } from "@/types/database";
+import { calculateAge, formatDate, formatSlotTime } from "@/lib/utils/format";
+import type { Json, LabRequestStatus } from "@/types/database";
 
 export const metadata: Metadata = {
   title: "Consultation",
@@ -62,19 +71,42 @@ export default async function ConsultationPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<ConsultationSearchParams>;
 }) {
-  await requirePermission("consultations.view");
+  const session = await requirePermission("consultations.view");
   const { id } = await params;
   const query = await searchParams;
-  const detail = await getConsultationDetail(id);
-  const doctor = await getCurrentDoctor();
+  const [detail, doctor, medicationCatalog, labExamCatalog] = await Promise.all([
+    getConsultationDetail(id),
+    getCurrentDoctor(),
+    getActiveMedicationCatalog(),
+    getActiveLabExamCatalog(),
+  ]);
 
-  if (!detail || !doctor || detail.consultation.doctor_id !== doctor.id) {
+  if (!detail || !doctor) {
     notFound();
   }
 
-  const { consultation, patient, diagnoses, amendments, prescriptions, labRequests } = detail;
-  const editable = consultation.status === "draft" || consultation.status === "amended";
-  const canPrescribe = consultation.status === "finalized" || consultation.status === "amended";
+  const canOverride = session.permissions.includes("consultations.override");
+  const isResponsible = detail.consultation.doctor_id === doctor.id;
+  const canModify = isResponsible || canOverride;
+
+  const {
+    consultation,
+    patient,
+    medicalRecord,
+    allergies,
+    previousConsultations,
+    diagnoses,
+    amendments,
+    notes,
+    prescriptions,
+    labRequests,
+  } = detail;
+  const editable =
+    canModify && (consultation.status === "draft" || consultation.status === "amended");
+  const canPrescribe =
+    canModify &&
+    (consultation.status === "finalized" || consultation.status === "amended");
+  const patientAge = calculateAge(patient?.date_of_birth);
 
   return (
     <div className="grid gap-6">
@@ -131,6 +163,207 @@ export default async function ConsultationPage({
           message="La consultation est en mode amendement. Enregistrez puis finalisez à nouveau."
         />
       ) : null}
+      {!canModify ? (
+        <FormAlert
+          variant="info"
+          message="Cette consultation est prise en charge par un confrère. Vous pouvez la consulter en lecture seule."
+        />
+      ) : null}
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Stethoscope className="text-primary size-4" />
+              Situation du patient
+            </CardTitle>
+            <CardDescription>Identité et informations utiles à la consultation.</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-3 text-sm">
+            {patient ? (
+              <div className="grid gap-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">
+                    {patient.first_name} {patient.last_name}
+                  </span>
+                  <span className="text-muted-foreground text-xs">
+                    {patient.patient_number}
+                    {patientAge !== null ? ` · ${patientAge} an${patientAge > 1 ? "s" : ""}` : ""}
+                    {patient.sex === "M"
+                      ? " · Homme"
+                      : patient.sex === "F"
+                        ? " · Femme"
+                        : ""}
+                  </span>
+                </div>
+                <span className="text-muted-foreground text-xs">
+                  {[
+                    patient.date_of_birth
+                      ? `Né(e) le ${formatDate(patient.date_of_birth)}`
+                      : null,
+                    patient.phone ? `Tél. : ${patient.phone}` : null,
+                    patient.address,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") || "Coordonnées non renseignées"}
+                </span>
+              </div>
+            ) : (
+              <p className="text-muted-foreground">Patient non renseigné.</p>
+            )}
+
+            <div className="grid gap-2 border-t pt-3">
+              <span className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+                Allergies actives
+              </span>
+              {allergies.length === 0 ? (
+                <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
+                  <AlertTriangle className="size-3.5" />
+                  Aucune allergie active renseignée.
+                </p>
+              ) : (
+                <ul className="grid gap-1.5">
+                  {allergies.map((allergy) => (
+                    <li
+                      key={allergy.id}
+                      className="flex flex-wrap items-center gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-2.5 py-1.5 text-xs"
+                    >
+                      <span className="font-medium">{allergy.allergen}</span>
+                      <span className="text-muted-foreground">
+                        {allergy.severity === "severe"
+                          ? "Sévère"
+                          : allergy.severity === "moderate"
+                            ? "Modérée"
+                            : "Légère"}
+                        {allergy.reaction ? ` · ${allergy.reaction}` : ""}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="grid gap-2 border-t pt-3">
+              <span className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+                Antécédents
+              </span>
+              {medicalRecord ? (
+                <dl className="grid gap-2 text-xs sm:grid-cols-2">
+                  <div>
+                    <dt className="text-muted-foreground">Groupe sanguin</dt>
+                    <dd>{medicalRecord.blood_type || "Non renseigné"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Traitements en cours</dt>
+                    <dd className="whitespace-pre-line">
+                      {medicalRecord.current_treatments || "Non renseigné"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Antécédents chroniques</dt>
+                    <dd className="whitespace-pre-line">
+                      {medicalRecord.chronic_conditions || "Non renseigné"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Antécédents chirurgicaux</dt>
+                    <dd className="whitespace-pre-line">
+                      {medicalRecord.surgical_history || "Non renseigné"}
+                    </dd>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <dt className="text-muted-foreground">Antécédents familiaux</dt>
+                    <dd className="whitespace-pre-line">
+                      {medicalRecord.family_history || "Non renseigné"}
+                    </dd>
+                  </div>
+                </dl>
+              ) : (
+                <p className="text-muted-foreground text-xs">
+                  Aucun antécédent médical enregistré dans le dossier.
+                </p>
+              )}
+              <Button asChild variant="outline" size="sm" className="w-fit">
+                <Link href={`/medecin/patients/${consultation.patient_id}`}>
+                  Ouvrir le dossier patient
+                </Link>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <History className="text-primary size-4" />
+              Historique des consultations
+            </CardTitle>
+            <CardDescription>
+              {previousConsultations.length} consultation
+              {previousConsultations.length > 1 ? "s" : ""} précédente
+              {previousConsultations.length > 1 ? "s" : ""} (10 maximum).
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-3 text-sm">
+            {previousConsultations.length === 0 ? (
+              <p className="text-muted-foreground text-xs">
+                Aucune consultation antérieure pour ce patient.
+              </p>
+            ) : (
+              <ul className="grid gap-2">
+                {previousConsultations.map((previous) => (
+                  <li key={previous.id} className="rounded-md border p-2.5 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-medium">
+                        {formatDate(previous.consultation_date)} à{" "}
+                        {formatSlotTime(previous.consultation_date)}
+                      </span>
+                      <span
+                        className={cn(
+                          "inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium",
+                          CONSULTATION_STATUS_CLASS[previous.status],
+                        )}
+                      >
+                        {CONSULTATION_STATUS_LABEL[previous.status]}
+                      </span>
+                    </div>
+                    {previous.diagnosis_summary ? (
+                      <p className="mt-1 whitespace-pre-line">{previous.diagnosis_summary}</p>
+                    ) : previous.chief_complaint ? (
+                      <p className="text-muted-foreground mt-1 whitespace-pre-line">
+                        Motif : {previous.chief_complaint}
+                      </p>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <div className="grid gap-2 border-t pt-3">
+              <span className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+                Notes médicales
+              </span>
+              {notes.length === 0 ? (
+                <p className="text-muted-foreground text-xs">
+                  Aucune note médicale enregistrée pour cette consultation.
+                </p>
+              ) : (
+                <ul className="grid gap-2">
+                  {notes.map((note) => (
+                    <li key={note.id} className="rounded-md border p-2.5 text-xs">
+                      <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-medium">{note.type}</span>
+                        <span>{formatDate(note.created_at)}</span>
+                      </div>
+                      <p className="mt-1 whitespace-pre-line">{note.content}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
 
       {consultation.status === "finalized" ? (
         <Card>
@@ -431,18 +664,18 @@ export default async function ConsultationPage({
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <FileText className="text-primary size-4" />
+            <Pill className="text-primary size-4" />
             Ordonnances
           </CardTitle>
           <CardDescription>
             {canPrescribe
-              ? "Émettez une ordonnance à partir de cette consultation."
-              : "Finalisez la consultation pour émettre une ordonnance."}
+              ? "Préparez un brouillon, puis émettez l'ordonnance lorsque la posologie est complète."
+              : "Finalisez la consultation pour préparer une ordonnance."}
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">
           {prescriptions.length === 0 ? (
-            <p className="text-muted-foreground text-sm">Aucune ordonnance émise.</p>
+            <p className="text-muted-foreground text-sm">Aucune ordonnance pour cette consultation.</p>
           ) : (
             <ul className="grid gap-2">
               {prescriptions.map((prescription) => (
@@ -451,16 +684,27 @@ export default async function ConsultationPage({
                   className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm"
                 >
                   <div className="grid gap-0.5">
-                    <span className="font-medium">{prescription.prescription_number}</span>
+                    <span className="flex flex-wrap items-center gap-2 font-medium">
+                      {prescription.prescription_number}
+                      <span
+                        className={cn(
+                          "inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium",
+                          PRESCRIPTION_STATUS_CLASS[prescription.status],
+                        )}
+                      >
+                        {PRESCRIPTION_STATUS_LABEL[prescription.status]}
+                      </span>
+                    </span>
                     <span className="text-muted-foreground text-xs">
-                      {formatDate(prescription.issued_at)} ·{" "}
-                      {PRESCRIPTION_STATUS_LABEL[prescription.status]}
+                      {formatDate(prescription.issued_at)}
+                      {prescription.general_instructions
+                        ? ` · ${prescription.general_instructions}`
+                        : ""}
                     </span>
                   </div>
                   <Button asChild variant="outline" size="sm">
                     <Link href={`/medecin/ordonnances/${prescription.id}`}>
-                      <Printer className="size-4" />
-                      Voir / imprimer
+                      {prescription.status === "draft" ? "Reprendre le brouillon" : "Voir / imprimer"}
                     </Link>
                   </Button>
                 </li>
@@ -469,63 +713,14 @@ export default async function ConsultationPage({
           )}
 
           {canPrescribe ? (
-            <form action={createPrescriptionFormAction} className="grid gap-3 border-t pt-4">
-              <input type="hidden" name="consultationId" value={consultation.id} />
+            <div className="grid gap-3 border-t pt-4">
               <p className="text-sm font-medium">Nouvelle ordonnance</p>
-              <div className="grid gap-3">
-                {Array.from({ length: 5 }).map((_, index) => (
-                  <div
-                    key={index}
-                    className="grid gap-2 rounded-md border p-3 sm:grid-cols-2 lg:grid-cols-5"
-                  >
-                    <div className="grid gap-1">
-                      <Label htmlFor={`medicationName-${index}`} className="text-xs">
-                        Médicament
-                      </Label>
-                      <Input
-                        id={`medicationName-${index}`}
-                        name="medicationName"
-                        maxLength={200}
-                      />
-                    </div>
-                    <div className="grid gap-1">
-                      <Label htmlFor={`dosage-${index}`} className="text-xs">
-                        Dosage
-                      </Label>
-                      <Input id={`dosage-${index}`} name="dosage" maxLength={200} />
-                    </div>
-                    <div className="grid gap-1">
-                      <Label htmlFor={`frequency-${index}`} className="text-xs">
-                        Fréquence
-                      </Label>
-                      <Input id={`frequency-${index}`} name="frequency" maxLength={200} />
-                    </div>
-                    <div className="grid gap-1">
-                      <Label htmlFor={`duration-${index}`} className="text-xs">
-                        Durée
-                      </Label>
-                      <Input id={`duration-${index}`} name="duration" maxLength={200} />
-                    </div>
-                    <div className="grid gap-1">
-                      <Label htmlFor={`instructions-${index}`} className="text-xs">
-                        Instructions
-                      </Label>
-                      <Input
-                        id={`instructions-${index}`}
-                        name="instructions"
-                        maxLength={500}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <div>
-                <Button type="submit" size="sm">
-                  <FileText className="size-4" />
-                  Émettre l&apos;ordonnance
-                </Button>
-              </div>
-            </form>
+              <PrescriptionEditor
+                consultationId={consultation.id}
+                catalog={medicationCatalog}
+                redirectTo={`/medecin/consultations/${consultation.id}`}
+              />
+            </div>
           ) : null}
         </CardContent>
       </Card>
@@ -538,13 +733,13 @@ export default async function ConsultationPage({
           </CardTitle>
           <CardDescription>
             {canPrescribe
-              ? "Émettez une demande d'examens imprimable."
-              : "Finalisez la consultation pour émettre une demande d'analyses."}
+              ? "Préparez un brouillon ou transmettez directement la demande d'examens."
+              : "Finalisez la consultation pour préparer une demande d'analyses."}
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">
           {labRequests.length === 0 ? (
-            <p className="text-muted-foreground text-sm">Aucune demande d&apos;analyses émise.</p>
+            <p className="text-muted-foreground text-sm">Aucune demande d&apos;analyses pour cette consultation.</p>
           ) : (
             <ul className="grid gap-2">
               {labRequests.map((request) => (
@@ -553,20 +748,30 @@ export default async function ConsultationPage({
                   className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm"
                 >
                   <div className="grid gap-0.5">
-                    <span className="font-medium">
+                    <span className="flex flex-wrap items-center gap-2 font-medium">
                       {request.request_number}
                       {request.priority === "urgent" ? (
-                        <span className="text-destructive"> · Urgent</span>
+                        <span className="text-destructive text-xs font-semibold uppercase">Urgent</span>
                       ) : null}
+                      <span
+                        className={cn(
+                          "inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium",
+                          LAB_REQUEST_STATUS_CLASS[request.status as LabRequestStatus],
+                        )}
+                      >
+                        {LAB_REQUEST_STATUS_LABEL[request.status as LabRequestStatus]}
+                      </span>
                     </span>
                     <span className="text-muted-foreground text-xs">
-                      {formatDate(request.requested_at)}
+                      {formatDate(request.requested_at)} ·{" "}
+                      {parseLabExams(request.exams)
+                        .map((exam) => exam.name)
+                        .join(", ") || "Aucun examen"}
                     </span>
                   </div>
                   <Button asChild variant="outline" size="sm">
                     <Link href={`/medecin/analyses/${request.id}`}>
-                      <Printer className="size-4" />
-                      Voir / imprimer
+                      {request.status === "draft" ? "Reprendre le brouillon" : "Ouvrir"}
                     </Link>
                   </Button>
                 </li>
@@ -575,59 +780,14 @@ export default async function ConsultationPage({
           )}
 
           {canPrescribe ? (
-            <form action={createLabRequestFormAction} className="grid gap-3 border-t pt-4">
-              <input type="hidden" name="consultationId" value={consultation.id} />
+            <div className="grid gap-3 border-t pt-4">
               <p className="text-sm font-medium">Nouvelle demande d&apos;analyses</p>
-              <div className="grid gap-3">
-                {Array.from({ length: 5 }).map((_, index) => (
-                  <div
-                    key={index}
-                    className="grid gap-2 rounded-md border p-3 sm:grid-cols-[1fr_1fr]"
-                  >
-                    <div className="grid gap-1">
-                      <Label htmlFor={`examName-${index}`} className="text-xs">
-                        Examen
-                      </Label>
-                      <Input id={`examName-${index}`} name="examName" maxLength={200} />
-                    </div>
-                    <div className="grid gap-1">
-                      <Label htmlFor={`examNotes-${index}`} className="text-xs">
-                        Précisions
-                      </Label>
-                      <Input id={`examNotes-${index}`} name="examNotes" maxLength={300} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <div className="grid gap-2 sm:grid-cols-[12rem_1fr]">
-                <div className="grid gap-1">
-                  <Label htmlFor="labPriority" className="text-xs">
-                    Priorité
-                  </Label>
-                  <select
-                    id="labPriority"
-                    name="priority"
-                    defaultValue="normal"
-                    className="border-input h-9 rounded-md border bg-transparent px-3 text-sm"
-                  >
-                    <option value="normal">Normale</option>
-                    <option value="urgent">Urgente</option>
-                  </select>
-                </div>
-                <div className="grid gap-1">
-                  <Label htmlFor="clinicalNotes" className="text-xs">
-                    Renseignements cliniques
-                  </Label>
-                  <Input id="clinicalNotes" name="clinicalNotes" maxLength={2000} />
-                </div>
-              </div>
-              <div>
-                <Button type="submit" size="sm">
-                  <ClipboardList className="size-4" />
-                  Émettre la demande
-                </Button>
-              </div>
-            </form>
+              <LabRequestEditor
+                consultationId={consultation.id}
+                catalog={labExamCatalog}
+                redirectTo={`/medecin/consultations/${consultation.id}`}
+              />
+            </div>
           ) : null}
         </CardContent>
       </Card>

@@ -22,15 +22,20 @@ export const PERMISSIONS = {
   CONSULTATIONS_UPDATE: "consultations.update",
   CONSULTATIONS_FINALIZE: "consultations.finalize",
   CONSULTATIONS_EXPORT: "consultations.export",
+  CONSULTATIONS_OVERRIDE: "consultations.override",
 
   PRESCRIPTIONS_VIEW: "prescriptions.view",
   PRESCRIPTIONS_CREATE: "prescriptions.create",
   PRESCRIPTIONS_PRINT: "prescriptions.print",
   PRESCRIPTIONS_EXPORT: "prescriptions.export",
+  PRESCRIPTIONS_OVERRIDE: "prescriptions.override",
 
   LAB_REQUESTS_VIEW: "lab_requests.view",
   LAB_REQUESTS_CREATE: "lab_requests.create",
   LAB_REQUESTS_PRINT: "lab_requests.print",
+  LAB_REQUESTS_PROCESS: "lab_requests.process",
+  LAB_REQUESTS_VALIDATE: "lab_requests.validate",
+  LAB_REQUESTS_OVERRIDE: "lab_requests.override",
 
   APPOINTMENTS_VIEW: "appointments.view",
   APPOINTMENTS_CREATE: "appointments.create",
@@ -38,6 +43,7 @@ export const PERMISSIONS = {
   APPOINTMENTS_DELETE: "appointments.delete",
   APPOINTMENTS_CHECKIN: "appointments.checkin",
   APPOINTMENTS_EXPORT: "appointments.export",
+  APPOINTMENTS_TRANSFER: "appointments.transfer",
 
   QUEUE_VIEW: "queue.view",
   QUEUE_MANAGE: "queue.manage",
@@ -101,15 +107,20 @@ export const PERMISSION_LABELS: Record<PermissionKey, string> = {
   [PERMISSIONS.CONSULTATIONS_UPDATE]: "Modifier une consultation",
   [PERMISSIONS.CONSULTATIONS_FINALIZE]: "Finaliser une consultation",
   [PERMISSIONS.CONSULTATIONS_EXPORT]: "Exporter les consultations",
+  [PERMISSIONS.CONSULTATIONS_OVERRIDE]: "Intervenir sur les consultations d'un confrère",
 
   [PERMISSIONS.PRESCRIPTIONS_VIEW]: "Consulter les ordonnances",
   [PERMISSIONS.PRESCRIPTIONS_CREATE]: "Créer une ordonnance",
   [PERMISSIONS.PRESCRIPTIONS_PRINT]: "Imprimer une ordonnance",
   [PERMISSIONS.PRESCRIPTIONS_EXPORT]: "Exporter les ordonnances",
+  [PERMISSIONS.PRESCRIPTIONS_OVERRIDE]: "Modifier les ordonnances d'un confrère",
 
   [PERMISSIONS.LAB_REQUESTS_VIEW]: "Consulter les demandes d'analyses",
   [PERMISSIONS.LAB_REQUESTS_CREATE]: "Créer une demande d'analyses",
   [PERMISSIONS.LAB_REQUESTS_PRINT]: "Imprimer une demande d'analyses",
+  [PERMISSIONS.LAB_REQUESTS_PROCESS]: "Suivre et saisir les résultats d'analyses",
+  [PERMISSIONS.LAB_REQUESTS_VALIDATE]: "Valider les résultats d'analyses",
+  [PERMISSIONS.LAB_REQUESTS_OVERRIDE]: "Modifier les demandes d'analyses d'un confrère",
 
   [PERMISSIONS.APPOINTMENTS_VIEW]: "Consulter les rendez-vous",
   [PERMISSIONS.APPOINTMENTS_CREATE]: "Créer un rendez-vous",
@@ -117,6 +128,7 @@ export const PERMISSION_LABELS: Record<PermissionKey, string> = {
   [PERMISSIONS.APPOINTMENTS_DELETE]: "Annuler un rendez-vous",
   [PERMISSIONS.APPOINTMENTS_CHECKIN]: "Signaler l'arrivée",
   [PERMISSIONS.APPOINTMENTS_EXPORT]: "Exporter les rendez-vous",
+  [PERMISSIONS.APPOINTMENTS_TRANSFER]: "Transférer la responsabilité d'un rendez-vous",
 
   [PERMISSIONS.QUEUE_VIEW]: "Consulter la file d'attente",
   [PERMISSIONS.QUEUE_MANAGE]: "Gérer la file d'attente",
@@ -201,6 +213,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
       PERMISSIONS.CONSULTATIONS_UPDATE,
       PERMISSIONS.CONSULTATIONS_FINALIZE,
       PERMISSIONS.CONSULTATIONS_EXPORT,
+      PERMISSIONS.CONSULTATIONS_OVERRIDE,
     ],
   },
   {
@@ -211,6 +224,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
       PERMISSIONS.PRESCRIPTIONS_CREATE,
       PERMISSIONS.PRESCRIPTIONS_PRINT,
       PERMISSIONS.PRESCRIPTIONS_EXPORT,
+      PERMISSIONS.PRESCRIPTIONS_OVERRIDE,
     ],
   },
   {
@@ -220,6 +234,9 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
       PERMISSIONS.LAB_REQUESTS_VIEW,
       PERMISSIONS.LAB_REQUESTS_CREATE,
       PERMISSIONS.LAB_REQUESTS_PRINT,
+      PERMISSIONS.LAB_REQUESTS_PROCESS,
+      PERMISSIONS.LAB_REQUESTS_VALIDATE,
+      PERMISSIONS.LAB_REQUESTS_OVERRIDE,
     ],
   },
   {
@@ -232,6 +249,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
       PERMISSIONS.APPOINTMENTS_DELETE,
       PERMISSIONS.APPOINTMENTS_CHECKIN,
       PERMISSIONS.APPOINTMENTS_EXPORT,
+      PERMISSIONS.APPOINTMENTS_TRANSFER,
     ],
   },
   {

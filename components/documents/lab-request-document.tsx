@@ -1,6 +1,16 @@
-import { Card, CardContent } from "@/components/ui/card";
+import type {
+  ClinicSettingsRow,
+  LabExam,
+  LabRequestRow,
+  PatientRow,
+} from "@/types/database";
+import { LAB_REQUEST_STATUS_LABEL } from "@/lib/consultations/status";
 import { formatDate } from "@/lib/utils/format";
-import type { LabExam, LabRequestRow, PatientRow } from "@/types/database";
+
+type ClinicDocumentInfo = Pick<
+  ClinicSettingsRow,
+  "name" | "legal_name" | "address" | "city" | "country" | "phone" | "email" | "logo_url"
+>;
 
 export function LabRequestDocument({
   clinic,
@@ -9,100 +19,186 @@ export function LabRequestDocument({
   patient,
   exams,
 }: {
-  clinic: {
-    name: string;
-    address: string | null;
-    city: string | null;
-    country: string | null;
-    phone: string | null;
-  };
+  clinic: ClinicDocumentInfo;
   doctorName: string;
   request: LabRequestRow;
   patient: PatientRow | null;
   exams: LabExam[];
 }) {
+  const watermark =
+    request.status === "draft"
+      ? "BROUILLON"
+      : request.status === "cancelled"
+        ? "DEMANDE ANNULÉE"
+        : null;
+
   return (
-    <Card className="mx-auto w-full max-w-3xl print:border-0 print:shadow-none">
-      <CardContent className="grid gap-6 py-6 text-sm">
-        <header className="flex flex-wrap items-start justify-between gap-4 border-b pb-4">
-          <div className="grid gap-1">
-            <span className="text-base font-semibold">{clinic.name}</span>
-            {clinic.address ? (
-              <span className="text-muted-foreground text-xs">{clinic.address}</span>
+    <article className="medical-print-sheet relative mx-auto w-full max-w-[210mm] overflow-hidden rounded-lg border bg-white p-6 text-[13px] leading-relaxed text-neutral-900 shadow-sm sm:p-10">
+      {watermark ? (
+        <div className="pointer-events-none absolute inset-0 z-0 flex items-center justify-center select-none">
+          <span className="-rotate-[28deg] text-5xl font-bold tracking-[0.2em] whitespace-nowrap text-red-600/10 uppercase sm:text-6xl">
+            {watermark}
+          </span>
+        </div>
+      ) : null}
+
+      <div className="relative z-10 grid gap-6">
+        <header className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-teal-800/80 pb-4">
+          <div className="flex items-start gap-3">
+            {clinic.logo_url ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={clinic.logo_url}
+                alt=""
+                className="h-12 w-auto max-w-28 object-contain"
+              />
             ) : null}
-            {clinic.city || clinic.country ? (
-              <span className="text-muted-foreground text-xs">
-                {[clinic.city, clinic.country].filter(Boolean).join(", ")}
-              </span>
-            ) : null}
-            {clinic.phone ? (
-              <span className="text-muted-foreground text-xs">Tél. : {clinic.phone}</span>
-            ) : null}
+            <div className="grid gap-0.5">
+              <span className="text-base font-bold text-teal-900">{clinic.name}</span>
+              {clinic.legal_name && clinic.legal_name !== clinic.name ? (
+                <span className="text-muted-foreground text-[11px]">{clinic.legal_name}</span>
+              ) : null}
+              {clinic.address ? (
+                <span className="text-muted-foreground text-[11px]">{clinic.address}</span>
+              ) : null}
+              {clinic.city || clinic.country ? (
+                <span className="text-muted-foreground text-[11px]">
+                  {[clinic.city, clinic.country].filter(Boolean).join(", ")}
+                </span>
+              ) : null}
+              {clinic.phone || clinic.email ? (
+                <span className="text-muted-foreground text-[11px]">
+                  {[clinic.phone ? `Tél. : ${clinic.phone}` : null, clinic.email]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              ) : null}
+            </div>
           </div>
           <div className="grid gap-1 text-right">
-            <span className="font-medium">{doctorName}</span>
-            <span className="text-muted-foreground text-xs">Médecin prescripteur</span>
-            <span className="text-muted-foreground text-xs">{formatDate(request.requested_at)}</span>
+            <span className="text-lg font-bold tracking-wide text-teal-900 uppercase">
+              Demande d&apos;analyses
+            </span>
+            <span className="text-xs font-medium">N° {request.request_number}</span>
+            <span className="text-muted-foreground text-xs">
+              {formatDate(request.requested_at)}
+            </span>
           </div>
         </header>
 
-        <section className="grid gap-1">
-          <span className="text-muted-foreground text-xs">Patient</span>
-          <span className="font-medium">
-            {patient ? `${patient.first_name} ${patient.last_name}` : "Patient"}
-          </span>
-          {patient ? (
-            <span className="text-muted-foreground text-xs">
-              {patient.patient_number}
-              {patient.date_of_birth ? ` · né(e) le ${formatDate(patient.date_of_birth)}` : ""}
-              {patient.sex
-                ? ` · ${patient.sex === "M" ? "Homme" : patient.sex === "F" ? "Femme" : "—"}`
-                : ""}
-            </span>
-          ) : null}
-        </section>
-
-        {request.priority === "urgent" ? (
-          <p className="text-destructive font-medium">Priorité : urgent</p>
+        {request.status === "cancelled" ? (
+          <div className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-800">
+            <span className="font-semibold">Demande annulée</span>
+            {request.cancel_reason ? ` — ${request.cancel_reason}` : ""}
+          </div>
         ) : null}
 
-        <section className="grid gap-3">
-          <h2 className="font-semibold">Examens demandés</h2>
-          <table className="w-full border-collapse text-left">
-            <thead>
-              <tr className="border-b">
-                <th className="w-10 py-2 pr-2 font-medium">N°</th>
-                <th className="py-2 pr-2 font-medium">Examen</th>
-                <th className="py-2 font-medium">Précisions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {exams.map((exam, index) => (
-                <tr key={`${exam.name}-${index}`} className="border-b align-top">
-                  <td className="py-2 pr-2 tabular-nums">{index + 1}</td>
-                  <td className="py-2 pr-2">{exam.name}</td>
-                  <td className="py-2">{exam.notes ?? "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <section className="grid gap-3 sm:grid-cols-[1fr_auto]">
+          <div className="grid gap-0.5">
+            <span className="text-muted-foreground text-[10px] font-semibold tracking-wider uppercase">
+              Patient
+            </span>
+            <span className="text-sm font-semibold">
+              {patient ? `${patient.first_name} ${patient.last_name}` : "Patient non renseigné"}
+            </span>
+            {patient ? (
+              <span className="text-muted-foreground text-xs">
+                {[
+                  `Dossier ${patient.patient_number}`,
+                  patient.date_of_birth
+                    ? `Né(e) le ${formatDate(patient.date_of_birth)}`
+                    : null,
+                  patient.sex === "M" ? "Homme" : patient.sex === "F" ? "Femme" : null,
+                  patient.phone ? `Tél. : ${patient.phone}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            ) : null}
+          </div>
+          <div className="grid gap-0.5 sm:text-right">
+            <span className="text-muted-foreground text-[10px] font-semibold tracking-wider uppercase">
+              Médecin prescripteur
+            </span>
+            <span className="text-sm font-semibold">{doctorName}</span>
+            <span className="text-xs">
+              Priorité :{" "}
+              <span
+                className={
+                  request.priority === "urgent"
+                    ? "font-semibold text-red-700 uppercase"
+                    : "font-medium"
+                }
+              >
+                {request.priority === "urgent" ? "Urgente" : "Normale"}
+              </span>
+            </span>
+          </div>
         </section>
 
         {request.clinical_notes ? (
           <section className="grid gap-1">
-            <h2 className="font-semibold">Renseignements cliniques</h2>
-            <p className="whitespace-pre-line">{request.clinical_notes}</p>
+            <h2 className="text-xs font-bold tracking-wider text-teal-900 uppercase">
+              Renseignements cliniques
+            </h2>
+            <p className="text-sm whitespace-pre-line">{request.clinical_notes}</p>
           </section>
         ) : null}
 
-        <footer className="grid gap-2 border-t pt-6">
-          <span className="text-muted-foreground text-xs">Demande n° {request.request_number}</span>
-          <div className="mt-8 grid gap-1">
-            <span className="text-muted-foreground text-xs">Signature et cachet du médecin</span>
-            <span className="h-16" />
+        <section className="grid gap-2">
+          <h2 className="text-xs font-bold tracking-wider text-teal-900 uppercase">
+            Examens demandés
+          </h2>
+          {exams.length === 0 ? (
+            <p className="text-muted-foreground text-sm">Aucun examen renseigné.</p>
+          ) : (
+            <ol className="grid gap-0">
+              {exams.map((exam, index) => (
+                <li
+                  key={`${exam.name}-${index}`}
+                  className="grid grid-cols-[1.5rem_1fr] gap-2 border-b border-neutral-200 py-2 first:pt-0 last:border-b-0"
+                >
+                  <span className="text-sm font-semibold text-teal-900 tabular-nums">
+                    {index + 1}.
+                  </span>
+                  <div className="grid gap-0.5">
+                    <span className="font-semibold">{exam.name}</span>
+                    {exam.notes ? (
+                      <span className="text-muted-foreground text-xs">
+                        Précisions : {exam.notes}
+                      </span>
+                    ) : null}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+
+        {request.sample_instructions ? (
+          <section className="grid gap-1">
+            <h2 className="text-xs font-bold tracking-wider text-teal-900 uppercase">
+              Instructions de prélèvement
+            </h2>
+            <p className="text-sm whitespace-pre-line">{request.sample_instructions}</p>
+          </section>
+        ) : null}
+
+        <footer className="grid gap-1 border-t pt-5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <span className="text-muted-foreground text-[11px]">
+              Demande n° {request.request_number} · {LAB_REQUEST_STATUS_LABEL[request.status]}
+            </span>
+            <div className="grid min-w-56 gap-1 text-right">
+              <span className="text-muted-foreground text-[11px]">
+                Signature et cachet du médecin
+              </span>
+              <span className="text-sm font-semibold">{doctorName}</span>
+              <span className="h-12" />
+            </div>
           </div>
         </footer>
-      </CardContent>
-    </Card>
+      </div>
+    </article>
   );
 }

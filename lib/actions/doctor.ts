@@ -66,6 +66,12 @@ function revalidateDoctor(extra: string[] = []) {
     "/medecin",
     "/medecin/agenda",
     "/medecin/patients",
+    "/medecin/rendez-vous",
+    "/medecin/file-attente",
+    "/medecin/consultations",
+    "/medecin/ordonnances",
+    "/medecin/analyses",
+    "/medecin/historique",
     ...extra,
   ]) {
     revalidatePath(path);
@@ -105,6 +111,59 @@ export async function updateAppointmentStatusFormAction(formData: FormData): Pro
 
   revalidateDoctor();
   redirect(redirectTo);
+}
+
+export async function takeChargeFormAction(formData: FormData): Promise<void> {
+  const appointmentId = read(formData, "appointmentId");
+  const redirectTo = read(formData, "redirectTo") || "/medecin";
+
+  if (!appointmentId) {
+    redirectWithError(redirectTo, "Rendez-vous invalide.");
+  }
+
+  await requireDoctorOrError(redirectTo);
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("take_appointment_charge", {
+    p_appointment_id: appointmentId,
+  });
+
+  if (error || !data) {
+    redirectWithError(redirectTo, error?.message ?? "Prise en charge impossible.");
+  }
+
+  revalidateDoctor([
+    `/medecin/rendez-vous/${appointmentId}`,
+    `/medecin/consultations/${data.id}`,
+  ]);
+  redirect(`/medecin/consultations/${data.id}`);
+}
+
+export async function transferChargeFormAction(formData: FormData): Promise<void> {
+  const appointmentId = read(formData, "appointmentId");
+  const newDoctorId = read(formData, "newDoctorId");
+  const reason = read(formData, "reason");
+  const redirectTo = read(formData, "redirectTo") || "/medecin";
+
+  if (!appointmentId || !newDoctorId) {
+    redirectWithError(redirectTo, "Informations de transfert incomplètes.");
+  }
+
+  await requireDoctorOrError(redirectTo);
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("transfer_appointment_charge", {
+    p_appointment_id: appointmentId,
+    p_new_doctor_id: newDoctorId,
+    p_reason: reason || null,
+  });
+
+  if (error) {
+    redirectWithError(redirectTo, error.message);
+  }
+
+  revalidateDoctor([`/medecin/rendez-vous/${appointmentId}`]);
+  redirect(`${redirectTo}?transfere=1`);
 }
 
 export async function startConsultationFormAction(formData: FormData): Promise<void> {
@@ -251,8 +310,9 @@ export async function addDiagnosisFormAction(formData: FormData): Promise<void> 
     redirectWithError(redirectTo, firstError(toFieldErrors(parsed.error)));
   }
 
-  const { doctor } = await requireDoctorOrError(redirectTo);
+  const { session, doctor } = await requireDoctorOrError(redirectTo);
   const supabase = await createClient();
+  const canOverride = session.permissions.includes("consultations.override");
 
   const { data: consultation } = await supabase
     .from("medical_consultations")
@@ -260,7 +320,7 @@ export async function addDiagnosisFormAction(formData: FormData): Promise<void> 
     .eq("id", consultationId)
     .maybeSingle();
 
-  if (!consultation || consultation.doctor_id !== doctor.id) {
+  if (!consultation || (consultation.doctor_id !== doctor.id && !canOverride)) {
     redirectWithError(redirectTo, "Consultation introuvable.");
   }
 
@@ -289,9 +349,23 @@ export async function deleteDiagnosisFormAction(formData: FormData): Promise<voi
   const consultationId = read(formData, "consultationId");
   const diagnosisId = read(formData, "diagnosisId");
   const redirectTo = `/medecin/consultations/${consultationId}`;
-  await requireDoctorOrError(redirectTo);
+  const { session, doctor } = await requireDoctorOrError(redirectTo);
 
   const supabase = await createClient();
+  const canOverride = session.permissions.includes("consultations.override");
+  const { data: consultation } = await supabase
+    .from("medical_consultations")
+    .select("id, doctor_id, status")
+    .eq("id", consultationId)
+    .maybeSingle();
+
+  if (!consultation || (consultation.doctor_id !== doctor.id && !canOverride)) {
+    redirectWithError(redirectTo, "Consultation introuvable.");
+  }
+  if (consultation.status === "finalized") {
+    redirectWithError(redirectTo, "Amendez la consultation avant de modifier les diagnostics.");
+  }
+
   const { error } = await supabase.from("diagnoses").delete().eq("id", diagnosisId);
   if (error) {
     redirectWithError(redirectTo, error.message);
@@ -427,17 +501,36 @@ export async function createPrescriptionFormAction(formData: FormData): Promise<
   await requireDoctorOrError(redirectTo);
 
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("create_prescription", {
+  const { data: saved, error: saveError } = await supabase.rpc("save_prescription_draft", {
+    p_prescription_id: null,
     p_consultation_id: parsed.data.consultationId,
-    p_items: parsed.data.items,
+    p_general_instructions: null,
+    p_items: parsed.data.items.map((item) => ({
+      medication_name: item.medicationName,
+      dosage: item.dosage ? item.dosage : null,
+      frequency: item.frequency ? item.frequency : null,
+      duration: item.duration ? item.duration : null,
+      instructions: item.instructions ? item.instructions : null,
+    })),
   });
 
-  if (error) {
-    redirectWithError(redirectTo, error.message);
+  if (saveError || !saved) {
+    redirectWithError(redirectTo, saveError?.message ?? "Impossible d'enregistrer l'ordonnance.");
   }
 
-  revalidateDoctor([redirectTo]);
-  redirect(`/medecin/ordonnances/${data.id}`);
+  const { data: issued, error: issueError } = await supabase.rpc("issue_prescription", {
+    p_prescription_id: saved.id,
+  });
+
+  if (issueError || !issued) {
+    redirectWithError(
+      `/medecin/ordonnances/${saved.id}`,
+      issueError?.message ?? "Impossible d'émettre l'ordonnance.",
+    );
+  }
+
+  revalidateDoctor([redirectTo, `/medecin/ordonnances/${saved.id}`]);
+  redirect(`/medecin/ordonnances/${saved.id}`);
 }
 
 export async function saveScheduleFormAction(formData: FormData): Promise<void> {

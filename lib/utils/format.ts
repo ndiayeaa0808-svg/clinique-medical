@@ -2,6 +2,25 @@ const XOF_FORMATTER = new Intl.NumberFormat("fr-FR", {
   maximumFractionDigits: 0,
 });
 
+export function calculateAge(
+  dateOfBirth: string | null | undefined,
+  referenceDate: Date = new Date(),
+): number | null {
+  if (!dateOfBirth) {
+    return null;
+  }
+  const birth = new Date(dateOfBirth);
+  if (Number.isNaN(birth.getTime())) {
+    return null;
+  }
+  let age = referenceDate.getFullYear() - birth.getFullYear();
+  const monthDiff = referenceDate.getMonth() - birth.getMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && referenceDate.getDate() < birth.getDate())) {
+    age -= 1;
+  }
+  return Math.max(0, age);
+}
+
 const DATE_FORMATTER = new Intl.DateTimeFormat("fr-FR", {
   day: "numeric",
   month: "long",

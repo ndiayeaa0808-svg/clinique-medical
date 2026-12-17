@@ -4,9 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { getSessionContext } from "@/lib/auth/session";
-import { getCurrentDoctor } from "@/lib/services/doctor";
 import { createClient } from "@/lib/supabase/server";
-import type { LabExam, LabRequestPriority } from "@/types/database";
+import { labRequestSchema } from "@/lib/validations/doctor";
 
 function read(formData: FormData, key: string): string {
   const value = formData.get(key);
@@ -19,90 +18,86 @@ function redirectWithError(path: string, message: string): never {
   redirect(`${target.pathname}${target.search}`);
 }
 
-const MAX_EXAMS = 20;
+function revalidateLab(extra: string[] = []) {
+  for (const path of [
+    "/medecin",
+    "/medecin/consultations",
+    "/medecin/analyses",
+    "/reception/analyses",
+    "/medecin/patients",
+    "/reception/patients",
+    ...extra,
+  ]) {
+    revalidatePath(path);
+  }
+}
 
 export async function createLabRequestFormAction(formData: FormData): Promise<void> {
   const consultationId = read(formData, "consultationId");
-  const fallback = `/medecin/consultations/${consultationId}`;
-  const priority = (read(formData, "priority") || "normal") as LabRequestPriority;
-  const clinicalNotes = read(formData, "clinicalNotes").trim().slice(0, 2000);
+  const fallback = consultationId ? `/medecin/consultations/${consultationId}` : "/medecin";
 
-  if (!consultationId) {
-    redirectWithError("/medecin", "Consultation introuvable.");
-  }
+  const names = formData
+    .getAll("examName")
+    .map((value) => (typeof value === "string" ? value.trim() : ""));
+  const notes = formData
+    .getAll("examNotes")
+    .map((value) => (typeof value === "string" ? value.trim() : ""));
 
-  const names = formData.getAll("examName").map((value) => (typeof value === "string" ? value.trim() : ""));
-  const notes = formData.getAll("examNotes").map((value) => (typeof value === "string" ? value.trim() : ""));
+  const exams = names
+    .map((name, index) => ({
+      name,
+      notes: notes[index] ?? "",
+    }))
+    .filter((exam) => exam.name.length > 0);
 
-  const exams: LabExam[] = [];
-  for (let index = 0; index < names.length; index += 1) {
-    const name = names[index] ?? "";
-    if (!name) {
-      continue;
-    }
-    exams.push({
-      name: name.slice(0, 200),
-      notes: notes[index] ? notes[index].slice(0, 300) : null,
-    });
-    if (exams.length >= MAX_EXAMS) {
-      break;
-    }
-  }
+  const parsed = labRequestSchema.safeParse({
+    consultationId,
+    requestId: read(formData, "requestId"),
+    priority: read(formData, "priority") || "normal",
+    clinicalNotes: read(formData, "clinicalNotes"),
+    sampleInstructions: read(formData, "sampleInstructions"),
+    exams,
+  });
 
-  if (exams.length === 0) {
-    redirectWithError(fallback, "Indiquez au moins un examen à réaliser.");
-  }
-  if (priority !== "normal" && priority !== "urgent") {
-    redirectWithError(fallback, "Priorité invalide.");
+  if (!parsed.success) {
+    redirectWithError(fallback, parsed.error.issues[0]?.message ?? "Données invalides.");
   }
 
   const session = await getSessionContext();
   if (!session || !session.permissions.includes("lab_requests.create")) {
     redirectWithError(fallback, "Accès refusé : autorisation insuffisante.");
   }
-  if (!session.profile.clinic_id) {
-    redirectWithError(fallback, "Votre compte n'est rattaché à aucune clinique.");
-  }
-
-  const doctor = await getCurrentDoctor();
-  if (!doctor) {
-    redirectWithError(fallback, "Profil médecin introuvable.");
-  }
 
   const supabase = await createClient();
-  const { data: consultation } = await supabase
-    .from("medical_consultations")
-    .select("id, patient_id, doctor_id, status")
-    .eq("id", consultationId)
-    .maybeSingle();
+  const { data: saved, error: saveError } = await supabase.rpc("save_lab_request_draft", {
+    p_request_id: parsed.data.requestId ? parsed.data.requestId : null,
+    p_consultation_id: parsed.data.consultationId,
+    p_priority: parsed.data.priority,
+    p_clinical_notes: parsed.data.clinicalNotes ? parsed.data.clinicalNotes : null,
+    p_sample_instructions: parsed.data.sampleInstructions
+      ? parsed.data.sampleInstructions
+      : null,
+    p_exams: parsed.data.exams.map((exam) => ({
+      name: exam.name,
+      notes: exam.notes ? exam.notes : null,
+    })),
+  });
 
-  if (!consultation || consultation.doctor_id !== doctor.id) {
-    redirectWithError(fallback, "Consultation introuvable.");
-  }
-  if (consultation.status !== "finalized" && consultation.status !== "amended") {
-    redirectWithError(fallback, "Finalisez la consultation avant d'émettre une demande d'analyses.");
-  }
-
-  const { data: created, error } = await supabase
-    .from("lab_requests")
-    .insert({
-      clinic_id: session.profile.clinic_id,
-      patient_id: consultation.patient_id,
-      doctor_id: doctor.id,
-      consultation_id: consultation.id,
-      priority,
-      clinical_notes: clinicalNotes.length > 0 ? clinicalNotes : null,
-      exams,
-      created_by: session.user.id,
-    })
-    .select("id")
-    .single();
-
-  if (error || !created) {
-    redirectWithError(fallback, error?.message ?? "Impossible d'enregistrer la demande.");
+  if (saveError || !saved) {
+    redirectWithError(fallback, saveError?.message ?? "Impossible d'enregistrer la demande.");
   }
 
-  revalidatePath(fallback);
-  revalidatePath("/medecin/analyses");
-  redirect(`/medecin/analyses/${created.id}`);
+  const { data: submitted, error: submitError } = await supabase.rpc("submit_lab_request", {
+    p_request_id: saved.id,
+  });
+
+  if (submitError || !submitted) {
+    redirectWithError(
+      `/medecin/analyses/${saved.id}`,
+      submitError?.message ?? "Impossible de transmettre la demande.",
+    );
+  }
+
+  revalidateLab([fallback, `/medecin/analyses/${saved.id}`]);
+  redirect(`/medecin/analyses/${saved.id}`);
 }

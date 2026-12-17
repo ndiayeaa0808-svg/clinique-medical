@@ -46,7 +46,11 @@ export const createPatientSchema = z
 export const staffBookAppointmentSchema = z.object({
   patientId: z.string().regex(uuidPattern, "Patient invalide"),
   serviceId: z.string().regex(uuidPattern, "Prestation invalide"),
-  doctorId: z.string().regex(uuidPattern, "Praticien invalide"),
+  doctorId: z
+    .string()
+    .regex(uuidPattern, "Praticien invalide")
+    .optional()
+    .or(z.literal("")),
   startsAt: z
     .string()
     .min(1, "Créneau requis")

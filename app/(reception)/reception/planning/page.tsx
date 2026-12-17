@@ -131,7 +131,11 @@ export default async function ReceptionPlanningPage({
                       ) : null}
                     </span>
                     <span className="text-muted-foreground text-xs">
-                      {entry.doctorName ?? "Praticien"}
+                      {entry.responsibleDoctorName
+                        ? `Pris en charge par ${entry.responsibleDoctorName}`
+                        : entry.doctorName
+                          ? `Prévu avec ${entry.doctorName}`
+                          : "Aucun médecin désigné"}
                       {entry.specialtyName ? ` · ${entry.specialtyName}` : ""}
                       {entry.serviceName ? ` · ${entry.serviceName}` : ""}
                     </span>

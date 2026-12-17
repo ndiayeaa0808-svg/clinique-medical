@@ -67,17 +67,79 @@ export const diagnosisSchema = z.object({
   type: z.enum(["primary", "secondary"]),
 });
 
-const prescriptionItemSchema = z.object({
+export const prescriptionItemSchema = z.object({
+  catalogMedicationId: z.string().trim().optional().or(z.literal("")),
   medicationName: z.string().trim().min(1, "Médicament requis").max(200, "Nom trop long"),
-  dosage: z.string().trim().min(1, "Dosage requis").max(200, "Dosage trop long"),
-  frequency: z.string().trim().min(1, "Fréquence requise").max(200, "Fréquence trop longue"),
-  duration: z.string().trim().min(1, "Durée requise").max(200, "Durée trop longue"),
+  presentation: optionalText(300, "Présentation trop longue"),
+  dosage: optionalText(200, "Dosage trop long"),
+  form: optionalText(100, "Forme trop longue"),
+  route: optionalText(100, "Voie trop longue"),
+  frequency: optionalText(200, "Fréquence trop longue"),
+  duration: optionalText(200, "Durée trop longue"),
+  quantity: optionalText(100, "Quantité trop longue"),
   instructions: optionalText(500, "Instructions trop longues"),
 });
 
 export const prescriptionSchema = z.object({
+  prescriptionId: uuidField.optional().or(z.literal("")),
   consultationId: uuidField,
-  items: z.array(prescriptionItemSchema).min(1, "Ajoutez au moins un médicament").max(30),
+  generalInstructions: optionalText(4000, "Instructions générales trop longues"),
+  items: z
+    .array(prescriptionItemSchema)
+    .min(1, "Ajoutez au moins un médicament")
+    .max(30, "30 médicaments maximum"),
+});
+
+export const prescriptionIdSchema = z.object({
+  prescriptionId: uuidField,
+});
+
+export const cancelPrescriptionSchema = z.object({
+  prescriptionId: uuidField,
+  reason: z
+    .string()
+    .trim()
+    .min(3, "Indiquez le motif d'annulation")
+    .max(500, "Motif trop long"),
+});
+
+export const labExamSchema = z.object({
+  name: z.string().trim().min(1, "Examen requis").max(200, "Nom d'examen trop long"),
+  notes: optionalText(300, "Précisions trop longues"),
+});
+
+export const labRequestSchema = z.object({
+  requestId: uuidField.optional().or(z.literal("")),
+  consultationId: uuidField,
+  priority: z.enum(["normal", "urgent"]),
+  clinicalNotes: optionalText(4000, "Renseignements cliniques trop longs"),
+  sampleInstructions: optionalText(2000, "Instructions de prélèvement trop longues"),
+  exams: z
+    .array(labExamSchema)
+    .min(1, "Ajoutez au moins un examen")
+    .max(30, "30 examens maximum"),
+  intent: z.enum(["save", "submit"]).optional(),
+});
+
+export const labRequestIdSchema = z.object({
+  requestId: uuidField,
+});
+
+export const labStatusUpdateSchema = z.object({
+  requestId: uuidField,
+  status: z.enum([
+    "collected",
+    "in_progress",
+    "results_available",
+    "validated",
+    "cancelled",
+  ]),
+  note: optionalText(1000, "Note trop longue"),
+});
+
+export const labResultsSchema = z.object({
+  requestId: uuidField,
+  resultsSummary: optionalText(8000, "Synthèse des résultats trop longue"),
 });
 
 export const scheduleSchema = z

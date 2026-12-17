@@ -7,11 +7,12 @@ import { AppointmentStatusBadge } from "@/components/patient/appointment-status-
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
-  startConsultationFormAction,
+  takeChargeFormAction,
+  transferChargeFormAction,
   updateAppointmentStatusFormAction,
 } from "@/lib/actions/doctor";
 import { requirePermission } from "@/lib/auth/session";
-import { getDoctorAppointmentDetail } from "@/lib/services/doctor";
+import { getClinicDoctors, getDoctorAppointmentDetail } from "@/lib/services/doctor";
 import { formatDate, formatSlotTime } from "@/lib/utils/format";
 
 export const metadata: Metadata = {
@@ -50,15 +51,30 @@ export default async function DoctorAppointmentPage({
 }) {
   await requirePermission("appointments.view");
   const { id } = await params;
-  const detail = await getDoctorAppointmentDetail(id);
+  const [detail, doctors] = await Promise.all([
+    getDoctorAppointmentDetail(id),
+    getClinicDoctors(),
+  ]);
 
   if (!detail) {
     notFound();
   }
 
-  const { appointment, patient, serviceName, consultation, history } = detail;
+  const {
+    appointment,
+    patient,
+    serviceName,
+    consultation,
+    history,
+    doctorName,
+    responsibleDoctorName,
+    responsibilityHistory,
+  } = detail;
   const redirectTo = `/medecin/rendez-vous/${appointment.id}`;
   const isClosed = appointment.status === "cancelled" || appointment.status === "no_show";
+  const transferTargets = doctors.filter(
+    (doctor) => doctor.id !== appointment.responsible_doctor_id,
+  );
 
   return (
     <div className="grid gap-6">
@@ -126,6 +142,20 @@ export default async function DoctorAppointmentPage({
                   <span className="text-muted-foreground text-xs">Motif de consultation</span>
                   <span>{appointment.reason ?? "Non renseigné"}</span>
                 </div>
+                <dl className="grid gap-2 text-xs sm:grid-cols-2">
+                  <div>
+                    <dt className="text-muted-foreground">Médecin prévu</dt>
+                    <dd>{doctorName ?? "Aucun médecin désigné"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Prise en charge</dt>
+                    <dd>
+                      {responsibleDoctorName
+                        ? responsibleDoctorName
+                        : "En attente de prise en charge"}
+                    </dd>
+                  </div>
+                </dl>
               </>
             ) : (
               <p className="text-muted-foreground">Patient introuvable.</p>
@@ -173,12 +203,12 @@ export default async function DoctorAppointmentPage({
                   </Link>
                 </Button>
               ) : (
-                <form action={startConsultationFormAction}>
+                <form action={takeChargeFormAction}>
                   <input type="hidden" name="appointmentId" value={appointment.id} />
                   <input type="hidden" name="redirectTo" value={redirectTo} />
                   <Button type="submit" size="sm" className="w-full">
                     <ClipboardList className="size-4" />
-                    Démarrer la consultation
+                    Prendre en charge le patient
                   </Button>
                 </form>
               )
@@ -229,6 +259,86 @@ export default async function DoctorAppointmentPage({
           </CardContent>
         </Card>
       </div>
+
+      {appointment.responsible_doctor_id && !isClosed && transferTargets.length > 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Transférer la prise en charge</CardTitle>
+            <CardDescription>
+              Confiez ce patient à un confrère de la clinique. Le transfert est tracé.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form action={transferChargeFormAction} className="grid gap-3 sm:grid-cols-[1fr_2fr_auto] sm:items-end">
+              <input type="hidden" name="appointmentId" value={appointment.id} />
+              <input type="hidden" name="redirectTo" value={redirectTo} />
+              <div className="grid gap-2">
+                <label htmlFor="newDoctorId" className="text-sm font-medium">
+                  Nouveau médecin
+                </label>
+                <select
+                  id="newDoctorId"
+                  name="newDoctorId"
+                  required
+                  defaultValue=""
+                  className="border-input h-9 rounded-md border bg-transparent px-3 text-sm"
+                >
+                  <option value="" disabled>
+                    Choisir un confrère
+                  </option>
+                  {transferTargets.map((doctor) => (
+                    <option key={doctor.id} value={doctor.id}>
+                      {doctor.name}
+                      {doctor.specialtyName ? ` — ${doctor.specialtyName}` : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid gap-2">
+                <label htmlFor="transferReason" className="text-sm font-medium">
+                  Motif du transfert
+                </label>
+                <input
+                  id="transferReason"
+                  name="reason"
+                  required
+                  minLength={5}
+                  maxLength={500}
+                  placeholder="Ex. : médecin indisponible, garde confiée au confrère."
+                  className="border-input h-9 rounded-md border bg-transparent px-3 text-sm"
+                />
+              </div>
+              <Button type="submit" variant="outline">
+                Transférer
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Historique de la prise en charge</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {responsibilityHistory.length === 0 ? (
+            <p className="text-muted-foreground text-sm">
+              Aucun transfert de responsabilité enregistré.
+            </p>
+          ) : (
+            <ul className="grid gap-2 text-sm">
+              {responsibilityHistory.map((entry) => (
+                <li key={entry.id} className="flex flex-wrap items-center gap-2">
+                  <span className="text-muted-foreground w-40 text-xs">
+                    {formatDate(entry.created_at)} · {formatSlotTime(entry.created_at)}
+                  </span>
+                  <span className="text-xs">{entry.reason ?? "Transfert"}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { Bell } from "lucide-react";
 
+import { ClinicRealtimeRefresh } from "@/components/shared/clinic-realtime-refresh";
 import { DashboardChrome } from "@/components/shared/dashboard-chrome";
 import { GlobalSearch } from "@/components/shared/global-search";
 import { InstallAppButton } from "@/components/shared/install-app-button";
@@ -61,6 +62,7 @@ export async function DashboardShell({
     <>
       <SessionInactivity timeoutMinutes={30} />
       <SessionRefresh />
+      {context.role === "doctor" ? <ClinicRealtimeRefresh /> : null}
       <a
         href="#contenu"
         className="bg-primary text-primary-foreground sr-only rounded-md px-4 py-2 text-sm focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50"

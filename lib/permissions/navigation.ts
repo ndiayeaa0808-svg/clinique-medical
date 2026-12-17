@@ -74,14 +74,20 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
     { href: "/medecin", label: "Tableau de bord", icon: "dashboard", permission: "dashboard.view" },
     {
       href: "/medecin/agenda",
-      label: "Mon agenda",
+      label: "Agenda commun",
       icon: "calendar",
       permission: "appointments.view",
       badge: "todayAppointments",
     },
     {
+      href: "/medecin/rendez-vous",
+      label: "Rendez-vous",
+      icon: "calendar",
+      permission: "appointments.view",
+    },
+    {
       href: "/medecin/patients",
-      label: "Mes patients",
+      label: "Patients de la clinique",
       icon: "users",
       permission: "patients.view",
     },
@@ -248,6 +254,12 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
       permission: "catalog.view",
     },
     { href: "/admin/tarifs", label: "Tarifs", icon: "tags", permission: "catalog.view" },
+    {
+      href: "/admin/catalogues",
+      label: "Catalogues médicaux",
+      icon: "pill",
+      permission: "catalog.view",
+    },
     {
       href: "/admin/factures",
       label: "Factures et paiements",

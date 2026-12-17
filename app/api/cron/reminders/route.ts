@@ -47,7 +47,9 @@ export async function GET(request: Request) {
 
     const rows = appointments ?? [];
     const patientIds = [...new Set(rows.map((row) => row.patient_id))];
-    const doctorIds = [...new Set(rows.map((row) => row.doctor_id))];
+    const doctorIds = [
+      ...new Set(rows.map((row) => row.doctor_id).filter((id): id is string => Boolean(id))),
+    ];
 
     const [
       { data: patients },
@@ -103,7 +105,9 @@ export async function GET(request: Request) {
         continue;
       }
 
-      const doctorName = doctorNameById.get(appointment.doctor_id) ?? null;
+      const doctorName = appointment.doctor_id
+        ? (doctorNameById.get(appointment.doctor_id) ?? null)
+        : null;
       const content = buildReminderContent({
         patientFirstName: patient.first_name,
         doctorName,

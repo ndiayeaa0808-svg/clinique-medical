@@ -39,6 +39,9 @@ import { setPatientArchiveFormAction, recordHospitalizationFormAction } from "@/
 import { requirePermission } from "@/lib/auth/session";
 import {
   CONSULTATION_STATUS_LABEL,
+  LAB_REQUEST_STATUS_CLASS,
+  LAB_REQUEST_STATUS_LABEL,
+  PRESCRIPTION_STATUS_CLASS,
   PRESCRIPTION_STATUS_LABEL,
 } from "@/lib/consultations/status";
 import { getPatientInvoices } from "@/lib/services/billing";
@@ -72,12 +75,6 @@ const DOCUMENT_CATEGORY_LABEL: Record<string, string> = {
   report: "Compte rendu",
   imaging: "Imagerie",
   admin: "Administratif",
-};
-
-const LAB_STATUS_LABEL: Record<string, string> = {
-  requested: "Demandée",
-  completed: "Terminée",
-  cancelled: "Annulée",
 };
 
 function MedicalInfo({ label, value }: { label: string; value: string | null }) {
@@ -625,7 +622,9 @@ export default async function ReceptionPatientPage({
                       ) : null}
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="border-muted-foreground/30 bg-muted text-muted-foreground rounded border px-2 py-0.5 text-[11px] font-medium">
+                      <span
+                        className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium ${PRESCRIPTION_STATUS_CLASS[prescription.status]}`}
+                      >
                         {PRESCRIPTION_STATUS_LABEL[prescription.status]}
                       </span>
                       {canPrintPrescriptions ? (
@@ -665,15 +664,22 @@ export default async function ReceptionPatientPage({
                     className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
                   >
                     <div className="grid gap-0.5">
-                      <span className="text-sm font-medium">
+                      <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
                         {request.request_number}
                         {request.priority === "urgent" ? (
-                          <span className="text-destructive"> · Urgent</span>
+                          <span className="text-destructive text-xs font-semibold uppercase">
+                            Urgent
+                          </span>
                         ) : null}
+                        <span
+                          className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium ${LAB_REQUEST_STATUS_CLASS[request.status]}`}
+                        >
+                          {LAB_REQUEST_STATUS_LABEL[request.status]}
+                        </span>
                       </span>
                       <span className="text-muted-foreground text-xs">
                         {formatDateTime(request.requested_at)} ·{" "}
-                        {request.doctorName ?? "Médecin"} · {LAB_STATUS_LABEL[request.status]}
+                        {request.doctorName ?? "Médecin"}
                       </span>
                       {request.exams.length > 0 ? (
                         <span className="text-muted-foreground text-xs">
