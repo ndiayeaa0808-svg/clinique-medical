@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { ExternalLink, Settings } from "lucide-react";
 import Link from "next/link";
+import { Settings } from "lucide-react";
 
 import { FormAlert } from "@/components/auth/form-alert";
 import { ClinicPinForm } from "@/components/admin/clinic-pin-form";
@@ -31,22 +31,14 @@ export default async function AdminSettingsPage({
 
   return (
     <div className="grid gap-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="grid gap-1">
-          <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
-            <Settings className="text-primary size-5" />
-            Paramètres de la clinique
-          </h1>
-          <p className="text-muted-foreground text-sm">
-            Coordonnées, identité visuelle et devise utilisées sur le site et les documents.
-          </p>
-        </div>
-        <Button asChild size="sm" variant="outline">
-          <Link href="/contact" target="_blank">
-            Voir la page contact
-            <ExternalLink className="size-4" />
-          </Link>
-        </Button>
+      <div className="grid gap-1">
+        <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
+          <Settings className="text-primary size-5" />
+          Paramètres de la clinique
+        </h1>
+        <p className="text-muted-foreground text-sm">
+          Coordonnées, identité visuelle et devise utilisées sur le site et les documents.
+        </p>
       </div>
 
       {query.maj ? (

@@ -68,6 +68,12 @@ const SECTION_LABELS: Record<string, string> = {
   Médecin: "Espace médecin",
 };
 
+const SECTION_TAB_LABELS: Record<string, string> = {
+  Administration: "Admin",
+  Réception: "Réception",
+  Médecin: "Médecin",
+};
+
 const OPEN_MENUS_STORAGE_KEY = "cm-sidebar-open-menus";
 const OPEN_MENUS_CHANGE_EVENT = "cm-sidebar-open-menus-change";
 
@@ -174,6 +180,10 @@ export function SidebarNav({
     [storedOpenMenus, localOpenMenus],
   );
   const [tooltip, setTooltip] = useState<TooltipState>(null);
+  const [selectedWorkspace, setSelectedWorkspace] = useState<{
+    section: string;
+    pathname: string;
+  } | null>(null);
 
   const hrefs = collectHrefs(items);
   const activeHref = hrefs.reduce<string | null>((best, href) => {
@@ -224,16 +234,71 @@ export function SidebarNav({
     }
   }
 
+  const showWorkspaceTabs = groups.length > 1 && !collapsed;
+  const pathnameGroup = groups.find(
+    (group) =>
+      activeHref !== null &&
+      group.items.some(
+        (item) =>
+          item.href === activeHref ||
+          (item.children ?? []).some((child) => child.href === activeHref),
+      ),
+  );
+  const activeSection =
+    (selectedWorkspace && selectedWorkspace.pathname === pathname
+      ? selectedWorkspace.section
+      : undefined) ??
+    pathnameGroup?.section ??
+    groups.find((group) => group.section)?.section;
+  const visibleGroups = showWorkspaceTabs
+    ? groups.filter((group) => group.section === activeSection)
+    : groups;
+
   return (
     <>
       <nav aria-label={label} className="flex flex-col gap-0.5">
-        {groups.map((group, index) => (
+        {showWorkspaceTabs ? (
+          <div className="mb-2 grid gap-1">
+            <p className="text-muted-foreground px-1 text-[11px] font-semibold tracking-wider uppercase">
+              Espace de travail
+            </p>
+            <div
+              role="tablist"
+              aria-label="Choisir un espace de travail"
+              className="bg-muted/60 grid grid-cols-3 gap-1 rounded-lg p-1"
+            >
+              {groups.map((group) =>
+                group.section ? (
+                  <button
+                    key={group.section}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeSection === group.section}
+                    title={SECTION_LABELS[group.section] ?? group.section}
+                    onClick={() =>
+                      setSelectedWorkspace({ section: group.section as string, pathname })
+                    }
+                    className={cn(
+                      "rounded-md px-1.5 py-1.5 text-xs font-medium transition-colors",
+                      activeSection === group.section
+                        ? "bg-background text-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {SECTION_TAB_LABELS[group.section] ?? group.section}
+                  </button>
+                ) : null,
+              )}
+            </div>
+          </div>
+        ) : null}
+        {visibleGroups.map((group, index) => (
           <div
             key={group.section ?? `group-${index}`}
             className={cn("flex flex-col gap-0.5", index > 0 && "mt-2")}
           >
             {index > 0 ? <div className="bg-border mx-2 mb-1.5 h-px" aria-hidden="true" /> : null}
-            {group.section ? (
+            {group.section && !showWorkspaceTabs ? (
               <p
                 className={cn(
                   "text-muted-foreground px-3 pt-1 pb-1.5 text-[11px] font-semibold tracking-wider uppercase",

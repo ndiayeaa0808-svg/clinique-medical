@@ -12,7 +12,7 @@ import type {
 export const FALLBACK_CLINIC: ClinicSettingsRow = {
   id: "00000000-0000-0000-0000-000000000000",
   clinic_id: null,
-  name: "[NOM_CLINIQUE]",
+  name: "Clinique Médicale",
   legal_name: null,
   address: "[ADRESSE]",
   city: "Dakar",

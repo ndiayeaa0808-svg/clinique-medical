@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ClipboardList, Plus } from "lucide-react";
 
+import { DoctorProfileRequired } from "@/components/doctor/doctor-profile-required";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requirePermission } from "@/lib/auth/session";
@@ -27,14 +28,11 @@ export default async function DoctorLabRequestsPage() {
 
   if (!doctor) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Profil médecin incomplet</CardTitle>
-          <CardDescription>
-            Contactez l&apos;administration pour activer votre profil.
-          </CardDescription>
-        </CardHeader>
-      </Card>
+      <DoctorProfileRequired
+        title="Demandes d'analyses"
+        description="Suivez les demandes de la clinique : prélèvement, résultats du laboratoire et validation."
+        icon={ClipboardList}
+      />
     );
   }
 

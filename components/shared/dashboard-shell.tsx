@@ -7,7 +7,7 @@ import { DashboardChrome } from "@/components/shared/dashboard-chrome";
 import { GlobalSearch } from "@/components/shared/global-search";
 import { InstallAppButton } from "@/components/shared/install-app-button";
 import { NotificationBell } from "@/components/shared/notification-bell";
-import { SessionInactivity } from "@/components/shared/session-inactivity";
+import { SessionKeepAlive } from "@/components/shared/session-keepalive";
 import { SessionRefresh } from "@/components/shared/session-refresh";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { Button } from "@/components/ui/button";
@@ -26,8 +26,12 @@ export async function DashboardShell({
   context: SessionContext;
   children: React.ReactNode;
 }) {
-  const items = navForRole(context.role, context.permissions);
-  const doctor = context.role === "doctor" ? await getCurrentDoctor() : null;
+  const doctor =
+    context.role === "doctor" || context.role === "admin" ? await getCurrentDoctor() : null;
+  const items = navForRole(context.role, context.permissions, {
+    hasDoctorProfile:
+      context.role === "doctor" || context.role === "admin" ? Boolean(doctor) : undefined,
+  });
   const [clinic, badges] = await Promise.all([
     getClinicSettings(),
     getSidebarBadges(context, doctor?.id ?? null),
@@ -42,7 +46,7 @@ export async function DashboardShell({
   const headerActions = (
     <>
       <GlobalSearch role={context.role} />
-      <InstallAppButton />
+      <InstallAppButton compact />
       <ThemeToggle />
       <Suspense
         fallback={
@@ -60,7 +64,7 @@ export async function DashboardShell({
 
   return (
     <>
-      <SessionInactivity timeoutMinutes={30} />
+      <SessionKeepAlive />
       <SessionRefresh />
       {context.role === "doctor" ? <ClinicRealtimeRefresh /> : null}
       <a

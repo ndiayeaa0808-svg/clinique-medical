@@ -56,7 +56,13 @@ function subscribeToDisplayMode(callback: () => void): () => void {
   return () => queries.forEach((query) => query.removeEventListener("change", callback));
 }
 
-export function InstallAppButton({ className }: { className?: string }) {
+export function InstallAppButton({
+  className,
+  compact = false,
+}: {
+  className?: string;
+  compact?: boolean;
+}) {
   const hydrated = useSyncExternalStore(subscribe, () => true, () => false);
   const standalone = useSyncExternalStore(subscribeToDisplayMode, getStandaloneState, () => false);
   const [promptEvent, setPromptEvent] = useState<BeforeInstallPromptEvent | null>(null);
@@ -151,16 +157,16 @@ export function InstallAppButton({ className }: { className?: string }) {
     <>
       <Button
         type="button"
-        variant="outline"
-        size="sm"
+        variant={compact ? "ghost" : "outline"}
+        size={compact ? "icon" : "sm"}
         onClick={install}
         aria-label="Installer l'application"
         aria-haspopup="dialog"
         title="Installer l'application sur votre téléphone ou votre ordinateur"
-        className={cn("gap-2", className)}
+        className={compact ? className : cn("gap-2", className)}
       >
         <Download className="size-4" aria-hidden="true" />
-        <span>Installer l&apos;application</span>
+        {compact ? null : <span>Installer l&apos;application</span>}
       </Button>
 
       {showHelp ? (

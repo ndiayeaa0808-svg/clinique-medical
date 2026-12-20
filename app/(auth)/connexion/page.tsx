@@ -17,7 +17,6 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
   const params = await searchParams;
   const next = typeof params.next === "string" ? params.next : undefined;
   const passwordReset = params.reset === "success";
-  const sessionExpired = params.expire === "1";
   const linkError = params.error === "auth";
 
   return (
@@ -37,12 +36,6 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
           <FormAlert
             variant="success"
             message="Votre mot de passe a été mis à jour. Vous pouvez maintenant vous connecter."
-          />
-        ) : null}
-        {sessionExpired ? (
-          <FormAlert
-            variant="error"
-            message="Votre session a expiré après une période d'inactivité. Reconnectez-vous."
           />
         ) : null}
         {linkError ? (

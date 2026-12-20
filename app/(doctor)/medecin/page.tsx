@@ -31,13 +31,19 @@ export default async function DoctorDashboardPage() {
       <div className="grid gap-6">
         <h1 className="text-2xl font-semibold tracking-tight">{greeting}</h1>
         <Card>
-          <CardHeader>
-            <CardTitle>Profil médecin incomplet</CardTitle>
-            <CardDescription>
-              Votre compte possède le rôle médecin mais aucun profil praticien actif n&apos;est
-              configuré. Contactez l&apos;administration.
-            </CardDescription>
-          </CardHeader>
+          <CardContent className="flex flex-col items-center gap-3 px-6 py-10 text-center">
+            <span className="bg-primary/10 text-primary flex size-12 items-center justify-center rounded-full">
+              <Stethoscope className="size-6" />
+            </span>
+            <div className="grid max-w-md gap-1">
+              <p className="text-base font-semibold">Profil médecin incomplet</p>
+              <p className="text-muted-foreground text-sm">
+                Votre compte possède le rôle médecin, mais aucune fiche praticien active n&apos;est
+                configurée. Contactez l&apos;administration de la clinique pour activer votre accès
+                aux patients et aux dossiers.
+              </p>
+            </div>
+          </CardContent>
         </Card>
       </div>
     );

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 
 import { Providers } from "@/components/providers";
 import { publicEnv } from "@/lib/env";
+import { getClinicSettings } from "@/lib/services/public";
 
 import "./globals.css";
 
@@ -27,52 +28,57 @@ const APPLE_SPLASH_SCREENS = [
   { width: 1024, height: 1366, ratio: 2 },
 ] as const;
 
-export const metadata: Metadata = {
-  metadataBase: new URL(publicEnv.appUrl),
-  applicationName: "Clinique Médicale",
-  title: {
-    default: "[NOM_CLINIQUE] — Gestion médicale",
-    template: "%s | [NOM_CLINIQUE]",
-  },
-  description:
-    "Plateforme de gestion médicale : rendez-vous, dossiers patients, consultations et facturation.",
-  openGraph: {
-    type: "website",
-    locale: "fr_SN",
-    siteName: "[NOM_CLINIQUE]",
-    title: "[NOM_CLINIQUE] — Gestion médicale",
+export async function generateMetadata(): Promise<Metadata> {
+  const clinic = await getClinicSettings();
+  const clinicName = clinic.name?.trim() || "Clinique Médicale";
+
+  return {
+    metadataBase: new URL(publicEnv.appUrl),
+    applicationName: clinicName,
+    title: {
+      default: `${clinicName} — Gestion médicale`,
+      template: `%s | ${clinicName}`,
+    },
     description:
-      "Rendez-vous en ligne, suivi médical et documents sécurisés au sein d'une clinique à Dakar.",
-  },
-  twitter: {
-    card: "summary_large_image",
-  },
-  icons: {
-    icon: [
-      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
-      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
-      { url: "/icon.svg", type: "image/svg+xml" },
-    ],
-    apple: [
-      { url: "/icons/apple-touch-icon-180.png", sizes: "180x180", type: "image/png" },
-      { url: "/icons/apple-touch-icon-167.png", sizes: "167x167", type: "image/png" },
-      { url: "/icons/apple-touch-icon-152.png", sizes: "152x152", type: "image/png" },
-      { url: "/icons/apple-touch-icon-120.png", sizes: "120x120", type: "image/png" },
-    ],
-  },
-  appleWebApp: {
-    capable: true,
-    title: "Clinique Médicale",
-    statusBarStyle: "default",
-    startupImage: APPLE_SPLASH_SCREENS.map(({ width, height, ratio }) => ({
-      url: `/icons/splash/splash-${width}x${height}@${ratio}x.png`,
-      media: `(device-width: ${width}px) and (device-height: ${height}px) and (-webkit-device-pixel-ratio: ${ratio}) and (orientation: portrait)`,
-    })),
-  },
-  other: {
-    "apple-mobile-web-app-capable": "yes",
-  },
-};
+      "Plateforme de gestion médicale : rendez-vous, dossiers patients, consultations et facturation.",
+    openGraph: {
+      type: "website",
+      locale: "fr_SN",
+      siteName: clinicName,
+      title: `${clinicName} — Gestion médicale`,
+      description:
+        "Rendez-vous en ligne, suivi médical et documents sécurisés au sein d'une clinique à Dakar.",
+    },
+    twitter: {
+      card: "summary_large_image",
+    },
+    icons: {
+      icon: [
+        { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+        { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+        { url: "/icon.svg", type: "image/svg+xml" },
+      ],
+      apple: [
+        { url: "/icons/apple-touch-icon-180.png", sizes: "180x180", type: "image/png" },
+        { url: "/icons/apple-touch-icon-167.png", sizes: "167x167", type: "image/png" },
+        { url: "/icons/apple-touch-icon-152.png", sizes: "152x152", type: "image/png" },
+        { url: "/icons/apple-touch-icon-120.png", sizes: "120x120", type: "image/png" },
+      ],
+    },
+    appleWebApp: {
+      capable: true,
+      title: clinicName,
+      statusBarStyle: "default",
+      startupImage: APPLE_SPLASH_SCREENS.map(({ width, height, ratio }) => ({
+        url: `/icons/splash/splash-${width}x${height}@${ratio}x.png`,
+        media: `(device-width: ${width}px) and (device-height: ${height}px) and (-webkit-device-pixel-ratio: ${ratio}) and (orientation: portrait)`,
+      })),
+    },
+    other: {
+      "apple-mobile-web-app-capable": "yes",
+    },
+  };
+}
 
 export const viewport: Viewport = {
   width: "device-width",

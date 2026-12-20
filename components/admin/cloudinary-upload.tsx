@@ -119,6 +119,7 @@ export function CloudinaryUpload({
           ref={fileInputRef}
           type="file"
           accept="image/jpeg,image/png,image/webp,image/avif,image/svg+xml"
+          aria-label={`Envoyer un fichier image pour ${label}`}
           className="sr-only"
           onChange={handleFileChange}
           disabled={pending}

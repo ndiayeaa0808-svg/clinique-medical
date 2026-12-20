@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ChevronRight, Clock, Users } from "lucide-react";
 
 import { FormAlert } from "@/components/auth/form-alert";
+import { DoctorProfileRequired } from "@/components/doctor/doctor-profile-required";
 import { QueueStatusBadge } from "@/components/reception/queue-status-badge";
 import { CompleteTicketButton } from "@/components/shared/complete-ticket-button";
 import { Button } from "@/components/ui/button";
@@ -28,12 +29,11 @@ export default async function DoctorPatientsPage({
 
   if (!doctor) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Profil médecin incomplet</CardTitle>
-          <CardDescription>Contactez l&apos;administration pour activer votre profil.</CardDescription>
-        </CardHeader>
-      </Card>
+      <DoctorProfileRequired
+        title="Patients de la clinique"
+        description="Tous les patients suivis dans la clinique, partagés entre les médecins."
+        icon={Users}
+      />
     );
   }
 

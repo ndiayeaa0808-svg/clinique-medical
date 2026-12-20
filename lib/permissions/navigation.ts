@@ -78,30 +78,42 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
       icon: "calendar",
       permission: "appointments.view",
       badge: "todayAppointments",
-    },
-    {
-      href: "/medecin/rendez-vous",
-      label: "Rendez-vous",
-      icon: "calendar",
-      permission: "appointments.view",
+      children: [
+        { href: "/medecin/agenda", label: "Agenda de la clinique" },
+        {
+          href: "/medecin/rendez-vous",
+          label: "Mes rendez-vous",
+          permission: "appointments.view",
+        },
+      ],
     },
     {
       href: "/medecin/patients",
-      label: "Patients de la clinique",
+      label: "Patients",
       icon: "users",
       permission: "patients.view",
-    },
-    {
-      href: "/medecin/dossiers",
-      label: "Dossiers médicaux",
-      icon: "folder",
-      permission: "medical_records.view",
+      children: [
+        { href: "/medecin/patients", label: "Patients de la clinique" },
+        {
+          href: "/medecin/dossiers",
+          label: "Dossiers médicaux",
+          permission: "medical_records.view",
+        },
+      ],
     },
     {
       href: "/medecin/consultations",
       label: "Consultations",
       icon: "stethoscope",
       permission: "consultations.view",
+      children: [
+        { href: "/medecin/consultations", label: "Consultations" },
+        {
+          href: "/medecin/historique",
+          label: "Historique",
+          permission: "consultations.view",
+        },
+      ],
     },
     {
       href: "/medecin/ordonnances",
@@ -111,16 +123,10 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
     },
     {
       href: "/medecin/analyses",
-      label: "Résultats d'analyses",
+      label: "Analyses",
       icon: "flask",
       permission: "lab_requests.view",
       badge: "availableLabResults",
-    },
-    {
-      href: "/medecin/historique",
-      label: "Historique des consultations",
-      icon: "history",
-      permission: "consultations.view",
     },
   ],
   receptionist: [
@@ -132,41 +138,34 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
     },
     {
       href: "/reception",
-      label: "Guichet",
+      label: "Accueil & guichet",
       icon: "user-plus",
-      permission: "queue.view",
-    },
-    {
-      href: "/reception/accueil",
-      label: "Accueil et nouvelles admissions",
-      icon: "users",
       permission: "queue.view",
       badge: "pendingAdmissions",
       children: [
-        { href: "/reception/accueil", label: "Arrivées" },
+        { href: "/reception", label: "Guichet", permission: "queue.view" },
+        { href: "/reception/accueil", label: "Arrivées", permission: "queue.view" },
+        {
+          href: "/reception/file-attente",
+          label: "File d'attente",
+          permission: "queue.view",
+          badge: "queueWaiting",
+        },
         {
           href: "/reception/file-attente/nouveau",
           label: "Nouveau ticket",
           permission: "queue.ticket.create",
         },
+        {
+          href: "/reception/guichet",
+          label: "Guichet express",
+          permission: "patients.view",
+        },
       ],
     },
     {
-      href: "/reception/file-attente",
-      label: "File d'attente",
-      icon: "clock",
-      permission: "queue.view",
-      badge: "queueWaiting",
-    },
-    {
-      href: "/reception/guichet",
-      label: "Guichet express",
-      icon: "search",
-      permission: "patients.view",
-    },
-    {
       href: "/reception/planning",
-      label: "Rendez-vous (réception)",
+      label: "Rendez-vous",
       icon: "calendar",
       permission: "appointments.view",
       badge: "todayAppointments",
@@ -179,29 +178,33 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
     },
     {
       href: "/reception/dossiers",
-      label: "Dossiers et ordonnances",
+      label: "Dossiers & analyses",
       icon: "folder",
       permission: "medical_records.view",
-    },
-    {
-      href: "/reception/analyses",
-      label: "Analyses",
-      icon: "flask",
-      permission: "lab_requests.view",
-      badge: "availableLabResults",
+      children: [
+        { href: "/reception/dossiers", label: "Dossiers et ordonnances" },
+        {
+          href: "/reception/analyses",
+          label: "Analyses",
+          permission: "lab_requests.view",
+          badge: "availableLabResults",
+        },
+      ],
     },
     {
       href: "/reception/factures",
-      label: "Factures et paiements",
+      label: "Factures & paiements",
       icon: "receipt",
       permission: "invoices.view",
       badge: "unpaidInvoices",
-    },
-    {
-      href: "/reception/caisse",
-      label: "Caisse",
-      icon: "banknote",
-      permission: "payments.view",
+      children: [
+        { href: "/reception/factures", label: "Factures et paiements" },
+        {
+          href: "/reception/caisse",
+          label: "Caisse",
+          permission: "payments.view",
+        },
+      ],
     },
   ],
   admin: [
@@ -332,37 +335,83 @@ const ADMIN_SECTIONS: { section: string; role: Exclude<UserRole, "patient"> }[] 
   { section: "Médecin", role: "doctor" },
 ];
 
-export function navForRole(role: UserRole, permissions: readonly string[]): NavItem[] {
+const DOCTOR_DASHBOARD_ONLY_HREFS = new Set(["/medecin", "/medecin/agenda", "/medecin/rendez-vous"]);
+
+export type NavOptions = {
+  /**
+   * Indique si le médecin (ou l'administrateur) possède une fiche praticien
+   * active. Quand elle vaut `false`, les écrans nécessitant cette fiche sont
+   * masqués pour éviter des pages vides.
+   */
+  hasDoctorProfile?: boolean;
+};
+
+export function navForRole(
+  role: UserRole,
+  permissions: readonly string[],
+  options: NavOptions = {},
+): NavItem[] {
   if (role === "patient") {
     return filterNavByPermissions(NAV_BY_ROLE[role], permissions);
   }
 
   if (role !== "admin") {
     const section = ROLE_SECTION[role];
-    return filterNavByPermissions(NAV_BY_ROLE[role], permissions).map((item) => ({
-      ...item,
-      section,
-    }));
+    let items = filterNavByPermissions(NAV_BY_ROLE[role], permissions);
+
+    if (role === "doctor" && options.hasDoctorProfile === false) {
+      items = items
+        .filter((item) => DOCTOR_DASHBOARD_ONLY_HREFS.has(item.href))
+        .map((item) => {
+          if (!item.children) {
+            return item;
+          }
+          const children = item.children.filter((child) =>
+            DOCTOR_DASHBOARD_ONLY_HREFS.has(child.href),
+          );
+          return { ...item, children: children.length > 0 ? children : undefined };
+        });
+    }
+
+    return items.map((item) => ({ ...item, section }));
   }
 
   const seenHrefs = new Set<string>();
   const seenLabels = new Set<string>();
   const menu: NavItem[] = [];
 
+  const qualifyLabel = (raw: string, context: string): string => {
+    let label = raw;
+    if (seenLabels.has(label.trim().toLowerCase())) {
+      label = `${raw} (${context})`;
+      let suffix = 2;
+      while (seenLabels.has(label.trim().toLowerCase())) {
+        label = `${raw} (${context} ${suffix})`;
+        suffix += 1;
+      }
+    }
+    seenLabels.add(label.trim().toLowerCase());
+    return label;
+  };
+
   for (const { section, role: sectionRole } of ADMIN_SECTIONS) {
+    if (sectionRole === "doctor" && options.hasDoctorProfile === false) {
+      continue;
+    }
     for (const item of filterNavByPermissions(NAV_BY_ROLE[sectionRole], permissions)) {
       if (seenHrefs.has(item.href)) {
         continue;
       }
       seenHrefs.add(item.href);
 
-      let label = item.label;
-      if (seenLabels.has(label.trim().toLowerCase())) {
-        label = `${item.label} (${section.toLowerCase()})`;
-      }
-      seenLabels.add(label.trim().toLowerCase());
+      const context = section.toLowerCase();
+      const label = qualifyLabel(item.label, context);
+      const children = item.children?.map((child) => ({
+        ...child,
+        label: qualifyLabel(child.label, context),
+      }));
 
-      menu.push({ ...item, label, section });
+      menu.push({ ...item, label, children, section });
     }
   }
 
