@@ -26,16 +26,15 @@ export async function DashboardShell({
   context: SessionContext;
   children: React.ReactNode;
 }) {
-  const doctor =
-    context.role === "doctor" || context.role === "admin" ? await getCurrentDoctor() : null;
-  const items = navForRole(context.role, context.permissions, {
-    hasDoctorProfile:
-      context.role === "doctor" || context.role === "admin" ? Boolean(doctor) : undefined,
-  });
-  const [clinic, badges] = await Promise.all([
+  const needsDoctorProfile = context.role === "doctor" || context.role === "admin";
+  const [doctor, clinic, badges] = await Promise.all([
+    needsDoctorProfile ? getCurrentDoctor() : Promise.resolve(null),
     getClinicSettings(),
-    getSidebarBadges(context, doctor?.id ?? null),
+    getSidebarBadges(context),
   ]);
+  const items = navForRole(context.role, context.permissions, {
+    hasDoctorProfile: needsDoctorProfile ? Boolean(doctor) : undefined,
+  });
 
   const fullName =
     `${context.profile.first_name} ${context.profile.last_name}`.trim() || context.profile.email;

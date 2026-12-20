@@ -1,3 +1,5 @@
+import { cache } from "react";
+
 import { createClient } from "@/lib/supabase/server";
 import type {
   BlogPostRow,
@@ -26,7 +28,7 @@ export const FALLBACK_CLINIC: ClinicSettingsRow = {
   updated_at: "2026-01-01T00:00:00.000Z",
 };
 
-export async function getClinicSettings(): Promise<ClinicSettingsRow> {
+export const getClinicSettings = cache(async (): Promise<ClinicSettingsRow> => {
   const supabase = await createClient();
 
   const { data } = await supabase
@@ -36,9 +38,9 @@ export async function getClinicSettings(): Promise<ClinicSettingsRow> {
     .maybeSingle();
 
   return data ?? FALLBACK_CLINIC;
-}
+});
 
-export async function getClinicHours(): Promise<ClinicHourRow[]> {
+export const getClinicHours = cache(async (): Promise<ClinicHourRow[]> => {
   const supabase = await createClient();
 
   const { data } = await supabase
@@ -47,9 +49,9 @@ export async function getClinicHours(): Promise<ClinicHourRow[]> {
     .order("day_of_week", { ascending: true });
 
   return data ?? [];
-}
+});
 
-export async function getActiveSpecialties(): Promise<MedicalSpecialtyRow[]> {
+export const getActiveSpecialties = cache(async (): Promise<MedicalSpecialtyRow[]> => {
   const supabase = await createClient();
 
   const { data } = await supabase
@@ -60,9 +62,9 @@ export async function getActiveSpecialties(): Promise<MedicalSpecialtyRow[]> {
     .order("name", { ascending: true });
 
   return data ?? [];
-}
+});
 
-export async function getActiveServices(): Promise<ServiceRow[]> {
+export const getActiveServices = cache(async (): Promise<ServiceRow[]> => {
   const supabase = await createClient();
 
   const { data } = await supabase
@@ -73,9 +75,9 @@ export async function getActiveServices(): Promise<ServiceRow[]> {
     .order("name", { ascending: true });
 
   return data ?? [];
-}
+});
 
-export async function getServiceBySlug(slug: string): Promise<ServiceRow | null> {
+export const getServiceBySlug = cache(async (slug: string): Promise<ServiceRow | null> => {
   const supabase = await createClient();
 
   const { data } = await supabase
@@ -86,9 +88,9 @@ export async function getServiceBySlug(slug: string): Promise<ServiceRow | null>
     .maybeSingle();
 
   return data;
-}
+});
 
-export async function getPublicDoctors(): Promise<PublicDoctorRow[]> {
+export const getPublicDoctors = cache(async (): Promise<PublicDoctorRow[]> => {
   const supabase = await createClient();
 
   const { data } = await supabase
@@ -98,9 +100,9 @@ export async function getPublicDoctors(): Promise<PublicDoctorRow[]> {
     .order("first_name", { ascending: true });
 
   return data ?? [];
-}
+});
 
-export async function getDoctorIdsForService(serviceId: string): Promise<string[]> {
+export const getDoctorIdsForService = cache(async (serviceId: string): Promise<string[]> => {
   const supabase = await createClient();
 
   const { data } = await supabase
@@ -109,13 +111,13 @@ export async function getDoctorIdsForService(serviceId: string): Promise<string[
     .eq("service_id", serviceId);
 
   return (data ?? []).map((row) => row.doctor_id);
-}
+});
 
 /**
  * Correspondance prestation → praticiens, en une seule requête (évite N appels
  * au moment de construire le rendez-vous express).
  */
-export async function getDoctorServiceMap(): Promise<Record<string, string[]>> {
+export const getDoctorServiceMap = cache(async (): Promise<Record<string, string[]>> => {
   const supabase = await createClient();
 
   const { data } = await supabase.from("doctor_services").select("doctor_id, service_id");
@@ -125,9 +127,9 @@ export async function getDoctorServiceMap(): Promise<Record<string, string[]>> {
     (map[row.service_id] ??= []).push(row.doctor_id);
   }
   return map;
-}
+});
 
-export async function getPublishedBlogPosts(limit = 20): Promise<BlogPostRow[]> {
+export const getPublishedBlogPosts = cache(async (limit = 20): Promise<BlogPostRow[]> => {
   const supabase = await createClient();
 
   const { data } = await supabase
@@ -138,9 +140,9 @@ export async function getPublishedBlogPosts(limit = 20): Promise<BlogPostRow[]> 
     .limit(limit);
 
   return data ?? [];
-}
+});
 
-export async function getBlogPostBySlug(slug: string): Promise<BlogPostRow | null> {
+export const getBlogPostBySlug = cache(async (slug: string): Promise<BlogPostRow | null> => {
   const supabase = await createClient();
 
   const { data } = await supabase
@@ -151,9 +153,9 @@ export async function getBlogPostBySlug(slug: string): Promise<BlogPostRow | nul
     .maybeSingle();
 
   return data;
-}
+});
 
-export async function getPublicPageBySlug(slug: string): Promise<PublicPageRow | null> {
+export const getPublicPageBySlug = cache(async (slug: string): Promise<PublicPageRow | null> => {
   const supabase = await createClient();
 
   const { data } = await supabase
@@ -164,4 +166,4 @@ export async function getPublicPageBySlug(slug: string): Promise<PublicPageRow |
     .maybeSingle();
 
   return data;
-}
+});

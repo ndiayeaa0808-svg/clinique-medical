@@ -1,12 +1,17 @@
 import "server-only";
 
+import { cache } from "react";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
 import { assertSupabaseConfigured, publicEnv } from "@/lib/env";
 import type { Database } from "@/types/database";
 
-export async function createClient() {
+/**
+ * Un seul client Supabase par requête : évite de relire les cookies et de
+ * reconstruire le client à chaque appel de service.
+ */
+export const createClient = cache(async () => {
   assertSupabaseConfigured();
   const cookieStore = await cookies();
 
@@ -27,4 +32,4 @@ export async function createClient() {
       },
     },
   });
-}
+});

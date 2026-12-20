@@ -1,5 +1,8 @@
 import "server-only";
 
+import { cache } from "react";
+
+import { getSessionContext } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import type {
   AppointmentResponsibilityHistoryRow,
@@ -133,25 +136,26 @@ export type AppointmentDetail = {
   responsibilityHistory: AppointmentResponsibilityHistoryRow[];
 };
 
-export async function getCurrentDoctor(): Promise<DoctorRow | null> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
+/**
+ * Fiche praticien du compte connecté. Mise en cache par requête et basée sur
+ * le contexte de session déjà vérifié (évite un second appel réseau `getUser`).
+ */
+export const getCurrentDoctor = cache(async (): Promise<DoctorRow | null> => {
+  const context = await getSessionContext();
+  if (!context) {
     return null;
   }
 
+  const supabase = await createClient();
   const { data } = await supabase
     .from("doctors")
     .select("*")
-    .eq("profile_id", user.id)
+    .eq("profile_id", context.user.id)
     .eq("is_active", true)
     .maybeSingle();
 
   return data;
-}
+});
 
 export async function getDoctorAgenda(
   _doctorId: string,

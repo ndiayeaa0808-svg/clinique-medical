@@ -3,25 +3,31 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 
+const PERIODIC_REFRESH_MS = 5 * 60_000;
+const MIN_REFRESH_INTERVAL_MS = 60_000;
+const MIN_HIDDEN_MS = 2 * 60_000;
+
 /**
  * Rafraîchit les données de session (rôles, permissions, navigation) lorsque
- * l'utilisateur revient sur l'onglet. Indispensable pour voir immédiatement une
+ * l'utilisateur revient sur l'onglet après une absence prolongée, ou
+ * périodiquement. Les allers-retours rapides entre fenêtres ne déclenchent
+ * plus de rechargement serveur inutile. Indispensable pour voir une
  * autorisation accordée par un administrateur depuis un autre navigateur.
  */
 export function SessionRefresh() {
   const router = useRouter();
 
   useEffect(() => {
-    let lastRefresh = 0;
-    const minInterval = 30_000;
+    let lastRefresh = Date.now();
+    let hiddenAt: number | null = null;
 
-    function refresh() {
+    function refreshIfStale() {
       if (document.visibilityState === "hidden") {
         return;
       }
 
       const now = Date.now();
-      if (now - lastRefresh < minInterval) {
+      if (now - lastRefresh < MIN_REFRESH_INTERVAL_MS) {
         return;
       }
 
@@ -29,13 +35,32 @@ export function SessionRefresh() {
       router.refresh();
     }
 
-    window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
-    const interval = window.setInterval(refresh, 5 * 60_000);
+    function onVisibilityChange() {
+      if (document.visibilityState === "hidden") {
+        hiddenAt = Date.now();
+        return;
+      }
+
+      const away = hiddenAt ? Date.now() - hiddenAt : 0;
+      hiddenAt = null;
+      if (away >= MIN_HIDDEN_MS) {
+        refreshIfStale();
+      }
+    }
+
+    function onFocus() {
+      if (document.visibilityState === "visible" && document.hasFocus()) {
+        refreshIfStale();
+      }
+    }
+
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("focus", onFocus);
+    const interval = window.setInterval(refreshIfStale, PERIODIC_REFRESH_MS);
 
     return () => {
-      window.removeEventListener("focus", refresh);
-      document.removeEventListener("visibilitychange", refresh);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("focus", onFocus);
       window.clearInterval(interval);
     };
   }, [router]);
