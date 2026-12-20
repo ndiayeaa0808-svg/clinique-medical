@@ -12,6 +12,7 @@ import {
   LabResultsForm,
   LabStatusActions,
 } from "@/components/medical/lab-request-actions";
+import { AutoPrint } from "@/components/shared/auto-print";
 import { PrintButton } from "@/components/shared/print-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -41,6 +42,7 @@ type SearchParams = {
   transmise?: string;
   resultats?: string;
   statut?: string;
+  imprimer?: string;
 };
 
 export default async function LabRequestPage({
@@ -83,6 +85,7 @@ export default async function LabRequestPage({
 
   return (
     <div className="grid gap-6">
+      <AutoPrint enabled={query.imprimer === "1" && !isDraft} />
       <div className="grid gap-2 print:hidden">
         <Button asChild variant="ghost" size="sm" className="w-fit">
           <Link

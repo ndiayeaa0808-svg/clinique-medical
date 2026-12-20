@@ -11,11 +11,13 @@ import {
   Phone,
   Pill,
   Plus,
+  Stethoscope,
   Trash2,
 } from "lucide-react";
 
 import { FormAlert } from "@/components/auth/form-alert";
 import { DocumentUploadForm } from "@/components/documents/document-upload-form";
+import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -25,6 +27,7 @@ import {
   addAllergyFormAction,
   deleteAllergyFormAction,
   saveMedicalRecordFormAction,
+  startDirectConsultationFormAction,
 } from "@/lib/actions/doctor";
 import { requirePermission } from "@/lib/auth/session";
 import {
@@ -54,7 +57,7 @@ export default async function DoctorPatientPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<PatientPageSearchParams>;
 }) {
-  await requirePermission("patients.view");
+  const session = await requirePermission("patients.view");
   const { id } = await params;
   const query = await searchParams;
   const detail = await getDoctorPatientDetail(id);
@@ -65,6 +68,9 @@ export default async function DoctorPatientPage({
 
   const { patient, medicalRecord, allergies, consultations, prescriptions, labRequests } = detail;
   const documents = await getPatientDocuments(patient.id);
+  const canStartConsultation = session.permissions.includes("consultations.create");
+  const canCreatePrescription = session.permissions.includes("prescriptions.create");
+  const canCreateLabRequest = session.permissions.includes("lab_requests.create");
 
   return (
     <div className="grid gap-6">
@@ -95,6 +101,35 @@ export default async function DoctorPatientPage({
             </Button>
           ) : null}
         </div>
+        {canStartConsultation || canCreatePrescription || canCreateLabRequest ? (
+          <div className="flex flex-wrap gap-2">
+            {canStartConsultation ? (
+              <form action={startDirectConsultationFormAction}>
+                <input type="hidden" name="patientId" value={patient.id} />
+                <SubmitButton size="sm" pendingLabel="Ouverture...">
+                  <Stethoscope className="size-4" />
+                  Nouvelle consultation
+                </SubmitButton>
+              </form>
+            ) : null}
+            {canCreatePrescription ? (
+              <Button asChild size="sm" variant="outline">
+                <Link href={`/medecin/ordonnances/nouvelle?patient=${patient.id}`}>
+                  <Pill className="size-4" />
+                  Nouvelle ordonnance
+                </Link>
+              </Button>
+            ) : null}
+            {canCreateLabRequest ? (
+              <Button asChild size="sm" variant="outline">
+                <Link href={`/medecin/analyses/nouvelle?patient=${patient.id}`}>
+                  <FlaskConical className="size-4" />
+                  Nouvelle analyse
+                </Link>
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
       {query.erreur ? <FormAlert variant="error" message={query.erreur} /> : null}

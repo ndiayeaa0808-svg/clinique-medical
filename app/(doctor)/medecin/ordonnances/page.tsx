@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Pill } from "lucide-react";
+import { Pill, Plus } from "lucide-react";
 
 import { DoctorProfileRequired } from "@/components/doctor/doctor-profile-required";
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 };
 
 export default async function DoctorPrescriptionsPage() {
-  await requirePermission("prescriptions.view");
+  const session = await requirePermission("prescriptions.view");
   const doctor = await getCurrentDoctor();
 
   if (!doctor) {
@@ -46,9 +46,19 @@ export default async function DoctorPrescriptionsPage() {
             Ordonnances récentes de la clinique, consultables et imprimables.
           </p>
         </div>
-        <Button asChild variant="outline" size="sm">
-          <Link href="/medecin/consultations">Consultations</Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {session.permissions.includes("prescriptions.create") ? (
+            <Button asChild size="sm">
+              <Link href="/medecin/ordonnances/nouvelle">
+                <Plus className="size-4" />
+                Nouvelle ordonnance
+              </Link>
+            </Button>
+          ) : null}
+          <Button asChild variant="outline" size="sm">
+            <Link href="/medecin/consultations">Consultations</Link>
+          </Button>
+        </div>
       </div>
 
       <Card>
@@ -64,7 +74,7 @@ export default async function DoctorPrescriptionsPage() {
             <div className="bg-muted/40 rounded-lg border border-dashed p-6 text-center">
               <p className="text-sm font-medium">Aucune ordonnance pour le moment.</p>
               <p className="text-muted-foreground mt-1 text-xs">
-                Les ordonnances créées depuis une consultation finalisée apparaîtront ici.
+                Utilisez « Nouvelle ordonnance » pour émettre une ordonnance pour un patient.
               </p>
             </div>
           ) : (

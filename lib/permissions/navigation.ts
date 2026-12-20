@@ -120,6 +120,14 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
       label: "Ordonnances",
       icon: "pill",
       permission: "prescriptions.view",
+      children: [
+        { href: "/medecin/ordonnances", label: "Toutes les ordonnances" },
+        {
+          href: "/medecin/ordonnances/nouvelle",
+          label: "Nouvelle ordonnance",
+          permission: "prescriptions.create",
+        },
+      ],
     },
     {
       href: "/medecin/analyses",
@@ -127,6 +135,14 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
       icon: "flask",
       permission: "lab_requests.view",
       badge: "availableLabResults",
+      children: [
+        { href: "/medecin/analyses", label: "Suivi des analyses" },
+        {
+          href: "/medecin/analyses/nouvelle",
+          label: "Nouvelle analyse",
+          permission: "lab_requests.create",
+        },
+      ],
     },
   ],
   receptionist: [

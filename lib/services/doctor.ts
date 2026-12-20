@@ -49,6 +49,32 @@ export type DoctorPatientSummary = {
   consultationCount: number;
 };
 
+export type PatientOption = {
+  id: string;
+  firstName: string;
+  lastName: string;
+  patientNumber: string;
+  phone: string | null;
+};
+
+export async function getPatientOptions(): Promise<PatientOption[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("patients")
+    .select("id, first_name, last_name, patient_number, phone")
+    .is("deleted_at", null)
+    .order("last_name", { ascending: true })
+    .order("first_name", { ascending: true });
+
+  return (data ?? []).map((patient) => ({
+    id: patient.id,
+    firstName: patient.first_name,
+    lastName: patient.last_name,
+    patientNumber: patient.patient_number,
+    phone: patient.phone,
+  }));
+}
+
 export type DoctorPatientDetail = {
   patient: PatientRow;
   medicalRecord: PatientMedicalRecordRow | null;
@@ -616,11 +642,13 @@ export async function getPrescriptionDetail(
         .eq("prescription_id", prescriptionId)
         .order("sort_order", { ascending: true }),
       supabase.from("patients").select("*").eq("id", prescription.patient_id).maybeSingle(),
-      supabase
-        .from("medical_consultations")
-        .select("*")
-        .eq("id", prescription.consultation_id)
-        .maybeSingle(),
+      prescription.consultation_id
+        ? supabase
+            .from("medical_consultations")
+            .select("*")
+            .eq("id", prescription.consultation_id)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
       supabase
         .from("v_public_doctors")
         .select("id, first_name, last_name")

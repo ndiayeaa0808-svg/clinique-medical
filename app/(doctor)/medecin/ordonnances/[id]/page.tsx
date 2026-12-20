@@ -6,6 +6,7 @@ import { ChevronLeft, Download, FileText, Printer, XCircle } from "lucide-react"
 import { FormAlert } from "@/components/auth/form-alert";
 import { PrescriptionDocument } from "@/components/documents/prescription-document";
 import { PrescriptionEditor, type PrescriptionItemDraft } from "@/components/medical/prescription-editor";
+import { AutoPrint } from "@/components/shared/auto-print";
 import { PrintButton } from "@/components/shared/print-button";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,7 @@ type SearchParams = {
   brouillon?: string;
   emise?: string;
   annulee?: string;
+  imprimer?: string;
 };
 
 export default async function PrescriptionPage({
@@ -80,11 +82,18 @@ export default async function PrescriptionPage({
 
   return (
     <div className="grid gap-6">
+      <AutoPrint enabled={query.imprimer === "1" && !isDraft} />
       <div className="grid gap-2 print:hidden">
         <Button asChild variant="ghost" size="sm" className="w-fit">
-          <Link href={`/medecin/consultations/${prescription.consultation_id}`}>
+          <Link
+            href={
+              prescription.consultation_id
+                ? `/medecin/consultations/${prescription.consultation_id}`
+                : `/medecin/patients/${prescription.patient_id}`
+            }
+          >
             <ChevronLeft className="size-4" />
-            Consultation
+            {prescription.consultation_id ? "Consultation" : "Dossier patient"}
           </Link>
         </Button>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -150,7 +159,7 @@ export default async function PrescriptionPage({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {canCreate ? (
+            {canCreate && prescription.consultation_id ? (
               <PrescriptionEditor
                 consultationId={prescription.consultation_id}
                 prescriptionId={prescription.id}

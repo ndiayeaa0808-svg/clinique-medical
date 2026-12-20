@@ -466,7 +466,7 @@ export type AllergyRow = {
 
 export type PrescriptionRow = {
   id: string;
-  consultation_id: string;
+  consultation_id: string | null;
   patient_id: string;
   doctor_id: string;
   prescription_number: string;
@@ -1280,7 +1280,7 @@ export type Database = {
         PrescriptionRow,
         {
           id?: string;
-          consultation_id: string;
+          consultation_id?: string | null;
           patient_id: string;
           doctor_id: string;
           prescription_number?: string;
@@ -1801,6 +1801,28 @@ export type Database = {
       start_consultation: {
         Args: { p_appointment_id: string };
         Returns: MedicalConsultationRow;
+      };
+      start_direct_consultation: {
+        Args: { p_patient_id: string };
+        Returns: MedicalConsultationRow;
+      };
+      create_direct_prescription: {
+        Args: {
+          p_patient_id: string;
+          p_items: Json;
+          p_general_instructions?: string | null;
+        };
+        Returns: PrescriptionRow;
+      };
+      create_direct_lab_request: {
+        Args: {
+          p_patient_id: string;
+          p_exams: Json;
+          p_priority?: string;
+          p_clinical_notes?: string | null;
+          p_sample_instructions?: string | null;
+        };
+        Returns: LabRequestRow;
       };
       save_consultation_draft: {
         Args: {

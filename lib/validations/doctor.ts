@@ -121,6 +121,36 @@ export const labRequestSchema = z.object({
   intent: z.enum(["save", "submit"]).optional(),
 });
 
+export const directConsultationSchema = z.object({
+  patientId: uuidField,
+});
+
+export const directPrescriptionItemSchema = prescriptionItemSchema.extend({
+  dosage: z.string().trim().min(1, "Dosage requis").max(200, "Dosage trop long"),
+  frequency: z.string().trim().min(1, "Fréquence requise").max(200, "Fréquence trop longue"),
+  duration: z.string().trim().min(1, "Durée requise").max(200, "Durée trop longue"),
+});
+
+export const directPrescriptionSchema = z.object({
+  patientId: uuidField,
+  generalInstructions: optionalText(4000, "Instructions générales trop longues"),
+  items: z
+    .array(directPrescriptionItemSchema)
+    .min(1, "Ajoutez au moins un médicament")
+    .max(30, "30 médicaments maximum"),
+});
+
+export const directLabRequestSchema = z.object({
+  patientId: uuidField,
+  priority: z.enum(["normal", "urgent"]),
+  clinicalNotes: optionalText(4000, "Renseignements cliniques trop longs"),
+  sampleInstructions: optionalText(2000, "Instructions de prélèvement trop longues"),
+  exams: z
+    .array(labExamSchema)
+    .min(1, "Ajoutez au moins un examen")
+    .max(30, "30 examens maximum"),
+});
+
 export const labRequestIdSchema = z.object({
   requestId: uuidField,
 });

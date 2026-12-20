@@ -23,7 +23,7 @@ export const metadata: Metadata = {
 };
 
 export default async function DoctorLabRequestsPage() {
-  await requirePermission("lab_requests.view");
+  const session = await requirePermission("lab_requests.view");
   const doctor = await getCurrentDoctor();
 
   if (!doctor) {
@@ -54,12 +54,19 @@ export default async function DoctorLabRequestsPage() {
             Suivez les demandes de la clinique : prélèvement, résultats du laboratoire et validation.
           </p>
         </div>
-        <Button asChild variant="outline" size="sm">
-          <Link href="/medecin/consultations">
-            <Plus className="size-4" />
-            Depuis une consultation
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {session.permissions.includes("lab_requests.create") ? (
+            <Button asChild size="sm">
+              <Link href="/medecin/analyses/nouvelle">
+                <Plus className="size-4" />
+                Nouvelle analyse
+              </Link>
+            </Button>
+          ) : null}
+          <Button asChild variant="outline" size="sm">
+            <Link href="/medecin/consultations">Depuis une consultation</Link>
+          </Button>
+        </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
@@ -95,7 +102,7 @@ export default async function DoctorLabRequestsPage() {
             <div className="bg-muted/40 rounded-lg border border-dashed p-6 text-center">
               <p className="text-sm font-medium">Aucune demande pour le moment.</p>
               <p className="text-muted-foreground mt-1 text-xs">
-                Préparez une demande depuis une consultation finalisée ou reprenez un brouillon.
+                Utilisez « Nouvelle analyse » pour créer une demande pour un patient.
               </p>
             </div>
           ) : (

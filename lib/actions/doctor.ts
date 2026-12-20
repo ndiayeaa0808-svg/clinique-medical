@@ -12,9 +12,9 @@ import {
   amendConsultationSchema,
   blockedSlotSchema,
   diagnosisSchema,
+  directConsultationSchema,
   leaveSchema,
   medicalRecordSchema,
-  prescriptionSchema,
   saveConsultationSchema,
   scheduleSchema,
 } from "@/lib/validations/doctor";
@@ -186,6 +186,36 @@ export async function startConsultationFormAction(formData: FormData): Promise<v
   }
 
   revalidateDoctor();
+  redirect(`/medecin/consultations/${data.id}`);
+}
+
+export async function startDirectConsultationFormAction(formData: FormData): Promise<void> {
+  const patientId = read(formData, "patientId");
+  const redirectTo = patientId ? `/medecin/patients/${patientId}` : "/medecin/patients";
+
+  const parsed = directConsultationSchema.safeParse({ patientId });
+  if (!parsed.success) {
+    redirectWithError(redirectTo, "Patient invalide.");
+  }
+
+  const { session } = await requireDoctorOrError(redirectTo);
+  if (!session.permissions.includes("consultations.create")) {
+    redirectWithError(redirectTo, "Accès refusé : autorisation insuffisante.");
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("start_direct_consultation", {
+    p_patient_id: parsed.data.patientId,
+  });
+
+  if (error || !data) {
+    redirectWithError(redirectTo, error?.message ?? "Impossible de démarrer la consultation.");
+  }
+
+  revalidateDoctor([
+    `/medecin/patients/${parsed.data.patientId}`,
+    `/medecin/consultations/${data.id}`,
+  ]);
   redirect(`/medecin/consultations/${data.id}`);
 }
 
@@ -464,73 +494,6 @@ export async function deleteAllergyFormAction(formData: FormData): Promise<void>
 
   revalidatePath(redirectTo);
   redirect(redirectTo);
-}
-
-export async function createPrescriptionFormAction(formData: FormData): Promise<void> {
-  const consultationId = read(formData, "consultationId");
-  const redirectTo = `/medecin/consultations/${consultationId}`;
-
-  const names = formData.getAll("medicationName").map((value) => String(value));
-  const dosages = formData.getAll("dosage").map((value) => String(value));
-  const frequencies = formData.getAll("frequency").map((value) => String(value));
-  const durations = formData.getAll("duration").map((value) => String(value));
-  const instructions = formData.getAll("instructions").map((value) => String(value));
-
-  const items = names
-    .map((name, index) => ({
-      medicationName: name,
-      dosage: dosages[index] ?? "",
-      frequency: frequencies[index] ?? "",
-      duration: durations[index] ?? "",
-      instructions: instructions[index] ?? "",
-    }))
-    .filter(
-      (item) =>
-        item.medicationName.trim() ||
-        item.dosage.trim() ||
-        item.frequency.trim() ||
-        item.duration.trim(),
-    );
-
-  const parsed = prescriptionSchema.safeParse({ consultationId, items });
-
-  if (!parsed.success) {
-    redirectWithError(redirectTo, firstError(toFieldErrors(parsed.error)));
-  }
-
-  await requireDoctorOrError(redirectTo);
-
-  const supabase = await createClient();
-  const { data: saved, error: saveError } = await supabase.rpc("save_prescription_draft", {
-    p_prescription_id: null,
-    p_consultation_id: parsed.data.consultationId,
-    p_general_instructions: null,
-    p_items: parsed.data.items.map((item) => ({
-      medication_name: item.medicationName,
-      dosage: item.dosage ? item.dosage : null,
-      frequency: item.frequency ? item.frequency : null,
-      duration: item.duration ? item.duration : null,
-      instructions: item.instructions ? item.instructions : null,
-    })),
-  });
-
-  if (saveError || !saved) {
-    redirectWithError(redirectTo, saveError?.message ?? "Impossible d'enregistrer l'ordonnance.");
-  }
-
-  const { data: issued, error: issueError } = await supabase.rpc("issue_prescription", {
-    p_prescription_id: saved.id,
-  });
-
-  if (issueError || !issued) {
-    redirectWithError(
-      `/medecin/ordonnances/${saved.id}`,
-      issueError?.message ?? "Impossible d'émettre l'ordonnance.",
-    );
-  }
-
-  revalidateDoctor([redirectTo, `/medecin/ordonnances/${saved.id}`]);
-  redirect(`/medecin/ordonnances/${saved.id}`);
 }
 
 export async function saveScheduleFormAction(formData: FormData): Promise<void> {

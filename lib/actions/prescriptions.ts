@@ -8,6 +8,8 @@ import { getSessionContext } from "@/lib/auth/session";
 import { createClient } from "@/lib/supabase/server";
 import {
   cancelPrescriptionSchema,
+  directLabRequestSchema,
+  directPrescriptionSchema,
   labRequestSchema,
   labResultsSchema,
   labStatusUpdateSchema,
@@ -376,4 +378,83 @@ export async function recordLabResultsFormAction(formData: FormData): Promise<vo
 
   revalidateMedicalPaths([`/medecin/analyses/${requestId}`, `/reception/analyses/${requestId}`]);
   redirectWithSuccess(redirectTo, "resultats");
+}
+
+export async function createDirectPrescriptionFormAction(formData: FormData): Promise<void> {
+  const redirectTo = safeMedicalPath(
+    read(formData, "redirectTo"),
+    "/medecin/ordonnances/nouvelle",
+  );
+  const payload = parseJsonPayload(formData);
+
+  const parsed = directPrescriptionSchema.safeParse(payload ?? { patientId: "", items: [] });
+  if (!parsed.success) {
+    redirectWithError(redirectTo, firstError(parsed.error));
+  }
+
+  await requirePermissionOrError("prescriptions.create", redirectTo);
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("create_direct_prescription", {
+    p_patient_id: parsed.data.patientId,
+    p_general_instructions: parsed.data.generalInstructions
+      ? parsed.data.generalInstructions
+      : null,
+    p_items: parsed.data.items.map((item) => ({
+      catalog_medication_id: item.catalogMedicationId ? item.catalogMedicationId : null,
+      medication_name: item.medicationName,
+      presentation: item.presentation ? item.presentation : null,
+      dosage: item.dosage,
+      form: item.form ? item.form : null,
+      route: item.route ? item.route : null,
+      frequency: item.frequency,
+      duration: item.duration,
+      quantity: item.quantity ? item.quantity : null,
+      instructions: item.instructions ? item.instructions : null,
+    })),
+  });
+
+  if (error || !data) {
+    redirectWithError(redirectTo, error?.message ?? "Impossible d'émettre l'ordonnance.");
+  }
+
+  revalidateMedicalPaths([
+    `/medecin/ordonnances/${data.id}`,
+    `/medecin/patients/${parsed.data.patientId}`,
+  ]);
+  redirect(`/medecin/ordonnances/${data.id}?emise=1&imprimer=1`);
+}
+
+export async function createDirectLabRequestFormAction(formData: FormData): Promise<void> {
+  const redirectTo = safeMedicalPath(read(formData, "redirectTo"), "/medecin/analyses/nouvelle");
+  const payload = parseJsonPayload(formData);
+
+  const parsed = directLabRequestSchema.safeParse(payload ?? { patientId: "", exams: [] });
+  if (!parsed.success) {
+    redirectWithError(redirectTo, firstError(parsed.error));
+  }
+
+  await requirePermissionOrError("lab_requests.create", redirectTo);
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("create_direct_lab_request", {
+    p_patient_id: parsed.data.patientId,
+    p_priority: parsed.data.priority,
+    p_clinical_notes: parsed.data.clinicalNotes ? parsed.data.clinicalNotes : null,
+    p_sample_instructions: parsed.data.sampleInstructions
+      ? parsed.data.sampleInstructions
+      : null,
+    p_exams: parsed.data.exams.map((exam) => ({
+      name: exam.name,
+      notes: exam.notes ? exam.notes : null,
+    })),
+  });
+
+  if (error || !data) {
+    redirectWithError(redirectTo, error?.message ?? "Impossible de créer la demande.");
+  }
+
+  revalidateMedicalPaths([
+    `/medecin/analyses/${data.id}`,
+    `/medecin/patients/${parsed.data.patientId}`,
+  ]);
+  redirect(`/medecin/analyses/${data.id}?transmise=1&imprimer=1`);
 }
