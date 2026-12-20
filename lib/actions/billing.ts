@@ -105,7 +105,7 @@ const quickPaySchema = z.object({
  */
 export async function quickPayFormAction(formData: FormData): Promise<void> {
   const patientId = read(formData, "patientId");
-  const redirectTo = safeReceptionPath(`/reception/guichet/${patientId}`, "/reception/guichet");
+  const redirectTo = safeReceptionPath(`/reception/guichet/${patientId}`, "/reception");
 
   const parsed = quickPaySchema.safeParse({
     patientId,
@@ -176,7 +176,7 @@ const payBalanceSchema = z.object({
  */
 export async function payInvoiceBalanceFormAction(formData: FormData): Promise<void> {
   const invoiceId = read(formData, "invoiceId");
-  const redirectTo = safeReceptionPath(read(formData, "redirectTo"), "/reception/accueil");
+  const redirectTo = safeReceptionPath(read(formData, "redirectTo"), "/reception");
 
   const parsed = payBalanceSchema.safeParse({
     invoiceId,
@@ -218,7 +218,6 @@ export async function payInvoiceBalanceFormAction(formData: FormData): Promise<v
 
   for (const path of [
     "/reception",
-    "/reception/accueil",
     "/reception/factures",
     "/reception/caisse",
     redirectTo,
@@ -295,7 +294,6 @@ export async function cancelInvoiceFormAction(formData: FormData): Promise<void>
 
   for (const path of [
     "/reception",
-    "/reception/accueil",
     "/reception/factures",
     "/reception/caisse",
     "/admin/factures",

@@ -60,7 +60,7 @@ export default async function CashReceiptPage({
         </Button>
         <div className="flex flex-wrap items-center gap-2">
           <Button asChild variant="outline" size="sm">
-            <Link href="/reception/guichet">Guichet express</Link>
+            <Link href="/reception">Accueil &amp; guichet</Link>
           </Button>
           {canPrint ? <PrintButton label="Imprimer (80 mm)" /> : null}
         </div>

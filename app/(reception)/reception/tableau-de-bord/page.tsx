@@ -6,7 +6,6 @@ import {
   Clock,
   Hourglass,
   ReceiptText,
-  TicketPlus,
   UserPlus,
   Users,
   Wallet,
@@ -43,7 +42,6 @@ export default async function ReceptionDashboardPage() {
   const canQueue = permissions.includes("queue.view");
   const canAppointments = permissions.includes("appointments.view");
   const canInvoices = permissions.includes("invoices.view");
-  const canCreateTicket = permissions.includes("queue.ticket.create");
 
   const [queue, dayAppointments, pendingInvoices] = await Promise.all([
     canQueue ? getQueueBoard(today) : Promise.resolve(null),
@@ -96,17 +94,9 @@ export default async function ReceptionDashboardPage() {
           <Button asChild size="sm">
             <Link href="/reception">
               <UserPlus className="size-4" />
-              Guichet
+              Accueil &amp; guichet
             </Link>
           </Button>
-          {canCreateTicket ? (
-            <Button asChild size="sm" variant="outline">
-              <Link href="/reception/file-attente/nouveau">
-                <TicketPlus className="size-4" />
-                Nouveau ticket
-              </Link>
-            </Button>
-          ) : null}
           {canAppointments ? (
             <Button asChild size="sm" variant="outline">
               <Link href="/reception/planning">
@@ -305,7 +295,7 @@ export default async function ReceptionDashboardPage() {
               </ul>
             )}
             <Button asChild size="sm" variant="outline" className="mt-3">
-              <Link href="/reception/accueil">Ouvrir l&apos;accueil</Link>
+              <Link href="/reception">Ouvrir l&apos;accueil &amp; guichet</Link>
             </Button>
           </CardContent>
         </Card>

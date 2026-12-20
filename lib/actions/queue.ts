@@ -42,7 +42,7 @@ async function requirePermissionOrError(permission: string, redirectTo: string) 
 }
 
 export async function issueQueueTicketFormAction(formData: FormData): Promise<void> {
-  const redirectTo = "/reception/file-attente/nouveau";
+  const redirectTo = safeReceptionPath(read(formData, "redirectTo"), "/reception");
   const parsed = issueQueueTicketSchema.safeParse({
     patientId: read(formData, "patientId"),
     doctorId: read(formData, "doctorId"),

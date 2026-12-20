@@ -159,23 +159,11 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
       permission: "queue.view",
       badge: "pendingAdmissions",
       children: [
-        { href: "/reception", label: "Guichet", permission: "queue.view" },
-        { href: "/reception/accueil", label: "Arrivées", permission: "queue.view" },
         {
           href: "/reception/file-attente",
           label: "File d'attente",
           permission: "queue.view",
           badge: "queueWaiting",
-        },
-        {
-          href: "/reception/file-attente/nouveau",
-          label: "Nouveau ticket",
-          permission: "queue.ticket.create",
-        },
-        {
-          href: "/reception/guichet",
-          label: "Guichet express",
-          permission: "patients.view",
         },
       ],
     },

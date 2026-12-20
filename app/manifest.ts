@@ -55,7 +55,7 @@ export default function manifest(): MetadataRoute.Manifest {
         name: "Guichet",
         short_name: "Guichet",
         description: "Enregistrer un patient et encaisser",
-        url: "/reception/guichet",
+        url: "/reception",
         icons: [{ src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
       },
       {

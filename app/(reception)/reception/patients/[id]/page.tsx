@@ -222,7 +222,7 @@ export default async function ReceptionPatientPage({
           </div>
           <div className="flex flex-wrap gap-2">
             <Button asChild size="sm">
-              <Link href={`/reception/file-attente/nouveau?patientId=${patient.id}`}>
+              <Link href={`/reception/guichet/${patient.id}#ticket`}>
                 <TicketPlus className="size-4" />
                 Ticket d&apos;accueil
               </Link>

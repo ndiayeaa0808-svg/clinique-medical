@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CalendarDays, Clock, TicketPlus, UserRound } from "lucide-react";
+import { CalendarDays, Clock, UserPlus, UserRound } from "lucide-react";
 
 import { FormAlert } from "@/components/auth/form-alert";
 import { QueueStatusActions } from "@/components/reception/queue-status-actions";
@@ -53,9 +53,9 @@ export default async function ReceptionQueuePage({
         <div className="flex flex-wrap gap-2">
           {canCreate ? (
             <Button asChild size="sm">
-              <Link href="/reception/file-attente/nouveau">
-                <TicketPlus className="size-4" />
-                Générer un ticket
+              <Link href="/reception">
+                <UserPlus className="size-4" />
+                Accueillir un patient
               </Link>
             </Button>
           ) : null}
@@ -97,7 +97,8 @@ export default async function ReceptionQueuePage({
             <div className="bg-muted/40 rounded-lg border border-dashed p-6 text-center">
               <p className="text-sm font-medium">Aucun ticket aujourd&apos;hui.</p>
               <p className="text-muted-foreground mt-1 text-xs">
-                Générez un ticket d&apos;accueil à l&apos;arrivée d&apos;un patient.
+                Enregistrez un arrivant depuis l&apos;accueil &amp; guichet pour lui attribuer un
+                ticket.
               </p>
             </div>
           ) : (

@@ -17,6 +17,8 @@ import { QuickPayForm } from "@/components/reception/quick-pay-form";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { issueQueueTicketFormAction } from "@/lib/actions/queue";
 import { requirePermission } from "@/lib/auth/session";
 import {
@@ -71,9 +73,9 @@ export default async function GuichetPatientPage({
     <div className="grid gap-6">
       <div className="grid gap-2">
         <Button asChild variant="ghost" size="sm" className="w-fit">
-          <Link href="/reception/guichet">
+          <Link href="/reception">
             <ChevronLeft className="size-4" />
-            Guichet
+            Accueil &amp; guichet
           </Link>
         </Button>
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -163,21 +165,83 @@ export default async function GuichetPatientPage({
         </Card>
 
         {canTicket ? (
-          <Card>
+          <Card id="ticket">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <TicketPlus className="text-primary size-4" />
                 Ticket d&apos;accueil
               </CardTitle>
               <CardDescription>
-                Attribue un numéro de passage et imprime le ticket thermique.
+                Attribue un numéro de passage et imprime le ticket thermique. Le praticien et la
+                prestation sont optionnels.
               </CardDescription>
             </CardHeader>
             <CardContent>
               <form action={issueQueueTicketFormAction} className="grid gap-3">
                 <input type="hidden" name="patientId" value={patient.id} />
-                <input type="hidden" name="visitType" value="walk_in" />
-                <SubmitButton pendingLabel="Génération…">
+                <input type="hidden" name="redirectTo" value={`/reception/guichet/${patient.id}`} />
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid gap-1">
+                    <Label htmlFor="ticket-visitType">Type de visite</Label>
+                    <select
+                      id="ticket-visitType"
+                      name="visitType"
+                      defaultValue="walk_in"
+                      className="border-input h-9 rounded-md border bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+                    >
+                      <option value="walk_in">Sans rendez-vous</option>
+                      <option value="with_appointment">Avec rendez-vous</option>
+                    </select>
+                  </div>
+
+                  <div className="grid gap-1">
+                    <Label htmlFor="ticket-doctorId">Praticien</Label>
+                    <select
+                      id="ticket-doctorId"
+                      name="doctorId"
+                      defaultValue=""
+                      className="border-input h-9 rounded-md border bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+                    >
+                      <option value="">Non précisé</option>
+                      {doctors.map((doctor) => (
+                        <option key={doctor.id} value={doctor.id}>
+                          Dr {doctor.first_name} {doctor.last_name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid gap-1">
+                  <Label htmlFor="ticket-serviceId">Prestation / service</Label>
+                  <select
+                    id="ticket-serviceId"
+                    name="serviceId"
+                    defaultValue=""
+                    className="border-input h-9 rounded-md border bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+                  >
+                    <option value="">Non précisé</option>
+                    {services.map((service) => (
+                      <option key={service.id} value={service.id}>
+                        {service.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid gap-1">
+                  <Label htmlFor="ticket-notes">Notes (optionnel)</Label>
+                  <Textarea
+                    id="ticket-notes"
+                    name="notes"
+                    rows={2}
+                    maxLength={500}
+                    placeholder="Ex. : vient pour un contrôle, urgence…"
+                  />
+                </div>
+
+                <SubmitButton pendingLabel="Génération…" className="w-fit">
                   <TicketPlus className="size-4" />
                   Générer le ticket
                 </SubmitButton>
