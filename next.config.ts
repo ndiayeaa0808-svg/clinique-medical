@@ -35,6 +35,7 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   experimental: {
+    useOffline: true,
     staleTimes: {
       dynamic: 30,
       static: 180,

@@ -1,5 +1,10 @@
-const VERSION = "clinique-v4";
+const VERSION = "clinique-v5";
 const STATIC_CACHE = `${VERSION}-static`;
+const PAGES_CACHE = `${VERSION}-pages`;
+const MAX_PAGE_ENTRIES = 40;
+const MAX_WARM_ROUTES = 40;
+const MAX_WARM_ASSETS = 200;
+
 const PRECACHE_URLS = [
   "/offline.html",
   "/icon.svg",
@@ -10,6 +15,15 @@ const PRECACHE_URLS = [
   "/icons/apple-touch-icon-180.png",
   "/apple-touch-icon.png",
   "/manifest.webmanifest",
+];
+
+// Pages d'authentification : jamais mises en cache, et leur consultation
+// invalide le cache des pages authentifiées (déconnexion / changement de compte).
+const AUTH_PATHS = [
+  "/connexion",
+  "/inscription",
+  "/mot-de-passe-oublie",
+  "/reinitialiser-mot-de-passe",
 ];
 
 self.addEventListener("install", (event) => {
@@ -37,7 +51,9 @@ self.addEventListener("activate", (event) => {
     (async () => {
       const keys = await caches.keys();
       await Promise.all(
-        keys.filter((key) => key !== STATIC_CACHE).map((key) => caches.delete(key)),
+        keys
+          .filter((key) => key !== STATIC_CACHE && key !== PAGES_CACHE)
+          .map((key) => caches.delete(key)),
       );
       await self.clients.claim();
       await self.clients.matchAll({ type: "window" }).then((clients) => {
@@ -48,17 +64,61 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("message", (event) => {
-  if (event.data && event.data.type === "SKIP_WAITING") {
+  const data = event.data || {};
+  if (data.type === "SKIP_WAITING") {
     self.skipWaiting();
+    return;
+  }
+  if (data.type === "WARM_ROUTES") {
+    event.waitUntil(warmRoutes(data.urls));
+    return;
+  }
+  if (data.type === "CLEAR_PAGES") {
+    event.waitUntil(clearPages());
   }
 });
 
-async function networkFirstNavigation(request) {
+function pageKey(url) {
+  return `${url.origin}${url.pathname}${url.search}`;
+}
+
+async function clearPages() {
+  await caches.delete(PAGES_CACHE);
+}
+
+async function trimPages(cache) {
+  const keys = await cache.keys();
+  if (keys.length <= MAX_PAGE_ENTRIES) {
+    return;
+  }
+  const excess = keys.slice(0, keys.length - MAX_PAGE_ENTRIES);
+  await Promise.all(excess.map((key) => cache.delete(key)));
+}
+
+async function networkFirstPage(request) {
+  const url = new URL(request.url);
+  const cache = await caches.open(PAGES_CACHE);
+  const key = pageKey(url);
+
   try {
-    return await fetch(request);
+    const response = await fetch(request);
+    if (response.ok && response.type === "basic") {
+      await cache.put(key, response.clone());
+      await trimPages(cache);
+    } else if (response.status >= 500) {
+      const cached = await cache.match(key);
+      if (cached) {
+        return cached;
+      }
+    }
+    return response;
   } catch {
-    const cache = await caches.open(STATIC_CACHE);
-    const fallback = await cache.match("/offline.html");
+    const cached = await cache.match(key);
+    if (cached) {
+      return cached;
+    }
+    const staticCache = await caches.open(STATIC_CACHE);
+    const fallback = await staticCache.match("/offline.html");
     if (fallback) {
       return fallback;
     }
@@ -83,14 +143,127 @@ async function cacheFirst(request) {
   return response;
 }
 
+async function warmRoutes(rawUrls) {
+  if (!Array.isArray(rawUrls) || self.navigator.onLine === false) {
+    return;
+  }
+
+  const pages = await caches.open(PAGES_CACHE);
+  const assets = await caches.open(STATIC_CACHE);
+  const paths = [];
+
+  for (const raw of rawUrls) {
+    try {
+      const url = new URL(raw, self.location.origin);
+      if (url.origin !== self.location.origin) {
+        continue;
+      }
+      if (
+        url.pathname.startsWith("/api/") ||
+        url.pathname.startsWith("/auth/") ||
+        AUTH_PATHS.includes(url.pathname)
+      ) {
+        continue;
+      }
+      const path = `${url.pathname}${url.search}`;
+      if (!paths.includes(path) && paths.length < MAX_WARM_ROUTES) {
+        paths.push(path);
+      }
+    } catch {
+      // URL invalide ignorée.
+    }
+  }
+
+  const assetPaths = new Set();
+  let warmed = 0;
+
+  for (const path of paths) {
+    if (self.navigator.onLine === false) {
+      break;
+    }
+    const key = `${self.location.origin}${path}`;
+    try {
+      if (await pages.match(key)) {
+        continue;
+      }
+      const response = await fetch(path, {
+        credentials: "include",
+        redirect: "follow",
+        headers: { Accept: "text/html" },
+      });
+      const contentType = response.headers.get("content-type") || "";
+      if (!response.ok || response.redirected || !contentType.includes("text/html")) {
+        continue;
+      }
+      const html = await response.clone().text();
+      await pages.put(key, response.clone());
+      warmed += 1;
+      for (const match of html.matchAll(/\/_next\/static\/[A-Za-z0-9_\-./]+/g)) {
+        assetPaths.add(match[0]);
+      }
+    } catch {
+      // Page non mise en cache : elle sera retentée à la prochaine connexion.
+    }
+  }
+
+  if (warmed > 0) {
+    await trimPages(pages);
+  }
+
+  const existingAssets = new Set(
+    (await assets.keys()).map((request) => {
+      try {
+        return new URL(request.url).pathname;
+      } catch {
+        return request.url;
+      }
+    }),
+  );
+
+  let fetchedAssets = 0;
+  for (const assetPath of assetPaths) {
+    if (self.navigator.onLine === false || fetchedAssets >= MAX_WARM_ASSETS) {
+      break;
+    }
+    if (existingAssets.has(assetPath)) {
+      continue;
+    }
+    existingAssets.add(assetPath);
+    try {
+      const response = await fetch(assetPath, { credentials: "same-origin" });
+      if (response.ok) {
+        await assets.put(`${self.location.origin}${assetPath}`, response.clone());
+        fetchedAssets += 1;
+      }
+    } catch {
+      // Ressource retentée plus tard.
+    }
+  }
+
+  if (warmed > 0 || fetchedAssets > 0) {
+    const clients = await self.clients.matchAll({ type: "window" });
+    clients.forEach((client) =>
+      client.postMessage({ type: "OFFLINE_WARM_DONE", warmed, assets: fetchedAssets }),
+    );
+  }
+}
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) {
+    return;
+  }
+
+  // Les mutations (Server Actions, API) passent par le réseau : Next.js
+  // (useOffline) les met en attente et les rejoue automatiquement au retour
+  // de la connexion.
   if (request.method !== "GET") {
     return;
   }
 
-  const url = new URL(request.url);
-  if (url.origin !== self.location.origin) {
+  if (AUTH_PATHS.includes(url.pathname)) {
+    event.waitUntil(clearPages());
     return;
   }
 
@@ -99,7 +272,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (request.mode === "navigate") {
-    event.respondWith(networkFirstNavigation(request));
+    event.respondWith(networkFirstPage(request));
     return;
   }
 

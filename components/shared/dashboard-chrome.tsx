@@ -182,7 +182,7 @@ export function DashboardChrome({
                 </span>
               </span>
             </Link>
-            <form action={signOutAction}>
+            <form action={signOutAction} data-offline-skip>
               <Button
                 type="submit"
                 variant="ghost"
@@ -208,7 +208,7 @@ export function DashboardChrome({
             >
               <UserAvatar avatarUrl={avatarUrl} fallback={userInitials} />
             </Link>
-            <form action={signOutAction}>
+            <form action={signOutAction} data-offline-skip>
               <Button
                 type="submit"
                 variant="ghost"

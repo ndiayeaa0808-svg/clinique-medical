@@ -71,8 +71,13 @@ export function ClinicRealtimeRefresh() {
       );
     }
 
+    const onOnline = () => {
+      scheduleRefresh();
+    };
+
     document.addEventListener("visibilitychange", onVisibilityChange);
     document.addEventListener("focusout", onFocusOut);
+    window.addEventListener("online", onOnline);
     channel.subscribe();
 
     return () => {
@@ -81,6 +86,7 @@ export function ClinicRealtimeRefresh() {
       }
       document.removeEventListener("visibilitychange", onVisibilityChange);
       document.removeEventListener("focusout", onFocusOut);
+      window.removeEventListener("online", onOnline);
       void supabase.removeChannel(channel);
     };
   }, [router]);

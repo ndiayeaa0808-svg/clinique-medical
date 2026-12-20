@@ -22,7 +22,7 @@ export function SessionRefresh() {
     let hiddenAt: number | null = null;
 
     function refreshIfStale() {
-      if (document.visibilityState === "hidden") {
+      if (document.visibilityState === "hidden" || !navigator.onLine) {
         return;
       }
 

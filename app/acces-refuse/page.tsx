@@ -23,7 +23,7 @@ export default function AccessDeniedPage() {
           dispose pas d&apos;un accès au personnel. Contactez l&apos;administrateur
           si vous pensez qu&apos;il s&apos;agit d&apos;une erreur.
         </p>
-        <form action={signOutAction}>
+        <form action={signOutAction} data-offline-skip>
           <Button type="submit" variant="outline">
             Se déconnecter
           </Button>

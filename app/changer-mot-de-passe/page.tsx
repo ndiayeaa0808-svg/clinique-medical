@@ -53,7 +53,7 @@ export default async function ChangePasswordPage() {
             </CardHeader>
             <CardContent className="grid gap-4">
               <ChangeRequiredPasswordForm />
-              <form action={signOutAction}>
+              <form action={signOutAction} data-offline-skip>
                 <Button type="submit" variant="ghost" size="sm" className="w-full">
                   <LogOut className="size-4" />
                   Se déconnecter
