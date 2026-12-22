@@ -163,7 +163,6 @@ describe("createUserSchema", () => {
       lastName: "Diop",
       email: "AWA.DIOP@EXEMPLE.COM",
       phone: "",
-      role: "receptionist",
     });
     expect(result.success).toBe(true);
     if (result.success) {
@@ -171,14 +170,17 @@ describe("createUserSchema", () => {
     }
   });
 
-  it("refuse le rôle patient (espace supprimé)", () => {
+  it("ignore un rôle fourni : les accès sont toujours administrateur et médecin", () => {
     const result = createUserSchema.safeParse({
       firstName: "Awa",
       lastName: "Diop",
       email: "awa@exemple.com",
       role: "patient",
     });
-    expect(result.success).toBe(false);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect("role" in result.data).toBe(false);
+    }
   });
 
   it("refuse un email invalide", () => {
@@ -186,7 +188,6 @@ describe("createUserSchema", () => {
       firstName: "Awa",
       lastName: "Diop",
       email: "invalide",
-      role: "doctor",
     });
     expect(result.success).toBe(false);
   });

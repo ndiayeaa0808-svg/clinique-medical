@@ -19,8 +19,6 @@ export const userStatusMutationSchema = z.object({
   isActive: booleanField,
 });
 
-export const ADMIN_STAFF_ROLES = ["doctor", "receptionist", "admin"] as const;
-
 export const ACCOUNT_STATUSES = ["active", "disabled", "blocked", "suspended"] as const;
 
 export const accountStatusMutationSchema = z
@@ -55,7 +53,6 @@ export const createUserSchema = z.object({
     .email("Adresse email invalide")
     .transform((value) => value.toLowerCase()),
   phone: z.string().trim().max(30, "Numéro de téléphone trop long").optional().or(z.literal("")),
-  role: z.enum(ADMIN_STAFF_ROLES),
 });
 
 export const userIdMutationSchema = z.object({

@@ -4,10 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { getSessionContext } from "@/lib/auth/session";
-import { PERMISSIONS } from "@/lib/permissions/catalog";
 import {
   createStaffAccount,
-  getRolePermissionDefaults,
   resetProvisionalPassword,
 } from "@/lib/services/admin-users";
 import { createClient } from "@/lib/supabase/server";
@@ -22,8 +20,6 @@ import {
 import type { UserRoleDb } from "@/types/database";
 
 type SuccessKey = "maj" | "compte" | "statut" | "perm";
-
-const ALL_PERMISSION_KEYS = new Set<string>(Object.values(PERMISSIONS));
 
 function read(formData: FormData, key: string): string {
   const value = formData.get(key);
@@ -231,7 +227,6 @@ export async function createUserAction(
     lastName: read(formData, "lastName"),
     email: read(formData, "email"),
     phone: read(formData, "phone"),
-    role: read(formData, "role"),
   });
 
   if (!parsed.success) {
@@ -254,38 +249,6 @@ export async function createUserAction(
     };
   }
 
-  const permissionsManaged = read(formData, "permissionsManaged") === "true";
-  const overrides: { key: string; allowed: boolean }[] = [];
-
-  if (permissionsManaged) {
-    const requestedPermissions = new Set(
-      formData
-        .getAll("permissions")
-        .filter(
-          (value): value is string => typeof value === "string" && ALL_PERMISSION_KEYS.has(value),
-        ),
-    );
-    const defaultsByRole = await getRolePermissionDefaults([parsed.data.role]);
-    const roleDefaults = new Set(defaultsByRole[parsed.data.role] ?? []);
-
-    for (const key of ALL_PERMISSION_KEYS) {
-      const requested = requestedPermissions.has(key);
-      const byRole = roleDefaults.has(key);
-      if (requested && !byRole) {
-        overrides.push({ key, allowed: true });
-      } else if (!requested && byRole) {
-        overrides.push({ key, allowed: false });
-      }
-    }
-  }
-
-  if (overrides.length > 0 && !session.permissions.includes(PERMISSIONS.USERS_PERMISSIONS_MANAGE)) {
-    return {
-      status: "error",
-      message: "Permission insuffisante pour personnaliser les permissions du nouveau compte.",
-    };
-  }
-
   try {
     const { userId, provisionalPassword } = await createStaffAccount({
       clinicId: session.profile.clinic_id,
@@ -296,37 +259,25 @@ export async function createUserAction(
     });
 
     const supabase = await createClient();
-    const { error: roleError } = await supabase.rpc("assign_role", {
-      p_user_id: userId,
-      p_role: parsed.data.role,
-      p_is_active: true,
-    });
-
-    if (roleError) {
-      return {
-        status: "error",
-        message: `Compte créé mais rôle non attribué : ${roleError.message}`,
-      };
+    const roleErrors: string[] = [];
+    for (const role of ["admin", "doctor"] as const) {
+      const { error: roleError } = await supabase.rpc("assign_role", {
+        p_user_id: userId,
+        p_role: role,
+        p_is_active: true,
+      });
+      if (roleError) {
+        roleErrors.push(roleError.message);
+      }
     }
 
-    // Le trigger d'inscription attribue un rôle patient : on le retire.
+    // Un compte créé est toujours administrateur + médecin ; le rôle patient
+    // attribué par le trigger d'inscription est désactivé.
     await supabase.rpc("assign_role", {
       p_user_id: userId,
       p_role: "patient",
       p_is_active: false,
     });
-
-    const permissionErrors: string[] = [];
-    for (const override of overrides) {
-      const { error: permissionError } = await supabase.rpc("admin_set_user_permission", {
-        p_user_id: userId,
-        p_permission_key: override.key,
-        p_allowed: override.allowed,
-      });
-      if (permissionError) {
-        permissionErrors.push(permissionError.message);
-      }
-    }
 
     revalidatePath("/admin");
     revalidatePath("/admin/utilisateurs");
@@ -334,9 +285,9 @@ export async function createUserAction(
     return {
       status: "success",
       message:
-        permissionErrors.length > 0
-          ? `Compte créé, mais ${permissionErrors.length} permission(s) n'ont pas pu être appliquées : ${permissionErrors[0]}`
-          : "Compte créé. Communiquez le mot de passe provisoire au collaborateur.",
+        roleErrors.length > 0
+          ? `Compte créé, mais ${roleErrors.length} rôle(s) n'ont pas pu être confirmés : ${roleErrors[0]}`
+          : "Compte créé avec les accès administrateur et médecin. Communiquez le mot de passe provisoire au collaborateur.",
       provisionalPassword,
       createdEmail: parsed.data.email,
       createdUserId: userId,

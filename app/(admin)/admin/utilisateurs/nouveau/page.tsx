@@ -6,18 +6,13 @@ import { UserCreateForm } from "@/components/admin/user-create-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requirePermission } from "@/lib/auth/session";
-import { PERMISSIONS } from "@/lib/permissions/catalog";
-import { getRolePermissionDefaults } from "@/lib/services/admin-users";
-import { ADMIN_STAFF_ROLES } from "@/lib/validations/admin-users";
 
 export const metadata: Metadata = {
   title: "Nouvel utilisateur",
 };
 
 export default async function AdminNewUserPage() {
-  const session = await requirePermission("users.create");
-  const rolePermissionDefaults = await getRolePermissionDefaults(ADMIN_STAFF_ROLES);
-  const canManagePermissions = session.permissions.includes(PERMISSIONS.USERS_PERMISSIONS_MANAGE);
+  await requirePermission("users.create");
 
   return (
     <div className="grid gap-6">
@@ -39,14 +34,12 @@ export default async function AdminNewUserPage() {
           <CardTitle className="text-base">Créer un compte du personnel</CardTitle>
           <CardDescription>
             Un mot de passe provisoire est généré. Le collaborateur devra le changer à sa première
-            connexion. Les permissions sont pré-cochées selon le rôle et peuvent être ajustées.
+            connexion. Chaque nouveau compte reçoit automatiquement les accès administrateur et
+            médecin avec tous les onglets.
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <UserCreateForm
-            rolePermissionDefaults={rolePermissionDefaults}
-            canManagePermissions={canManagePermissions}
-          />
+          <UserCreateForm />
         </CardContent>
       </Card>
     </div>
