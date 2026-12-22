@@ -71,6 +71,7 @@ export const getActiveServices = cache(async (): Promise<ServiceRow[]> => {
     .from("services")
     .select("*")
     .eq("is_active", true)
+    .eq("category", "consultation")
     .order("sort_order", { ascending: true })
     .order("name", { ascending: true });
 
@@ -85,6 +86,7 @@ export const getServiceBySlug = cache(async (slug: string): Promise<ServiceRow |
     .select("*")
     .eq("slug", slug)
     .eq("is_active", true)
+    .eq("category", "consultation")
     .maybeSingle();
 
   return data;

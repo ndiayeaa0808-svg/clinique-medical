@@ -77,6 +77,28 @@ export function ServiceForm({
       </div>
 
       <div className="grid gap-2">
+        <Label htmlFor="category">Catégorie de prestation</Label>
+        <select
+          id="category"
+          name="category"
+          defaultValue={service?.category ?? "consultation"}
+          className={SELECT_CLASS}
+        >
+          <option value="consultation">Consultation (réservable en ligne)</option>
+          <option value="hospitalisation">Hospitalisation / hébergement</option>
+          <option value="soin">Soin infirmier</option>
+          <option value="perfusion">Perfusion</option>
+          <option value="medicament">Médicament / produit</option>
+          <option value="examen">Examen / prélèvement</option>
+          <option value="autre">Autre acte</option>
+        </select>
+        <p className="text-muted-foreground text-xs">
+          Seules les prestations « Consultation » sont réservables en ligne. Les autres catégories
+          sont facturables pendant un séjour hospitalier.
+        </p>
+      </div>
+
+      <div className="grid gap-2">
         <Label htmlFor="priceXof">Tarif (FCFA)</Label>
         <Input
           id="priceXof"

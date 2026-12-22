@@ -117,7 +117,19 @@ describe("serviceCreateSchema", () => {
     expect(result.success).toBe(true);
     if (result.success) {
       expect(result.data.priceXof).toBe(25000);
+      expect(result.data.category).toBe("consultation");
     }
+  });
+
+  it("accepte une catégorie d'acte de séjour et rejette une catégorie inconnue", () => {
+    const result = serviceCreateSchema.safeParse({ ...validService, category: "perfusion" });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.category).toBe("perfusion");
+    }
+    expect(
+      serviceCreateSchema.safeParse({ ...validService, category: "inconnue" }).success,
+    ).toBe(false);
   });
 
   it("accepte une image HTTPS", () => {

@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import {
   Banknote,
   BarChart3,
+  BedDouble,
   CalendarDays,
   CalendarOff,
   CalendarPlus,
@@ -60,6 +61,7 @@ const ICONS: Record<NavIcon, typeof LayoutDashboard> = {
   flask: FlaskConical,
   pill: Pill,
   folder: FolderOpen,
+  bed: BedDouble,
 };
 
 const SECTION_LABELS: Record<string, string> = {

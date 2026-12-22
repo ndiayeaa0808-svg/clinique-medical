@@ -19,6 +19,15 @@ export type AllergySeverity = "mild" | "moderate" | "severe";
 export type PrescriptionStatus = "draft" | "issued" | "cancelled";
 export type DocumentCategory = "prescription" | "lab_result" | "report" | "imaging" | "admin";
 export type InvoiceStatus = "unpaid" | "partially_paid" | "paid" | "cancelled" | "refunded";
+export type HospitalizationStatus = "admitted" | "discharged" | "cancelled";
+export type ServiceCategory =
+  | "consultation"
+  | "hospitalisation"
+  | "soin"
+  | "perfusion"
+  | "medicament"
+  | "examen"
+  | "autre";
 export type PaymentMethod = "cash" | "wave" | "orange_money" | "other";
 export type PaymentStatus = "pending" | "confirmed" | "failed" | "refunded";
 export type OutboxStatus = "queued" | "sent" | "failed";
@@ -178,9 +187,11 @@ export type MedicalSpecialtyRow = {
 
 export type ServiceRow = {
   id: string;
+  clinic_id?: string | null;
   name: string;
   slug: string;
   description: string | null;
+  category: ServiceCategory;
   specialty_id: string | null;
   price_xof: number;
   duration_minutes: number;
@@ -520,11 +531,18 @@ export type HospitalizationRow = {
   clinic_id: string;
   patient_id: string;
   doctor_id: string | null;
+  consultation_id: string | null;
+  invoice_id: string | null;
   admitted_at: string;
   discharged_at: string | null;
+  status: HospitalizationStatus;
   ward: string | null;
+  daily_rate_xof: number;
   reason: string;
   notes: string | null;
+  discharge_reason: string | null;
+  cancelled_at: string | null;
+  cancelled_by: string | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -553,10 +571,12 @@ export type InvoiceItemRow = {
   id: string;
   invoice_id: string;
   service_id: string | null;
+  hospitalization_id: string | null;
   description: string;
   quantity: number;
   unit_price_xof: number;
   line_total_xof: number;
+  charged_at: string;
 };
 
 export type PaymentRow = {
@@ -965,6 +985,7 @@ export type Database = {
           name: string;
           slug: string;
           description?: string | null;
+          category?: ServiceCategory;
           specialty_id?: string | null;
           price_xof: number;
           duration_minutes: number;
@@ -1343,11 +1364,18 @@ export type Database = {
           clinic_id?: string;
           patient_id: string;
           doctor_id?: string | null;
+          consultation_id?: string | null;
+          invoice_id?: string | null;
           admitted_at?: string;
           discharged_at?: string | null;
+          status?: HospitalizationStatus;
           ward?: string | null;
           reason: string;
           notes?: string | null;
+          daily_rate_xof?: number;
+          discharge_reason?: string | null;
+          cancelled_at?: string | null;
+          cancelled_by?: string | null;
           created_by?: string | null;
           created_at?: string;
           updated_at?: string;
@@ -1381,9 +1409,11 @@ export type Database = {
           id?: string;
           invoice_id: string;
           service_id?: string | null;
+          hospitalization_id?: string | null;
           description: string;
           quantity: number;
           unit_price_xof: number;
+          charged_at?: string;
         },
         Partial<Omit<InvoiceItemRow, "id" | "line_total_xof">>
       >;
@@ -1783,6 +1813,45 @@ export type Database = {
         };
         Returns: HospitalizationRow;
       };
+      admit_hospitalization: {
+        Args: {
+          p_patient_id: string;
+          p_reason: string;
+          p_ward?: string | null;
+          p_daily_rate_xof?: number;
+          p_notes?: string | null;
+          p_consultation_id?: string | null;
+          p_doctor_id?: string | null;
+          p_admitted_at?: string;
+        };
+        Returns: HospitalizationRow;
+      };
+      add_hospitalization_charge: {
+        Args: {
+          p_hospitalization_id: string;
+          p_service_id: string;
+          p_quantity?: number;
+          p_note?: string | null;
+        };
+        Returns: InvoiceItemRow;
+      };
+      discharge_hospitalization: {
+        Args: {
+          p_hospitalization_id: string;
+          p_discharged_at?: string;
+          p_discharge_reason?: string | null;
+          p_notes?: string | null;
+        };
+        Returns: HospitalizationRow;
+      };
+      cancel_hospitalization: {
+        Args: {
+          p_hospitalization_id: string;
+          p_pin: string;
+          p_reason?: string | null;
+        };
+        Returns: HospitalizationRow;
+      };
       set_clinic_pin: {
         Args: {
           p_pin: string;
@@ -1989,6 +2058,7 @@ export type Database = {
       prescription_status: PrescriptionStatus;
       document_category: DocumentCategory;
       invoice_status: InvoiceStatus;
+      hospitalization_status: HospitalizationStatus;
       payment_method: PaymentMethod;
       payment_status: PaymentStatus;
       outbox_status: OutboxStatus;

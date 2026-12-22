@@ -67,7 +67,7 @@ export default async function AdminServicePage({
               {service.specialtyName ?? "Sans spécialité"} · {formatXof(service.price_xof)}
             </p>
           </div>
-          {service.is_active ? (
+          {service.is_active && service.category === "consultation" ? (
             <Button asChild size="sm" variant="outline">
               <Link href={`/services/${service.slug}`} target="_blank">
                 Voir la page publique

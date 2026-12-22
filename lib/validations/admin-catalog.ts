@@ -59,10 +59,21 @@ export const specialtyUpdateSchema = specialtyCreateSchema.extend({
   specialtyId: uuidField,
 });
 
+export const serviceCategorySchema = z.enum([
+  "consultation",
+  "hospitalisation",
+  "soin",
+  "perfusion",
+  "medicament",
+  "examen",
+  "autre",
+]);
+
 export const serviceCreateSchema = z.object({
   name: z.string().trim().min(2, "Nom requis").max(120, "Nom trop long"),
   slug: slugField,
   description: optionalText(1000, "Description trop longue"),
+  category: serviceCategorySchema.default("consultation"),
   specialtyId: optionalUuid,
   priceXof: priceField,
   imageUrl: optionalUrl,

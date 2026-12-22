@@ -30,7 +30,8 @@ export type NavIcon =
   | "user-plus"
   | "flask"
   | "pill"
-  | "folder";
+  | "folder"
+  | "bed";
 
 /** Clés de compteurs réels affichés en pastille dans le menu. */
 export type NavBadgeKey =
@@ -194,6 +195,12 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
           badge: "availableLabResults",
         },
       ],
+    },
+    {
+      href: "/reception/hospitalisations",
+      label: "Hospitalisations",
+      icon: "bed",
+      permission: "medical_records.view",
     },
     {
       href: "/reception/factures",

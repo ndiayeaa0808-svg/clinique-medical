@@ -17,6 +17,7 @@ import {
 
 import { FormAlert } from "@/components/auth/form-alert";
 import { DocumentUploadForm } from "@/components/documents/document-upload-form";
+import { HospitalizationPanel } from "@/components/hospitalization/stay-panel";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -41,6 +42,11 @@ import {
 import { DOCUMENT_CATEGORY_LABEL } from "@/lib/documents/status";
 import { getDoctorPatientDetail, parseLabExams } from "@/lib/services/doctor";
 import { getPatientDocuments } from "@/lib/services/documents";
+import {
+  getActiveHospitalization,
+  getCareServices,
+  getPatientHospitalizations,
+} from "@/lib/services/hospitalization";
 import { cn } from "@/lib/utils";
 import { formatDate, formatDateTime, formatFileSize } from "@/lib/utils/format";
 
@@ -48,7 +54,14 @@ export const metadata: Metadata = {
   title: "Fiche patient",
 };
 
-type PatientPageSearchParams = { erreur?: string; enregistre?: string };
+type PatientPageSearchParams = { erreur?: string; enregistre?: string; sejour?: string };
+
+const STAY_SUCCESS_MESSAGE: Record<string, string> = {
+  admis: "Le patient a été admis en hospitalisation. Une facture provisoire a été créée.",
+  acte: "L'acte a été ajouté au séjour et à sa facture.",
+  sortie: "La sortie a été enregistrée et l'hébergement a été facturé.",
+  annule: "Le séjour et sa facture ont été annulés.",
+};
 
 export default async function DoctorPatientPage({
   params,
@@ -67,10 +80,19 @@ export default async function DoctorPatientPage({
   }
 
   const { patient, medicalRecord, allergies, consultations, prescriptions, labRequests } = detail;
-  const documents = await getPatientDocuments(patient.id);
+  const [documents, activeStay, careServices, hospitalizations] = await Promise.all([
+    getPatientDocuments(patient.id),
+    getActiveHospitalization(patient.id),
+    getCareServices(),
+    getPatientHospitalizations(patient.id),
+  ]);
   const canStartConsultation = session.permissions.includes("consultations.create");
   const canCreatePrescription = session.permissions.includes("prescriptions.create");
   const canCreateLabRequest = session.permissions.includes("lab_requests.create");
+  const canManageStay =
+    session.permissions.includes("medical_records.update") ||
+    session.permissions.includes("invoices.create");
+  const canCancelStay = session.permissions.includes("invoices.cancel");
 
   return (
     <div className="grid gap-6">
@@ -135,6 +157,9 @@ export default async function DoctorPatientPage({
       {query.erreur ? <FormAlert variant="error" message={query.erreur} /> : null}
       {query.enregistre ? (
         <FormAlert variant="success" message="Le dossier médical a été enregistré." />
+      ) : null}
+      {query.sejour && STAY_SUCCESS_MESSAGE[query.sejour] ? (
+        <FormAlert variant="success" message={STAY_SUCCESS_MESSAGE[query.sejour]} />
       ) : null}
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -285,6 +310,16 @@ export default async function DoctorPatientPage({
           </CardContent>
         </Card>
       </div>
+
+      <HospitalizationPanel
+        patientId={patient.id}
+        active={activeStay}
+        history={hospitalizations}
+        services={careServices}
+        canManage={canManageStay}
+        canCancel={canCancelStay}
+        redirectTo={`/medecin/patients/${patient.id}`}
+      />
 
       <Card>
         <CardHeader>

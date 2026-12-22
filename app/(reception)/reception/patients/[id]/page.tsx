@@ -6,7 +6,6 @@ import {
   AlertTriangle,
   Archive,
   ArchiveRestore,
-  BedDouble,
   CalendarPlus,
   ChevronLeft,
   ClipboardList,
@@ -26,6 +25,7 @@ import {
 } from "lucide-react";
 
 import { FormAlert } from "@/components/auth/form-alert";
+import { HospitalizationPanel } from "@/components/hospitalization/stay-panel";
 import { AppointmentStatusBadge } from "@/components/patient/appointment-status-badge";
 import { InvoiceStatusBadge } from "@/components/reception/invoice-status-badge";
 import { ConfirmSubmitButton } from "@/components/shared/confirm-submit-button";
@@ -33,9 +33,7 @@ import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { setPatientArchiveFormAction, recordHospitalizationFormAction } from "@/lib/actions/patients";
+import { setPatientArchiveFormAction } from "@/lib/actions/patients";
 import { requirePermission } from "@/lib/auth/session";
 import {
   CONSULTATION_STATUS_LABEL,
@@ -45,6 +43,10 @@ import {
   PRESCRIPTION_STATUS_LABEL,
 } from "@/lib/consultations/status";
 import { getPatientInvoices } from "@/lib/services/billing";
+import {
+  getActiveHospitalization,
+  getCareServices,
+} from "@/lib/services/hospitalization";
 import { getPatientMedicalDossier } from "@/lib/services/patient-dossier";
 import {
   getPatientAppointmentsWithNow,
@@ -95,7 +97,20 @@ function whatsAppLink(phone: string, message: string): string {
   return `https://wa.me/${normalized}?text=${encodeURIComponent(message)}`;
 }
 
-type SearchParams = { cree?: string; rdv?: string; doublon?: string; erreur?: string };
+type SearchParams = {
+  cree?: string;
+  rdv?: string;
+  doublon?: string;
+  erreur?: string;
+  sejour?: string;
+};
+
+const STAY_SUCCESS_MESSAGE: Record<string, string> = {
+  admis: "Le patient a été admis en hospitalisation. Une facture provisoire a été créée.",
+  acte: "L'acte a été ajouté au séjour et à sa facture.",
+  sortie: "La sortie a été enregistrée et l'hébergement a été facturé.",
+  annule: "Le séjour et sa facture ont été annulés.",
+};
 
 export default async function ReceptionPatientPage({
   params,
@@ -114,15 +129,18 @@ export default async function ReceptionPatientPage({
   }
 
   const { appointments, now } = await getPatientAppointmentsWithNow(patient.id);
-  const [invoices, dossier] = await Promise.all([
+  const [invoices, dossier, activeStay, careServices] = await Promise.all([
     getPatientInvoices(patient.id),
     getPatientMedicalDossier(patient.id),
+    getActiveHospitalization(patient.id),
+    getCareServices(),
   ]);
 
   const canViewMedicalRecord = session.permissions.includes("medical_records.view");
   const canUpdateMedicalRecord = session.permissions.includes("medical_records.update");
-  const canManageHospitalizations =
-    canUpdateMedicalRecord || session.permissions.includes("patients.update");
+  const canManageStay =
+    canUpdateMedicalRecord || session.permissions.includes("invoices.create");
+  const canCancelStay = session.permissions.includes("invoices.cancel");
   const canViewConsultations = session.permissions.includes("consultations.view");
   const canViewPrescriptions = session.permissions.includes("prescriptions.view");
   const canPrintPrescriptions = session.permissions.includes("prescriptions.print");
@@ -299,6 +317,9 @@ export default async function ReceptionPatientPage({
         />
       ) : null}
       {query.erreur ? <FormAlert variant="error" message={query.erreur} /> : null}
+      {query.sejour && STAY_SUCCESS_MESSAGE[query.sejour] ? (
+        <FormAlert variant="success" message={STAY_SUCCESS_MESSAGE[query.sejour]} />
+      ) : null}
 
       <div className="grid gap-6 lg:grid-cols-[1fr_1.4fr]">
         <Card>
@@ -702,82 +723,16 @@ export default async function ReceptionPatientPage({
       ) : null}
 
       {canViewMedicalRecord ? (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <BedDouble className="text-primary size-4" />
-              Hospitalisations
-            </CardTitle>
-            <CardDescription>Séjours hospitaliers enregistrés pour ce patient.</CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-4">
-            {dossier.hospitalizations.length === 0 ? (
-              <p className="text-muted-foreground text-sm">Aucune hospitalisation enregistrée.</p>
-            ) : (
-              <ul className="divide-y">
-                {dossier.hospitalizations.map((hospitalization) => (
-                  <li
-                    key={hospitalization.id}
-                    className="grid gap-0.5 py-3 first:pt-0 last:pb-0"
-                  >
-                    <span className="text-sm font-medium">{hospitalization.reason}</span>
-                    <span className="text-muted-foreground text-xs">
-                      {formatDateTime(hospitalization.admitted_at)}
-                      {hospitalization.discharged_at
-                        ? ` → ${formatDateTime(hospitalization.discharged_at)}`
-                        : " · en cours"}
-                      {hospitalization.ward ? ` · ${hospitalization.ward}` : ""}
-                    </span>
-                    {hospitalization.notes ? (
-                      <span className="text-sm whitespace-pre-line">{hospitalization.notes}</span>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            {canManageHospitalizations ? (
-              <details className="rounded-lg border p-3">
-                <summary className="cursor-pointer text-sm font-medium">
-                  Enregistrer une hospitalisation
-                </summary>
-                <form action={recordHospitalizationFormAction} className="mt-3 grid gap-3">
-                  <input type="hidden" name="patientId" value={patient.id} />
-                  <input
-                    type="hidden"
-                    name="redirectTo"
-                    value={`/reception/patients/${patient.id}`}
-                  />
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div className="grid gap-1">
-                      <Label htmlFor="admittedAt">Admission</Label>
-                      <Input id="admittedAt" name="admittedAt" type="datetime-local" required />
-                    </div>
-                    <div className="grid gap-1">
-                      <Label htmlFor="dischargedAt">Sortie (optionnel)</Label>
-                      <Input id="dischargedAt" name="dischargedAt" type="datetime-local" />
-                    </div>
-                  </div>
-                  <div className="grid gap-1">
-                    <Label htmlFor="ward">Service / chambre (optionnel)</Label>
-                    <Input id="ward" name="ward" maxLength={120} />
-                  </div>
-                  <div className="grid gap-1">
-                    <Label htmlFor="reason">Motif</Label>
-                    <Input id="reason" name="reason" maxLength={300} required />
-                  </div>
-                  <div className="grid gap-1">
-                    <Label htmlFor="notes">Notes (optionnel)</Label>
-                    <Textarea id="notes" name="notes" rows={2} maxLength={1000} />
-                  </div>
-                  <SubmitButton size="sm" className="w-fit" pendingLabel="Enregistrement…">
-                    Enregistrer
-                  </SubmitButton>
-                </form>
-              </details>
-            ) : null}
-          </CardContent>
-        </Card>
+        <HospitalizationPanel
+          patientId={patient.id}
+          active={activeStay}
+          history={dossier.hospitalizations}
+          services={careServices}
+          canManage={canManageStay}
+          canCancel={canCancelStay}
+          redirectTo={`/reception/patients/${patient.id}`}
+          invoiceHrefBase="/reception/factures"
+        />
       ) : null}
 
       {canViewMedicalRecord ? (
