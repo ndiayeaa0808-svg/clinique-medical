@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { serviceItemsSchema } from "@/lib/validations/service-items";
+
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const optionalText = (max: number, message: string) =>
@@ -12,12 +14,7 @@ const optionalText = (max: number, message: string) =>
 
 export const createInvoiceSchema = z.object({
   patientId: z.string().regex(uuidPattern, "Patient invalide"),
-  serviceId: z.string().regex(uuidPattern, "Prestation invalide"),
-  quantity: z.coerce
-    .number({ message: "Quantité invalide" })
-    .int("Quantité invalide")
-    .min(1, "Quantité minimale : 1")
-    .max(50, "Quantité maximale : 50"),
+  items: serviceItemsSchema,
   discountXof: z.coerce
     .number({ message: "Remise invalide" })
     .int("Remise invalide")

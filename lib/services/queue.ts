@@ -16,6 +16,7 @@ export type QueueTicketItem = QueueTicketRow & {
   patient: PatientSummary | null;
   doctorName: string | null;
   serviceName: string | null;
+  serviceNames: string[];
 };
 
 export type QueueBoard = {
@@ -62,11 +63,19 @@ async function enrichTickets(rows: QueueTicketRow[]): Promise<QueueTicketItem[]>
 
   return rows.map((row) => {
     const doctor = row.doctor_id ? doctorById.get(row.doctor_id) : undefined;
+    const requestedNames = Array.isArray(row.requested_services)
+      ? row.requested_services
+          .map((item) => (typeof item?.name === "string" ? item.name.trim() : ""))
+          .filter(Boolean)
+      : [];
+    const primaryName = row.service_id ? (serviceById.get(row.service_id) ?? null) : null;
+    const serviceNames = requestedNames.length > 0 ? requestedNames : primaryName ? [primaryName] : [];
     return {
       ...row,
       patient: patientById.get(row.patient_id) ?? null,
       doctorName: doctor ? `Dr ${doctor.first_name} ${doctor.last_name}` : null,
-      serviceName: row.service_id ? (serviceById.get(row.service_id) ?? null) : null,
+      serviceName: serviceNames.length > 0 ? serviceNames.join(", ") : null,
+      serviceNames,
     };
   });
 }

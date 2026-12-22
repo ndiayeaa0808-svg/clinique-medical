@@ -1,12 +1,7 @@
 import Link from "next/link";
-import {
-  BedDouble,
-  ClipboardList,
-  Plus,
-  ReceiptText,
-  Trash2,
-} from "lucide-react";
+import { BedDouble, ClipboardList, Plus, ReceiptText, Trash2 } from "lucide-react";
 
+import { HospitalizationChargeForm } from "@/components/hospitalization/charge-form";
 import { InvoiceStatusBadge } from "@/components/reception/invoice-status-badge";
 import { ConfirmSubmitButton } from "@/components/shared/confirm-submit-button";
 import { SubmitButton } from "@/components/shared/submit-button";
@@ -16,7 +11,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  addHospitalizationChargeFormAction,
   admitHospitalizationFormAction,
   cancelHospitalizationFormAction,
   dischargeHospitalizationFormAction,
@@ -41,9 +35,6 @@ const STATUS_CLASS: Record<HospitalizationStatus, string> = {
   discharged: "border-border bg-muted text-muted-foreground",
   cancelled: "border-destructive/30 bg-destructive/10 text-destructive",
 };
-
-const SELECT_CLASS =
-  "border-input h-9 w-full rounded-md border bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]";
 
 function StatusBadge({ status }: { status: HospitalizationStatus }) {
   return (
@@ -185,81 +176,19 @@ export function HospitalizationPanel({
             </div>
 
             {canManage ? (
-              <form
-                action={addHospitalizationChargeFormAction}
-                className="grid gap-3 rounded-lg border p-3"
-              >
-                <input type="hidden" name="patientId" value={patientId} />
-                <input type="hidden" name="hospitalizationId" value={active.hospitalization.id} />
-                <input type="hidden" name="redirectTo" value={redirectTo} />
-                <div className="flex items-center gap-2 text-sm font-medium">
-                  <Plus className="text-primary size-4" />
-                  Ajouter un acte au séjour
-                </div>
-                {services.length === 0 ? (
-                  <p className="text-muted-foreground text-sm">
-                    Aucun acte de soin actif. Configurez les prestations (perfusion, soins,
-                    injection…) dans le catalogue des services.
-                  </p>
-                ) : (
-                  <>
-                    <div className="grid gap-3 sm:grid-cols-[1.5fr_1fr_0.5fr]">
-                      <div className="grid gap-1">
-                        <Label htmlFor={`charge-service-${active.hospitalization.id}`}>
-                          Prestation
-                        </Label>
-                        <select
-                          id={`charge-service-${active.hospitalization.id}`}
-                          name="serviceId"
-                          required
-                          defaultValue=""
-                          className={SELECT_CLASS}
-                        >
-                          <option value="" disabled>
-                            Choisir un acte
-                          </option>
-                          {services.map((service) => (
-                            <option key={service.id} value={service.id}>
-                              {service.name} — {formatXof(service.price_xof)}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div className="grid gap-1">
-                        <Label htmlFor={`charge-note-${active.hospitalization.id}`}>
-                          Précision (optionnel)
-                        </Label>
-                        <Input
-                          id={`charge-note-${active.hospitalization.id}`}
-                          name="note"
-                          maxLength={300}
-                          placeholder="Ex. : perfusion 500 ml"
-                        />
-                      </div>
-                      <div className="grid gap-1">
-                        <Label htmlFor={`charge-quantity-${active.hospitalization.id}`}>
-                          Qté
-                        </Label>
-                        <Input
-                          id={`charge-quantity-${active.hospitalization.id}`}
-                          name="quantity"
-                          type="number"
-                          min={1}
-                          max={100}
-                          defaultValue={1}
-                          required
-                        />
-                      </div>
-                    </div>
-                    <div>
-                      <SubmitButton size="sm" variant="outline" pendingLabel="Ajout…">
-                        <Plus className="size-4" />
-                        Ajouter l&apos;acte
-                      </SubmitButton>
-                    </div>
-                  </>
-                )}
-              </form>
+              services.length === 0 ? (
+                <p className="text-muted-foreground text-sm">
+                  Aucun acte de soin actif. Configurez les prestations (perfusion, soins,
+                  injection…) dans le catalogue des services.
+                </p>
+              ) : (
+                <HospitalizationChargeForm
+                  patientId={patientId}
+                  hospitalizationId={active.hospitalization.id}
+                  redirectTo={redirectTo}
+                  services={services}
+                />
+              )
             ) : null}
 
             {canManage ? (

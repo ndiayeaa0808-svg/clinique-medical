@@ -749,6 +749,12 @@ export type QueueTicketRow = {
   patient_id: string;
   doctor_id: string | null;
   service_id: string | null;
+  requested_services: Array<{
+    service_id: string;
+    name: string;
+    quantity: number;
+    unit_price_xof: number;
+  }>;
   appointment_id: string | null;
   visit_type: VisitType;
   status: QueueTicketStatus;
@@ -1767,6 +1773,15 @@ export type Database = {
         };
         Returns: InvoiceRow;
       };
+      staff_create_invoice_items: {
+        Args: {
+          p_patient_id: string;
+          p_items: Json;
+          p_discount_xof?: number;
+          p_due_days?: number;
+        };
+        Returns: InvoiceRow;
+      };
       record_invoice_payment: {
         Args: {
           p_invoice_id: string;
@@ -1834,6 +1849,14 @@ export type Database = {
           p_note?: string | null;
         };
         Returns: InvoiceItemRow;
+      };
+      add_hospitalization_charges: {
+        Args: {
+          p_hospitalization_id: string;
+          p_items: Json;
+          p_note?: string | null;
+        };
+        Returns: number;
       };
       discharge_hospitalization: {
         Args: {
@@ -2024,6 +2047,17 @@ export type Database = {
           p_patient_id: string;
           p_doctor_id?: string | null;
           p_service_id?: string | null;
+          p_appointment_id?: string | null;
+          p_visit_type?: VisitType;
+          p_notes?: string | null;
+        };
+        Returns: QueueTicketRow;
+      };
+      issue_queue_ticket_with_services: {
+        Args: {
+          p_patient_id: string;
+          p_services?: Json;
+          p_doctor_id?: string | null;
           p_appointment_id?: string | null;
           p_visit_type?: VisitType;
           p_notes?: string | null;

@@ -1,8 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { ClipboardPlus, Stethoscope, UserPlus } from "lucide-react";
+import { ClipboardPlus, UserPlus } from "lucide-react";
 
+import {
+  createServiceItemDraft,
+  ServiceItemsEditor,
+  serviceItemsTotal,
+  selectedServiceForItem,
+  type ServiceItemDraft,
+} from "@/components/shared/service-items-editor";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -33,16 +40,13 @@ const PAYMENT_METHODS = [
 ] as const;
 
 export function GuichetRegisterForm({ services }: { services: GuichetService[] }) {
-  const [serviceId, setServiceId] = useState("");
-  const [doctorId, setDoctorId] = useState("");
+  const [items, setItems] = useState<ServiceItemDraft[]>([createServiceItemDraft()]);
   const [paymentOption, setPaymentOption] = useState<"now" | "later">("now");
-  const selected = services.find((service) => service.id === serviceId);
-
-  function handleServiceChange(nextServiceId: string) {
-    setServiceId(nextServiceId);
-    const service = services.find((item) => item.id === nextServiceId);
-    setDoctorId(service?.doctors[0]?.id ?? "");
-  }
+  const total = serviceItemsTotal(items);
+  const primaryService = items
+    .map((item) => selectedServiceForItem(item, services))
+    .find((service): service is GuichetService => Boolean(service));
+  const doctorId = primaryService?.doctors[0]?.id ?? "";
 
   if (services.length === 0) {
     return (
@@ -111,49 +115,29 @@ export function GuichetRegisterForm({ services }: { services: GuichetService[] }
         </div>
       </div>
 
-      <div className="grid gap-1.5">
-        <Label htmlFor="guichet-service" className="flex items-center gap-1.5">
+      <div className="grid gap-2">
+        <Label className="flex items-center gap-1.5">
           <ClipboardPlus className="size-4" />
-          Service à consulter *
+          Prestations à consulter *
         </Label>
-        <select
-          id="guichet-service"
-          name="serviceId"
-          required
-          value={serviceId}
-          onChange={(event) => handleServiceChange(event.target.value)}
-          className="border-input h-9 rounded-md border bg-transparent px-3 text-sm"
-        >
-          <option value="" disabled>
-            Choisir le service
-          </option>
-          {services.map((service) => (
-            <option key={service.id} value={service.id}>
-              {service.name} — {formatXof(service.price_xof)}
-            </option>
-          ))}
-        </select>
+        <ServiceItemsEditor
+          services={services}
+          items={items}
+          onChange={setItems}
+          addLabel="Ajouter un service"
+        />
       </div>
 
-      {selected ? (
-        <div className="bg-muted/40 rounded-lg border p-3 text-sm">
-          <p className="text-muted-foreground text-xs">Service sélectionné</p>
-          <p className="font-medium">{selected.name}</p>
-          {selected.doctors.length > 0 ? (
-            <p className="text-primary mt-1 flex items-center gap-1.5 text-sm font-medium">
-              <Stethoscope className="size-4" />
-              {selected.doctors.map((doctor) => doctor.name).join(", ")}
-            </p>
-          ) : (
-            <p className="text-muted-foreground mt-1 text-xs">
-              Aucun médecin enregistré pour ce service.
-            </p>
-          )}
-          <p className="text-muted-foreground mt-1 text-xs">
-            À encaisser : <strong>{formatXof(selected.price_xof)}</strong>
-          </p>
-        </div>
+      {primaryService?.doctors.length ? (
+        <p className="text-muted-foreground text-xs">
+          Praticien associé au premier service : {primaryService.doctors.map((d) => d.name).join(", ")}
+        </p>
       ) : null}
+
+      <div className="bg-muted/40 flex items-center justify-between rounded-md border px-3 py-2 text-sm">
+        <span className="text-muted-foreground">Montant total à régler</span>
+        <strong>{formatXof(total)}</strong>
+      </div>
 
       <fieldset className="grid gap-2">
         <legend className="text-sm font-medium">Règlement</legend>
@@ -217,8 +201,7 @@ export function GuichetRegisterForm({ services }: { services: GuichetService[] }
             ))}
           </select>
           <p className="text-muted-foreground text-xs">
-            Montant encaissé :{" "}
-            <strong>{selected ? formatXof(selected.price_xof) : "—"}</strong>.
+            Montant encaissé : <strong>{formatXof(total)}</strong>.
           </p>
         </div>
       ) : (

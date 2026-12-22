@@ -4,7 +4,7 @@ import {
   admitHospitalizationSchema,
   cancelHospitalizationSchema,
   dischargeHospitalizationSchema,
-  hospitalizationChargeSchema,
+  hospitalizationChargesSchema,
 } from "@/lib/validations/hospitalization";
 
 const patientId = "123e4567-e89b-12d3-a456-426614174000";
@@ -64,40 +64,60 @@ describe("admitHospitalizationSchema", () => {
   });
 });
 
-describe("hospitalizationChargeSchema", () => {
+describe("hospitalizationChargesSchema", () => {
   it("accepte un acte avec quantité par défaut", () => {
-    const result = hospitalizationChargeSchema.safeParse({
+    const result = hospitalizationChargesSchema.safeParse({
       hospitalizationId: stayId,
-      serviceId,
-      quantity: "",
+      items: [{ serviceId, quantity: "", unitPriceXof: "7500" }],
       note: "",
     });
     expect(result.success).toBe(true);
     if (result.success) {
-      expect(result.data.quantity).toBe(1);
+      expect(result.data.items[0].quantity).toBe(1);
+      expect(result.data.items[0].unitPriceXof).toBe(7500);
+    }
+  });
+
+  it("accepte plusieurs actes avec des prix unitaires personnalisés", () => {
+    const result = hospitalizationChargesSchema.safeParse({
+      hospitalizationId: stayId,
+      items: [
+        { serviceId, quantity: "2", unitPriceXof: "3000" },
+        { serviceId: "423e4567-e89b-12d3-a456-426614174000", quantity: "1", unitPriceXof: "0" },
+      ],
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.items).toHaveLength(2);
     }
   });
 
   it("rejette une quantité nulle ou supérieure à 100 et un service invalide", () => {
     expect(
-      hospitalizationChargeSchema.safeParse({
+      hospitalizationChargesSchema.safeParse({
         hospitalizationId: stayId,
-        serviceId,
-        quantity: "0",
+        items: [{ serviceId, quantity: "0", unitPriceXof: "0" }],
       }).success,
     ).toBe(false);
     expect(
-      hospitalizationChargeSchema.safeParse({
+      hospitalizationChargesSchema.safeParse({
         hospitalizationId: stayId,
-        serviceId,
-        quantity: "101",
+        items: [{ serviceId, quantity: "101", unitPriceXof: "0" }],
       }).success,
     ).toBe(false);
     expect(
-      hospitalizationChargeSchema.safeParse({
+      hospitalizationChargesSchema.safeParse({
         hospitalizationId: stayId,
-        serviceId: "abc",
-        quantity: "1",
+        items: [{ serviceId: "abc", quantity: "1", unitPriceXof: "0" }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("exige au moins un acte", () => {
+    expect(
+      hospitalizationChargesSchema.safeParse({
+        hospitalizationId: stayId,
+        items: [],
       }).success,
     ).toBe(false);
   });

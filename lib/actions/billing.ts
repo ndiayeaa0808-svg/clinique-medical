@@ -8,6 +8,11 @@ import { getSessionContext } from "@/lib/auth/session";
 import { verifyClinicPin } from "@/lib/security/pin";
 import { createClient } from "@/lib/supabase/server";
 import { createInvoiceSchema, paymentSchema } from "@/lib/validations/billing";
+import {
+  readServiceItemsFromFormData,
+  serviceItemsSchema,
+  toDatabaseServiceItems,
+} from "@/lib/validations/service-items";
 import type { PaymentMethod } from "@/types/database";
 
 function read(formData: FormData, key: string): string {
@@ -60,8 +65,7 @@ export async function createInvoiceFormAction(formData: FormData): Promise<void>
 
   const parsed = createInvoiceSchema.safeParse({
     patientId,
-    serviceId: read(formData, "serviceId"),
-    quantity: read(formData, "quantity"),
+    items: readServiceItemsFromFormData(formData),
     discountXof: read(formData, "discountXof"),
     dueDays: read(formData, "dueDays"),
   });
@@ -73,10 +77,9 @@ export async function createInvoiceFormAction(formData: FormData): Promise<void>
   await requirePermissionOrError("invoices.create", redirectTo);
 
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("staff_create_invoice", {
+  const { data, error } = await supabase.rpc("staff_create_invoice_items", {
     p_patient_id: parsed.data.patientId,
-    p_service_id: parsed.data.serviceId,
-    p_quantity: parsed.data.quantity,
+    p_items: toDatabaseServiceItems(parsed.data.items),
     p_discount_xof: Number(parsed.data.discountXof ?? 0),
     p_due_days: Number(parsed.data.dueDays ?? 0),
   });
@@ -92,9 +95,12 @@ export async function createInvoiceFormAction(formData: FormData): Promise<void>
 
 const quickPaySchema = z.object({
   patientId: z.string().regex(/^[0-9a-f-]{36}$/i, "Patient invalide"),
-  serviceId: z.string().regex(/^[0-9a-f-]{36}$/i, "Prestation invalide"),
-  quantity: z.coerce.number().int().min(1).max(50).default(1),
-  amountXof: z.coerce.number({ message: "Montant invalide" }).int().min(1, "Montant invalide"),
+  items: serviceItemsSchema,
+  amountXof: z.coerce
+    .number({ message: "Montant invalide" })
+    .int("Montant invalide")
+    .min(1, "Montant invalide")
+    .max(100_000_000, "Montant trop élevé"),
   method: z.enum(["cash", "wave", "orange_money", "other"]),
   reference: z.string().trim().max(120).optional().or(z.literal("")),
 });
@@ -109,8 +115,7 @@ export async function quickPayFormAction(formData: FormData): Promise<void> {
 
   const parsed = quickPaySchema.safeParse({
     patientId,
-    serviceId: read(formData, "serviceId"),
-    quantity: read(formData, "quantity") || "1",
+    items: readServiceItemsFromFormData(formData),
     amountXof: read(formData, "amountXof"),
     method: read(formData, "method") || "cash",
     reference: read(formData, "reference"),
@@ -124,10 +129,9 @@ export async function quickPayFormAction(formData: FormData): Promise<void> {
 
   const supabase = await createClient();
 
-  const { data: invoice, error: invoiceError } = await supabase.rpc("staff_create_invoice", {
+  const { data: invoice, error: invoiceError } = await supabase.rpc("staff_create_invoice_items", {
     p_patient_id: parsed.data.patientId,
-    p_service_id: parsed.data.serviceId,
-    p_quantity: parsed.data.quantity,
+    p_items: toDatabaseServiceItems(parsed.data.items),
     p_discount_xof: 0,
     p_due_days: 0,
   });

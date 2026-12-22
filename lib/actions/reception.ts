@@ -9,6 +9,10 @@ import { isValidPinFormat, verifyClinicPin } from "@/lib/security/pin";
 import { createClient } from "@/lib/supabase/server";
 import type { AppointmentStatus, PaymentMethod, SexType, VisitType } from "@/types/database";
 import {
+  readServiceItemsFromFormData,
+  toDatabaseServiceItems,
+} from "@/lib/validations/service-items";
+import {
   checkInSchema,
   createPatientSchema,
   staffBookAppointmentSchema,
@@ -212,7 +216,7 @@ export async function guichetCheckInFormAction(formData: FormData): Promise<void
     emergencyContactPhone: read(formData, "emergencyContactPhone"),
     patientType: read(formData, "patientType") || "permanent",
     additionalInfo: read(formData, "additionalInfo"),
-    serviceId: read(formData, "serviceId"),
+    items: readServiceItemsFromFormData(formData),
   });
 
   if (!parsed.success) {
@@ -291,10 +295,10 @@ export async function guichetCheckInFormAction(formData: FormData): Promise<void
     patientId = data.id;
   }
 
-  const { data: invoice, error: invoiceError } = await supabase.rpc("staff_create_invoice", {
+  const items = toDatabaseServiceItems(parsed.data.items);
+  const { data: invoice, error: invoiceError } = await supabase.rpc("staff_create_invoice_items", {
     p_patient_id: patientId,
-    p_service_id: parsed.data.serviceId,
-    p_quantity: 1,
+    p_items: items,
     p_discount_xof: 0,
     p_due_days: 0,
   });
@@ -303,14 +307,17 @@ export async function guichetCheckInFormAction(formData: FormData): Promise<void
     redirectWithError(redirectTo, invoiceError?.message ?? "Impossible de créer la facture.");
   }
 
-  const { data: ticket, error: ticketError } = await supabase.rpc("issue_queue_ticket", {
-    p_patient_id: patientId,
-    p_doctor_id: doctorId ? doctorId : null,
-    p_service_id: parsed.data.serviceId,
-    p_appointment_id: null,
-    p_visit_type: "walk_in" as VisitType,
-    p_notes: null,
-  });
+  const { data: ticket, error: ticketError } = await supabase.rpc(
+    "issue_queue_ticket_with_services",
+    {
+      p_patient_id: patientId,
+      p_services: items,
+      p_doctor_id: doctorId ? doctorId : null,
+      p_appointment_id: null,
+      p_visit_type: "walk_in" as VisitType,
+      p_notes: null,
+    },
+  );
 
   if (ticketError || !ticket) {
     redirectWithError(redirectTo, ticketError?.message ?? "Impossible de générer le ticket.");

@@ -3,28 +3,35 @@ import { describe, expect, it } from "vitest";
 import { issueQueueTicketSchema, queueTicketStatusSchema } from "@/lib/validations/queue";
 
 const uuid = "123e4567-e89b-12d3-a456-426614174000";
+const uuid2 = "223e4567-e89b-12d3-a456-426614174000";
 
 describe("issueQueueTicketSchema", () => {
   it("accepte un passage sans praticien ni prestation", () => {
     const result = issueQueueTicketSchema.safeParse({
       patientId: uuid,
       doctorId: "",
-      serviceId: "",
       visitType: "walk_in",
       notes: "",
+      items: [],
     });
     expect(result.success).toBe(true);
   });
 
-  it("accepte un passage avec praticien et prestation", () => {
+  it("accepte un passage avec praticien et plusieurs prestations", () => {
     const result = issueQueueTicketSchema.safeParse({
       patientId: uuid,
       doctorId: uuid,
-      serviceId: uuid,
       visitType: "with_appointment",
       notes: "Contrôle post-opératoire",
+      items: [
+        { serviceId: uuid, quantity: "1", unitPriceXof: "5000" },
+        { serviceId: uuid2, quantity: "2", unitPriceXof: "2500" },
+      ],
     });
     expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.items).toHaveLength(2);
+    }
   });
 
   it("rejette un patient invalide", () => {

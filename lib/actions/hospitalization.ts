@@ -8,10 +8,14 @@ import { verifyClinicPin } from "@/lib/security/pin";
 import { getCurrentDoctor } from "@/lib/services/doctor";
 import { createClient } from "@/lib/supabase/server";
 import {
+  readServiceItemsFromFormData,
+  toDatabaseServiceItems,
+} from "@/lib/validations/service-items";
+import {
   admitHospitalizationSchema,
   cancelHospitalizationSchema,
   dischargeHospitalizationSchema,
-  hospitalizationChargeSchema,
+  hospitalizationChargesSchema,
 } from "@/lib/validations/hospitalization";
 
 function read(formData: FormData, key: string): string {
@@ -121,10 +125,9 @@ export async function addHospitalizationChargeFormAction(formData: FormData): Pr
     `/reception/patients/${patientId}`,
   );
 
-  const parsed = hospitalizationChargeSchema.safeParse({
+  const parsed = hospitalizationChargesSchema.safeParse({
     hospitalizationId: read(formData, "hospitalizationId"),
-    serviceId: read(formData, "serviceId"),
-    quantity: read(formData, "quantity") || "1",
+    items: readServiceItemsFromFormData(formData),
     note: read(formData, "note"),
   });
 
@@ -135,10 +138,9 @@ export async function addHospitalizationChargeFormAction(formData: FormData): Pr
   await requireStayManagerOrError(redirectTo);
 
   const supabase = await createClient();
-  const { error } = await supabase.rpc("add_hospitalization_charge", {
+  const { error } = await supabase.rpc("add_hospitalization_charges", {
     p_hospitalization_id: parsed.data.hospitalizationId,
-    p_service_id: parsed.data.serviceId,
-    p_quantity: parsed.data.quantity,
+    p_items: toDatabaseServiceItems(parsed.data.items),
     p_note: parsed.data.note ? parsed.data.note : null,
   });
 

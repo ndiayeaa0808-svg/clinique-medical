@@ -63,7 +63,7 @@ describe("createPatientSchema", () => {
 });
 
 describe("checkInSchema", () => {
-  it("accepte un arrivant avec identité, contact et prestation", () => {
+  it("accepte un arrivant avec plusieurs prestations et prix libres", () => {
     const result = checkInSchema.safeParse({
       firstName: "Aminata",
       lastName: "Diallo",
@@ -73,13 +73,19 @@ describe("checkInSchema", () => {
       email: "",
       address: "",
       patientType: "permanent",
-      serviceId: uuid,
+      items: [
+        { serviceId: uuid, quantity: "1", unitPriceXof: "5000" },
+        { serviceId: "223e4567-e89b-12d3-a456-426614174000", quantity: "2", unitPriceXof: "1500" },
+      ],
     });
     expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.items).toHaveLength(2);
+    }
   });
 
-  it("exige un identifiant de prestation valide", () => {
-    const result = checkInSchema.safeParse({
+  it("exige au moins une prestation valide", () => {
+    const base = {
       firstName: "Aminata",
       lastName: "Diallo",
       dateOfBirth: "",
@@ -87,9 +93,14 @@ describe("checkInSchema", () => {
       phone: "77 123 45 67",
       email: "",
       address: "",
-      serviceId: "consultation",
-    });
-    expect(result.success).toBe(false);
+    };
+    expect(
+      checkInSchema.safeParse({
+        ...base,
+        items: [{ serviceId: "consultation", quantity: "1", unitPriceXof: "0" }],
+      }).success,
+    ).toBe(false);
+    expect(checkInSchema.safeParse({ ...base, items: [] }).success).toBe(false);
   });
 
   it("exige toujours un téléphone ou un email", () => {
@@ -101,7 +112,7 @@ describe("checkInSchema", () => {
       phone: "",
       email: "",
       address: "",
-      serviceId: uuid,
+      items: [{ serviceId: uuid, quantity: "1", unitPriceXof: "0" }],
     });
     expect(result.success).toBe(false);
   });

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { appointmentReasonField, isoDateField } from "@/lib/validations/appointment";
+import { serviceItemsSchema } from "@/lib/validations/service-items";
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -65,7 +66,7 @@ export const staffBookAppointmentSchema = z.object({
  */
 export const checkInSchema = createPatientSchema.and(
   z.object({
-    serviceId: z.string().regex(uuidPattern, "Prestation requise"),
+    items: serviceItemsSchema,
   }),
 );
 

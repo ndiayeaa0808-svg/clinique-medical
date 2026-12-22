@@ -7,6 +7,10 @@ import { z } from "zod";
 import { getSessionContext } from "@/lib/auth/session";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import {
+  readServiceItemsFromFormData,
+  toDatabaseServiceItems,
+} from "@/lib/validations/service-items";
 import { issueQueueTicketSchema, queueTicketStatusSchema } from "@/lib/validations/queue";
 import type { QueueTicketStatus, VisitType } from "@/types/database";
 
@@ -46,10 +50,10 @@ export async function issueQueueTicketFormAction(formData: FormData): Promise<vo
   const parsed = issueQueueTicketSchema.safeParse({
     patientId: read(formData, "patientId"),
     doctorId: read(formData, "doctorId"),
-    serviceId: read(formData, "serviceId"),
     appointmentId: read(formData, "appointmentId"),
     visitType: read(formData, "visitType") || "walk_in",
     notes: read(formData, "notes"),
+    items: readServiceItemsFromFormData(formData),
   });
 
   if (!parsed.success) {
@@ -59,10 +63,10 @@ export async function issueQueueTicketFormAction(formData: FormData): Promise<vo
   await requirePermissionOrError("queue.ticket.create", redirectTo);
 
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("issue_queue_ticket", {
+  const { data, error } = await supabase.rpc("issue_queue_ticket_with_services", {
     p_patient_id: parsed.data.patientId,
+    p_services: toDatabaseServiceItems(parsed.data.items),
     p_doctor_id: parsed.data.doctorId ? parsed.data.doctorId : null,
-    p_service_id: parsed.data.serviceId ? parsed.data.serviceId : null,
     p_appointment_id: parsed.data.appointmentId ? parsed.data.appointmentId : null,
     p_visit_type: parsed.data.visitType as VisitType,
     p_notes: parsed.data.notes ? parsed.data.notes : null,

@@ -4,15 +4,12 @@ import { notFound } from "next/navigation";
 import { ChevronLeft, ReceiptText } from "lucide-react";
 
 import { FormAlert } from "@/components/auth/form-alert";
+import { InvoiceCreateForm } from "@/components/reception/invoice-create-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { createInvoiceFormAction } from "@/lib/actions/billing";
 import { requirePermission } from "@/lib/auth/session";
 import { getActiveServices } from "@/lib/services/public";
 import { getReceptionPatient } from "@/lib/services/reception";
-import { formatXof } from "@/lib/utils/format";
 
 export const metadata: Metadata = {
   title: "Nouvelle facture",
@@ -60,9 +57,10 @@ export default async function NewInvoicePage({
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Prestation</CardTitle>
+          <CardTitle className="text-base">Prestations</CardTitle>
           <CardDescription>
-            Le total est calculé automatiquement (quantité × tarif − remise).
+            Ajoutez autant de prestations que nécessaire et ajustez le prix unitaire si besoin. Le
+            total est calculé automatiquement (quantité × tarif − remise).
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -71,71 +69,14 @@ export default async function NewInvoicePage({
               Aucune prestation active. Contactez l&apos;administrateur.
             </p>
           ) : (
-            <form action={createInvoiceFormAction} className="grid gap-4">
-              <input type="hidden" name="patientId" value={patient.id} />
-              <div className="grid gap-2">
-                <Label htmlFor="serviceId">Prestation *</Label>
-                <select
-                  id="serviceId"
-                  name="serviceId"
-                  required
-                  defaultValue=""
-                  className="border-input h-9 rounded-md border bg-transparent px-3 text-sm"
-                >
-                  <option value="" disabled>
-                    Choisir une prestation
-                  </option>
-                  {services.map((service) => (
-                    <option key={service.id} value={service.id}>
-                      {service.name} — {formatXof(service.price_xof)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div className="grid gap-2">
-                  <Label htmlFor="quantity">Quantité</Label>
-                  <Input
-                    id="quantity"
-                    name="quantity"
-                    type="number"
-                    min={1}
-                    max={50}
-                    step={1}
-                    defaultValue={1}
-                    required
-                  />
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="discountXof">Remise (XOF)</Label>
-                  <Input
-                    id="discountXof"
-                    name="discountXof"
-                    type="number"
-                    min={0}
-                    step={1}
-                    defaultValue={0}
-                  />
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="dueDays">Échéance</Label>
-                  <select
-                    id="dueDays"
-                    name="dueDays"
-                    defaultValue="0"
-                    className="border-input h-9 rounded-md border bg-transparent px-3 text-sm"
-                  >
-                    <option value="0">Immédiate</option>
-                    <option value="7">7 jours</option>
-                    <option value="15">15 jours</option>
-                    <option value="30">30 jours</option>
-                  </select>
-                </div>
-              </div>
-              <div>
-                <Button type="submit">Créer la facture</Button>
-              </div>
-            </form>
+            <InvoiceCreateForm
+              patientId={patient.id}
+              services={services.map((service) => ({
+                id: service.id,
+                name: service.name,
+                price_xof: service.price_xof,
+              }))}
+            />
           )}
         </CardContent>
       </Card>

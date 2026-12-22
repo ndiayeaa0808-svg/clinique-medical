@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { serviceItemInputSchema } from "@/lib/validations/service-items";
+
 const uuidField = z
   .string()
   .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, "Identifiant invalide");
@@ -49,6 +51,15 @@ export const hospitalizationChargeSchema = z.object({
       .min(1, "Quantité minimale : 1")
       .max(100, "Quantité maximale : 100"),
   ),
+  note: optionalText(300, "Note trop longue (300 caractères max)."),
+});
+
+export const hospitalizationChargesSchema = z.object({
+  hospitalizationId: uuidField,
+  items: z
+    .array(serviceItemInputSchema)
+    .min(1, "Sélectionnez au moins un acte.")
+    .max(30, "Sélectionnez au maximum 30 actes."),
   note: optionalText(300, "Note trop longue (300 caractères max)."),
 });
 

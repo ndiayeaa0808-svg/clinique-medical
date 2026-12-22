@@ -3,13 +3,18 @@
 import { useState } from "react";
 import { CreditCard } from "lucide-react";
 
+import {
+  createServiceItemDraft,
+  ServiceItemsEditor,
+  serviceItemsTotal,
+  type ServiceItemDraft,
+  type ServiceOption,
+} from "@/components/shared/service-items-editor";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { quickPayFormAction } from "@/lib/actions/billing";
 import { formatXof } from "@/lib/utils/format";
-
-type Service = { id: string; name: string; price_xof: number };
 
 const PAYMENT_METHODS = [
   { value: "cash", label: "Espèces" },
@@ -23,17 +28,16 @@ export function QuickPayForm({
   services,
 }: {
   patientId: string;
-  services: Service[];
+  services: ServiceOption[];
 }) {
-  const [serviceId, setServiceId] = useState("");
-  const [amount, setAmount] = useState("");
+  const [items, setItems] = useState<ServiceItemDraft[]>([createServiceItemDraft()]);
+  const [amountOverride, setAmountOverride] = useState<string | null>(null);
+  const total = serviceItemsTotal(items);
+  const amount = amountOverride ?? (total > 0 ? String(total) : "");
 
-  const selected = services.find((service) => service.id === serviceId);
-
-  function onServiceChange(value: string) {
-    setServiceId(value);
-    const service = services.find((item) => item.id === value);
-    setAmount(service ? String(service.price_xof) : "");
+  function handleItemsChange(nextItems: ServiceItemDraft[]) {
+    setItems(nextItems);
+    setAmountOverride(null);
   }
 
   if (services.length === 0) {
@@ -47,45 +51,31 @@ export function QuickPayForm({
   return (
     <form action={quickPayFormAction} className="grid gap-3">
       <input type="hidden" name="patientId" value={patientId} />
-      <input type="hidden" name="quantity" value="1" />
 
-      <div className="grid gap-1.5">
-        <Label htmlFor="quickpay-service">Prestation *</Label>
-        <select
-          id="quickpay-service"
-          name="serviceId"
-          required
-          value={serviceId}
-          onChange={(event) => onServiceChange(event.target.value)}
-          className="border-input h-9 rounded-md border bg-transparent px-3 text-sm"
-        >
-          <option value="" disabled>
-            Choisir une prestation
-          </option>
-          {services.map((service) => (
-            <option key={service.id} value={service.id}>
-              {service.name} — {formatXof(service.price_xof)}
-            </option>
-          ))}
-        </select>
+      <ServiceItemsEditor services={services} items={items} onChange={handleItemsChange} />
+
+      <div className="bg-muted/40 flex items-center justify-between rounded-md border px-3 py-2 text-sm">
+        <span className="text-muted-foreground">Total des prestations</span>
+        <strong>{formatXof(total)}</strong>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="grid gap-1.5">
-          <Label htmlFor="quickpay-amount">Montant (XOF) *</Label>
+          <Label htmlFor="quickpay-amount">Montant encaissé (XOF) *</Label>
           <Input
             id="quickpay-amount"
             name="amountXof"
             type="number"
             min={1}
+            max={total > 0 ? total : undefined}
             step={1}
             required
             value={amount}
-            onChange={(event) => setAmount(event.target.value)}
+            onChange={(event) => setAmountOverride(event.target.value)}
           />
-          {selected && amount !== String(selected.price_xof) ? (
+          {amount !== String(total) && total > 0 ? (
             <p className="text-muted-foreground text-xs">
-              Tarif prévu : {formatXof(selected.price_xof)} (paiement partiel possible)
+              Total prévu : {formatXof(total)} (paiement partiel possible)
             </p>
           ) : null}
         </div>
@@ -118,7 +108,8 @@ export function QuickPayForm({
           Encaisser &amp; imprimer
         </SubmitButton>
         <p className="text-muted-foreground text-xs">
-          Crée la facture, encaisse le montant et ouvre le ticket thermique en une fois.
+          Crée la facture avec toutes les prestations, encaisse le montant et ouvre le ticket
+          thermique en une fois.
         </p>
       </div>
     </form>
