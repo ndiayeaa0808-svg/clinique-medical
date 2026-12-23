@@ -18,8 +18,25 @@ const AUTH_PATHS = new Set([
   "/mot-de-passe-oublie",
   "/reinitialiser-mot-de-passe",
 ]);
+// Écrans réception sans identifiant dynamique : préchauffés dès qu'un écran
+// réception est ouvert pour rester accessibles hors ligne sans visite préalable.
+const RECEPTION_ROUTES = [
+  "/reception",
+  "/reception/patients",
+  "/reception/patients/nouveau",
+  "/reception/file-attente",
+  "/reception/planning",
+  "/reception/planning/nouveau",
+  "/reception/factures",
+  "/reception/caisse",
+  "/reception/dossiers",
+  "/reception/analyses",
+  "/reception/hospitalisations",
+  "/reception/tableau-de-bord",
+];
 const WARM_DELAY_MS = 2500;
 const MAX_WARM_ROUTES = 40;
+const MAX_DYNAMIC_LINKS = 12;
 const RECONNECT_SETTLE_MS = 5000;
 
 function isOffline(): boolean {
@@ -180,32 +197,59 @@ export function OfflineSupport() {
       if (cancelled || !navigator.onLine) {
         return;
       }
-      const urls = new Set<string>([`${window.location.pathname}${window.location.search}`, "/hors-ligne"]);
+      const urls = new Set<string>([
+        `${window.location.pathname}${window.location.search}`,
+        "/hors-ligne",
+      ]);
+      const addUrl = (href: string, onSite: string = window.location.href) => {
+        const url = new URL(href, onSite);
+        if (url.origin !== window.location.origin) {
+          return;
+        }
+        if (EXCLUDED_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))) {
+          return;
+        }
+        if (AUTH_PATHS.has(url.pathname)) {
+          return;
+        }
+        urls.add(`${url.pathname}${url.search}`);
+      };
+
       document
         .querySelectorAll<HTMLAnchorElement>('aside a[href^="/"], nav a[href^="/"]')
-        .forEach((anchor) => {
-          const url = new URL(anchor.href, window.location.href);
-          if (url.origin !== window.location.origin) {
-            return;
-          }
-          if (EXCLUDED_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))) {
-            return;
-          }
-          if (AUTH_PATHS.has(url.pathname)) {
-            return;
-          }
-          urls.add(`${url.pathname}${url.search}`);
-        });
+        .forEach((anchor) => addUrl(anchor.href));
+
+      if (
+        window.location.pathname === "/reception" ||
+        window.location.pathname.startsWith("/reception/")
+      ) {
+        RECEPTION_ROUTES.forEach((route) => addUrl(route));
+      }
+
+      let dynamicLinks = 0;
+      document.querySelectorAll<HTMLAnchorElement>('main a[href^="/"]').forEach((anchor) => {
+        if (dynamicLinks >= MAX_DYNAMIC_LINKS) {
+          return;
+        }
+        const before = urls.size;
+        addUrl(anchor.href);
+        if (urls.size > before) {
+          dynamicLinks += 1;
+        }
+      });
 
       const list = [...urls].slice(0, MAX_WARM_ROUTES);
       const signature = list.join("|");
       if (signature === lastWarmSignatureRef.current) {
         return;
       }
-      lastWarmSignatureRef.current = signature;
       navigator.serviceWorker.ready
         .then((registration) => {
-          registration.active?.postMessage({ type: "WARM_ROUTES", urls: list });
+          if (!registration.active) {
+            return;
+          }
+          registration.active.postMessage({ type: "WARM_ROUTES", urls: list });
+          lastWarmSignatureRef.current = signature;
         })
         .catch(() => undefined);
     }
@@ -215,13 +259,23 @@ export function OfflineSupport() {
       timer = window.setTimeout(warm, WARM_DELAY_MS);
     }
 
+    function retryWarm() {
+      if (document.visibilityState === "hidden") {
+        return;
+      }
+      lastWarmSignatureRef.current = "";
+      schedule();
+    }
+
     schedule();
-    window.addEventListener("online", schedule);
+    window.addEventListener("online", retryWarm);
+    document.addEventListener("visibilitychange", retryWarm);
 
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
-      window.removeEventListener("online", schedule);
+      window.removeEventListener("online", retryWarm);
+      document.removeEventListener("visibilitychange", retryWarm);
     };
   }, [pathname]);
 

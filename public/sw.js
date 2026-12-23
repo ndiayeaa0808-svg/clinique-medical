@@ -1,4 +1,4 @@
-const VERSION = "clinique-v6";
+const VERSION = "clinique-v7";
 const STATIC_CACHE = `${VERSION}-static`;
 const PAGES_CACHE = `${VERSION}-pages`;
 const MAX_PAGE_ENTRIES = 40;
@@ -102,7 +102,13 @@ async function networkFirstPage(request) {
 
   try {
     const response = await fetch(request);
-    if (response.ok && response.type === "basic") {
+    const contentType = response.headers.get("content-type") || "";
+    if (
+      response.ok &&
+      response.type === "basic" &&
+      !response.redirected &&
+      contentType.includes("text/html")
+    ) {
       await cache.put(key, response.clone());
       await trimPages(cache);
     } else if (response.status >= 500) {
@@ -143,6 +149,39 @@ async function cacheFirst(request) {
   return response;
 }
 
+async function warmRoute(pages, path) {
+  const key = `${self.location.origin}${path}`;
+  const assetPaths = [];
+  try {
+    if (self.navigator.onLine === false) {
+      return { warmed: 0, assetPaths };
+    }
+    if (await pages.match(key)) {
+      return { warmed: 0, assetPaths };
+    }
+    const response = await fetch(path, {
+      credentials: "include",
+      redirect: "follow",
+      headers: { Accept: "text/html" },
+    });
+    const contentType = response.headers.get("content-type") || "";
+    if (!response.ok || response.redirected || !contentType.includes("text/html")) {
+      return { warmed: 0, assetPaths };
+    }
+    const html = await response.clone().text();
+    await pages.put(key, response.clone());
+    for (const match of html.matchAll(/\/_next\/static\/[A-Za-z0-9_\-./]+/g)) {
+      assetPaths.push(match[0]);
+    }
+    return { warmed: 1, assetPaths };
+  } catch {
+    // Page non mise en cache : elle sera retentée à la prochaine connexion.
+    return { warmed: 0, assetPaths };
+  }
+}
+
+const WARM_CONCURRENCY = 4;
+
 async function warmRoutes(rawUrls) {
   if (!Array.isArray(rawUrls) || self.navigator.onLine === false) {
     return;
@@ -177,32 +216,18 @@ async function warmRoutes(rawUrls) {
   const assetPaths = new Set();
   let warmed = 0;
 
-  for (const path of paths) {
+  for (let index = 0; index < paths.length; index += WARM_CONCURRENCY) {
     if (self.navigator.onLine === false) {
       break;
     }
-    const key = `${self.location.origin}${path}`;
-    try {
-      if (await pages.match(key)) {
-        continue;
+    const results = await Promise.all(
+      paths.slice(index, index + WARM_CONCURRENCY).map((path) => warmRoute(pages, path)),
+    );
+    for (const result of results) {
+      warmed += result.warmed;
+      for (const assetPath of result.assetPaths) {
+        assetPaths.add(assetPath);
       }
-      const response = await fetch(path, {
-        credentials: "include",
-        redirect: "follow",
-        headers: { Accept: "text/html" },
-      });
-      const contentType = response.headers.get("content-type") || "";
-      if (!response.ok || response.redirected || !contentType.includes("text/html")) {
-        continue;
-      }
-      const html = await response.clone().text();
-      await pages.put(key, response.clone());
-      warmed += 1;
-      for (const match of html.matchAll(/\/_next\/static\/[A-Za-z0-9_\-./]+/g)) {
-        assetPaths.add(match[0]);
-      }
-    } catch {
-      // Page non mise en cache : elle sera retentée à la prochaine connexion.
     }
   }
 
