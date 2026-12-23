@@ -22,7 +22,7 @@ export default function OfflinePage() {
           </CardTitle>
           <CardDescription className="text-center">
             L&apos;application continue de fonctionner sans connexion. Les écrans déjà
-            consultés restent accessibles et vos actions sont mises en attente.
+            consultés restent accessibles et vos enregistrements de la réception sont conservés.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 text-sm">
@@ -30,16 +30,16 @@ export default function OfflinePage() {
             <li className="flex items-start gap-2">
               <CloudOff className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
               <span>
-                Les actions réalisées hors ligne (formulaires, créations, modifications)
-                sont conservées dans l&apos;onglet puis rejouées dès que le réseau revient.
+                Les actions de la réception (tickets, guichet, patients, rendez-vous,
+                factures, encaissements, hospitalisation) sont enregistrées sur l&apos;appareil,
+                même après fermeture de l&apos;onglet, puis synchronisées au retour d&apos;Internet.
               </span>
             </li>
             <li className="flex items-start gap-2">
               <RefreshCw className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
               <span>
-                Gardez cet onglet ouvert jusqu&apos;au rétablissement de la connexion pour
-                garantir la synchronisation. Les pages non encore mises en cache
-                nécessitent Internet.
+                Les pages non encore mises en cache nécessitent Internet, comme les actions
+                d&apos;administration ou médicales qui n&apos;ont pas encore été envoyées.
               </span>
             </li>
           </ul>

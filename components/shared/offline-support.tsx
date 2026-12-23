@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { toast } from "sonner";
 
+import { clearOfflineQueue } from "@/lib/offline/queue";
 import {
   getOfflinePendingCount,
   incrementOfflinePending,
@@ -36,6 +37,14 @@ function isOffline(): boolean {
 export function OfflineSupport() {
   const pathname = usePathname();
   const lastWarmSignatureRef = useRef("");
+
+  useEffect(() => {
+    // La file contient des données de réception liées à la session : elle ne
+    // doit jamais être rejouée sous un autre compte après déconnexion.
+    if (AUTH_PATHS.has(pathname)) {
+      clearOfflineQueue();
+    }
+  }, [pathname]);
 
   useEffect(() => {
     function handleClick(event: MouseEvent) {
@@ -106,6 +115,12 @@ export function OfflineSupport() {
         toast.error("Connexion Internet requise", {
           description: "Cette action est impossible hors ligne.",
         });
+        return;
+      }
+
+      // Les formulaires de la file locale (OfflineForm) gèrent eux-mêmes la
+      // persistance hors ligne : ne pas les compter comme actions Next en attente.
+      if (form.dataset.offlineQueue !== undefined) {
         return;
       }
 

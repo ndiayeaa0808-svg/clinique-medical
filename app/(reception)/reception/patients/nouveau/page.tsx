@@ -3,13 +3,13 @@ import Link from "next/link";
 import { ChevronLeft, UserPlus } from "lucide-react";
 
 import { FormAlert } from "@/components/auth/form-alert";
+import { OfflineForm } from "@/components/shared/offline-form";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { createPatientFormAction } from "@/lib/actions/reception";
 import { requirePermission } from "@/lib/auth/session";
 
 export const metadata: Metadata = {
@@ -58,7 +58,11 @@ export default async function NewReceptionPatientPage({
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <form action={createPatientFormAction} className="grid gap-4">
+          <OfflineForm
+            operation="create_patient"
+            label="Création du dossier patient"
+            className="grid gap-4"
+          >
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="grid gap-2">
                 <Label htmlFor="firstName">Prénom *</Label>
@@ -179,7 +183,7 @@ export default async function NewReceptionPatientPage({
                 Créer le dossier
               </SubmitButton>
             </div>
-          </form>
+          </OfflineForm>
         </CardContent>
       </Card>
     </div>

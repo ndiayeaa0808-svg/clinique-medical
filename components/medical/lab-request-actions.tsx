@@ -1,14 +1,11 @@
 import { CheckCircle2, FileText, FlaskConical, XCircle } from "lucide-react";
 
 import { LabResultUploader } from "@/components/medical/lab-result-uploader";
+import { OfflineForm } from "@/components/shared/offline-form";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  recordLabResultsFormAction,
-  updateLabRequestStatusFormAction,
-} from "@/lib/actions/prescriptions";
 import type { LabRequestStatus } from "@/types/database";
 
 export function LabResultUploadSection({
@@ -53,7 +50,11 @@ export function LabResultsForm({
     return null;
   }
   return (
-    <form action={recordLabResultsFormAction} className="grid gap-3 border-t pt-4">
+    <OfflineForm
+      operation="record_lab_results"
+      label="Résultats d'analyses"
+      className="grid gap-3 border-t pt-4"
+    >
       <input type="hidden" name="requestId" value={requestId} />
       <input type="hidden" name="redirectTo" value={redirectTo} />
       <div className="grid gap-2">
@@ -77,7 +78,7 @@ export function LabResultsForm({
           Enregistrer les résultats
         </SubmitButton>
       </div>
-    </form>
+    </OfflineForm>
   );
 }
 
@@ -110,7 +111,10 @@ export function LabStatusActions({
     <div className="grid gap-3 print:hidden">
       <div className="flex flex-wrap gap-2">
         {canMarkCollected ? (
-          <form action={updateLabRequestStatusFormAction}>
+          <OfflineForm
+            operation="update_lab_request_status"
+            label="Demande d'analyses : prélevée"
+          >
             <input type="hidden" name="requestId" value={requestId} />
             <input type="hidden" name="redirectTo" value={redirectTo} />
             <input type="hidden" name="status" value="collected" />
@@ -118,10 +122,13 @@ export function LabStatusActions({
               <CheckCircle2 className="size-4" />
               Marquer prélevée
             </SubmitButton>
-          </form>
+          </OfflineForm>
         ) : null}
         {canStart ? (
-          <form action={updateLabRequestStatusFormAction}>
+          <OfflineForm
+            operation="update_lab_request_status"
+            label="Demande d'analyses : analyse en cours"
+          >
             <input type="hidden" name="requestId" value={requestId} />
             <input type="hidden" name="redirectTo" value={redirectTo} />
             <input type="hidden" name="status" value="in_progress" />
@@ -129,10 +136,13 @@ export function LabStatusActions({
               <FlaskConical className="size-4" />
               {status === "requested" ? "Démarrer l'analyse" : "Analyse en cours"}
             </SubmitButton>
-          </form>
+          </OfflineForm>
         ) : null}
         {canValidateNow ? (
-          <form action={updateLabRequestStatusFormAction}>
+          <OfflineForm
+            operation="update_lab_request_status"
+            label="Demande d'analyses : validation"
+          >
             <input type="hidden" name="requestId" value={requestId} />
             <input type="hidden" name="redirectTo" value={redirectTo} />
             <input type="hidden" name="status" value="validated" />
@@ -144,7 +154,7 @@ export function LabStatusActions({
               <CheckCircle2 className="size-4" />
               Valider les résultats
             </SubmitButton>
-          </form>
+          </OfflineForm>
         ) : null}
       </div>
 
@@ -154,7 +164,11 @@ export function LabStatusActions({
             <XCircle className="size-4" />
             Annuler la demande
           </summary>
-          <form action={updateLabRequestStatusFormAction} className="mt-3 grid gap-2">
+          <OfflineForm
+            operation="update_lab_request_status"
+            label="Demande d'analyses : annulation"
+            className="mt-3 grid gap-2"
+          >
             <input type="hidden" name="requestId" value={requestId} />
             <input type="hidden" name="redirectTo" value={redirectTo} />
             <input type="hidden" name="status" value="cancelled" />
@@ -172,7 +186,7 @@ export function LabStatusActions({
                 Confirmer l&apos;annulation
               </Button>
             </div>
-          </form>
+          </OfflineForm>
         </details>
       ) : null}
     </div>

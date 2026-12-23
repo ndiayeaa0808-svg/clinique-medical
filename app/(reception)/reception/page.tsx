@@ -16,11 +16,11 @@ import {
 import { FormAlert } from "@/components/auth/form-alert";
 import { GuichetRegisterForm } from "@/components/reception/guichet-register-form";
 import { QueueStatusBadge } from "@/components/reception/queue-status-badge";
+import { OfflineForm } from "@/components/shared/offline-form";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { payInvoiceBalanceFormAction } from "@/lib/actions/billing";
 import { requirePermission } from "@/lib/auth/session";
 import { INVOICE_STATUS_CLASS, INVOICE_STATUS_LABEL } from "@/lib/billing/status";
 import { getPendingInvoices } from "@/lib/services/billing";
@@ -410,8 +410,9 @@ export default async function ReceptionHomePage({
 
                     <div className="flex flex-wrap items-center gap-2">
                       {canPay ? (
-                        <form
-                          action={payInvoiceBalanceFormAction}
+                        <OfflineForm
+                          operation="pay_invoice_balance"
+                          label="Encaissement du solde"
                           className="flex flex-wrap items-center gap-2"
                         >
                           <input type="hidden" name="invoiceId" value={invoice.id} />
@@ -432,7 +433,7 @@ export default async function ReceptionHomePage({
                             <Banknote className="size-4" />
                             Encaisser {formatXof(invoice.balance_xof)}
                           </SubmitButton>
-                        </form>
+                        </OfflineForm>
                       ) : null}
                       <Button asChild size="sm" variant="ghost">
                         <Link href={`/reception/factures/${invoice.id}`}>

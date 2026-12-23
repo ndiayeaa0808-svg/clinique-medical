@@ -1,8 +1,8 @@
 import { MessageCircle, Phone } from "lucide-react";
 
+import { OfflineForm } from "@/components/shared/offline-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { logAppointmentReminderFormAction } from "@/lib/actions/reminders";
 import { buildReminderContent } from "@/lib/notifications/reminders";
 import { formatDateTime } from "@/lib/utils/format";
 import type {
@@ -76,8 +76,9 @@ export function AppointmentReminderForm({
           <summary className="text-muted-foreground hover:text-foreground cursor-pointer select-none">
             Journaliser le rappel
           </summary>
-          <form
-            action={logAppointmentReminderFormAction}
+          <OfflineForm
+            operation="log_appointment_reminder"
+            label="Journalisation du rappel"
             className="mt-2 grid gap-2 sm:grid-cols-[9rem_10rem_1fr_auto]"
           >
             <input type="hidden" name="appointmentId" value={appointmentId} />
@@ -103,7 +104,7 @@ export function AppointmentReminderForm({
             <Button type="submit" size="sm">
               Enregistrer
             </Button>
-          </form>
+          </OfflineForm>
         </details>
       </div>
       {reminder ? (

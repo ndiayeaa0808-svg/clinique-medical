@@ -29,11 +29,11 @@ import { HospitalizationPanel } from "@/components/hospitalization/stay-panel";
 import { AppointmentStatusBadge } from "@/components/patient/appointment-status-badge";
 import { InvoiceStatusBadge } from "@/components/reception/invoice-status-badge";
 import { ConfirmSubmitButton } from "@/components/shared/confirm-submit-button";
+import { OfflineForm } from "@/components/shared/offline-form";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { setPatientArchiveFormAction } from "@/lib/actions/patients";
 import { requirePermission } from "@/lib/auth/session";
 import {
   CONSULTATION_STATUS_LABEL,
@@ -265,7 +265,7 @@ export default async function ReceptionPatientPage({
             </Button>
             {patient.is_archived ? (
               session.permissions.includes("patients.update") ? (
-                <form action={setPatientArchiveFormAction}>
+                <OfflineForm operation="archive_patient" label="Restauration du dossier">
                   <input type="hidden" name="patientId" value={patient.id} />
                   <input type="hidden" name="archived" value="false" />
                   <input type="hidden" name="redirectTo" value={`/reception/patients/${patient.id}`} />
@@ -273,10 +273,14 @@ export default async function ReceptionPatientPage({
                     <ArchiveRestore className="size-4" />
                     Restaurer
                   </SubmitButton>
-                </form>
+                </OfflineForm>
               ) : null
             ) : session.permissions.includes("patients.delete") ? (
-              <form action={setPatientArchiveFormAction} className="flex items-end gap-2">
+              <OfflineForm
+                operation="archive_patient"
+                label="Archivage du dossier"
+                className="flex items-end gap-2"
+              >
                 <input type="hidden" name="patientId" value={patient.id} />
                 <input type="hidden" name="archived" value="true" />
                 <input type="hidden" name="redirectTo" value="/reception/patients?archive=1" />
@@ -302,7 +306,7 @@ export default async function ReceptionPatientPage({
                   <Archive className="size-4" />
                   Supprimer
                 </ConfirmSubmitButton>
-              </form>
+              </OfflineForm>
             ) : null}
           </div>
         </div>

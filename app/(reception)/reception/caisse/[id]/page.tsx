@@ -4,13 +4,13 @@ import { notFound } from "next/navigation";
 import { ChevronLeft, ReceiptText, XCircle } from "lucide-react";
 
 import { FormAlert } from "@/components/auth/form-alert";
+import { OfflineForm } from "@/components/shared/offline-form";
 import { PrintButton } from "@/components/shared/print-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { cancelCashReceiptFormAction } from "@/lib/actions/cash";
 import { requirePermission } from "@/lib/auth/session";
 import {
   PAYMENT_METHOD_LABEL,
@@ -195,7 +195,11 @@ export default async function CashReceiptPage({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form action={cancelCashReceiptFormAction} className="grid gap-3">
+            <OfflineForm
+              operation="cancel_cash_receipt"
+              label="Annulation du ticket de caisse"
+              className="grid gap-3"
+            >
               <input type="hidden" name="receiptId" value={receipt.id} />
               <input type="hidden" name="redirectTo" value={redirectTo} />
               <div className="grid gap-1">
@@ -232,7 +236,7 @@ export default async function CashReceiptPage({
               <Button type="submit" variant="destructive" size="sm" className="w-fit">
                 Confirmer l&apos;annulation
               </Button>
-            </form>
+            </OfflineForm>
           </CardContent>
         </Card>
       ) : null}

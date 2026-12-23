@@ -3,10 +3,10 @@
 import { useEffect, useState } from "react";
 import { CalendarDays, Clock, Loader2 } from "lucide-react";
 
+import { OfflineForm } from "@/components/shared/offline-form";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { staffBookAppointmentFormAction } from "@/lib/actions/reception";
 import { fetchAvailableSlotsAction } from "@/lib/actions/reception-slots";
 import { formatIsoDateLong, formatSlotTime, formatXof, todayInDakar } from "@/lib/utils/format";
 
@@ -39,6 +39,7 @@ export function AppointmentExpress({
   const [slot, setSlot] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [formVersion, setFormVersion] = useState(0);
 
   const selectedService = services.find((service) => service.id === serviceId);
   const availableDoctors = serviceId
@@ -117,8 +118,22 @@ export function AppointmentExpress({
     );
   }
 
+  function resetForm() {
+    setServiceId("");
+    setDoctorId("");
+    setDate(todayInDakar());
+    resetSelection();
+    setFormVersion((version) => version + 1);
+  }
+
   return (
-    <form action={staffBookAppointmentFormAction} className="grid gap-4">
+    <OfflineForm
+      key={formVersion}
+      operation="book_appointment"
+      label="Rendez-vous"
+      className="grid gap-4"
+      onQueued={resetForm}
+    >
       <input type="hidden" name="patientId" value={patientId} />
       <input
         type="hidden"
@@ -250,6 +265,6 @@ export function AppointmentExpress({
           Confirmer le rendez-vous
         </SubmitButton>
       </div>
-    </form>
+    </OfflineForm>
   );
 }

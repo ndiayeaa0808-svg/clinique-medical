@@ -4,9 +4,9 @@ import { Banknote, FileText, ReceiptText, UserRound } from "lucide-react";
 
 import { FormAlert } from "@/components/auth/form-alert";
 import { InvoiceStatusBadge } from "@/components/reception/invoice-status-badge";
+import { OfflineForm } from "@/components/shared/offline-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { recordPaymentFormAction } from "@/lib/actions/billing";
 import { requirePermission } from "@/lib/auth/session";
 import { PAYMENT_METHOD_LABEL } from "@/lib/billing/status";
 import { getInvoices } from "@/lib/services/billing";
@@ -190,8 +190,9 @@ export default async function ReceptionInvoicesPage({
                         <Link href={`/reception/factures/${invoice.id}`}>Ouvrir</Link>
                       </Button>
                       {canPay ? (
-                        <form
-                          action={recordPaymentFormAction}
+                        <OfflineForm
+                          operation="record_payment"
+                          label="Encaissement du solde"
                           className="flex flex-wrap items-center gap-2"
                         >
                           <input type="hidden" name="invoiceId" value={invoice.id} />
@@ -217,7 +218,7 @@ export default async function ReceptionInvoicesPage({
                             <Banknote className="size-4" />
                             Encaisser le solde
                           </Button>
-                        </form>
+                        </OfflineForm>
                       ) : null}
                     </div>
                   </li>

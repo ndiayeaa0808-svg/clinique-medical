@@ -1,7 +1,7 @@
 import { Check } from "lucide-react";
 
+import { OfflineForm } from "@/components/shared/offline-form";
 import { Button } from "@/components/ui/button";
-import { completeQueueTicketFormAction } from "@/lib/actions/queue";
 
 export function CompleteTicketButton({
   ticketId,
@@ -13,13 +13,13 @@ export function CompleteTicketButton({
   label?: string;
 }) {
   return (
-    <form action={completeQueueTicketFormAction}>
+    <OfflineForm operation="complete_queue_ticket" label="Clôture du ticket">
       <input type="hidden" name="ticketId" value={ticketId} />
       <input type="hidden" name="redirectTo" value={redirectTo} />
       <Button type="submit" size="sm">
         <Check className="size-4" />
         {label}
       </Button>
-    </form>
+    </OfflineForm>
   );
 }

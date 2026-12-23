@@ -1,4 +1,4 @@
-const VERSION = "clinique-v5";
+const VERSION = "clinique-v6";
 const STATIC_CACHE = `${VERSION}-static`;
 const PAGES_CACHE = `${VERSION}-pages`;
 const MAX_PAGE_ENTRIES = 40;

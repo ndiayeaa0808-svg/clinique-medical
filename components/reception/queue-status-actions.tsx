@@ -1,5 +1,5 @@
+import { OfflineForm } from "@/components/shared/offline-form";
 import { Button } from "@/components/ui/button";
-import { setQueueTicketStatusFormAction } from "@/lib/actions/queue";
 import type { QueueTicketStatus } from "@/types/database";
 
 function ActionButton({
@@ -16,14 +16,14 @@ function ActionButton({
   variant?: "default" | "outline" | "destructive" | "secondary";
 }) {
   return (
-    <form action={setQueueTicketStatusFormAction}>
+    <OfflineForm operation="set_queue_status" label={`Ticket : ${label}`}>
       <input type="hidden" name="ticketId" value={ticketId} />
       <input type="hidden" name="redirectTo" value={redirectTo} />
       <input type="hidden" name="status" value={status} />
       <Button type="submit" size="sm" variant={variant}>
         {label}
       </Button>
-    </form>
+    </OfflineForm>
   );
 }
 

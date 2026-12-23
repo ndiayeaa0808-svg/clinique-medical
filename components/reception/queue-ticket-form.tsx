@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { TicketPlus } from "lucide-react";
 
+import { OfflineForm } from "@/components/shared/offline-form";
 import {
   createServiceItemDraft,
   ServiceItemsEditor,
@@ -12,7 +13,6 @@ import {
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { issueQueueTicketFormAction } from "@/lib/actions/queue";
 
 type DoctorOption = { id: string; name: string };
 
@@ -28,9 +28,21 @@ export function QueueTicketForm({
   services: ServiceOption[];
 }) {
   const [items, setItems] = useState<ServiceItemDraft[]>([createServiceItemDraft()]);
+  const [formVersion, setFormVersion] = useState(0);
+
+  function resetForm() {
+    setItems([createServiceItemDraft()]);
+    setFormVersion((version) => version + 1);
+  }
 
   return (
-    <form action={issueQueueTicketFormAction} className="grid gap-3">
+    <OfflineForm
+      key={formVersion}
+      operation="issue_queue_ticket"
+      label="Ticket d'accueil"
+      className="grid gap-3"
+      onQueued={resetForm}
+    >
       <input type="hidden" name="patientId" value={patientId} />
       <input type="hidden" name="redirectTo" value={redirectTo} />
 
@@ -92,6 +104,6 @@ export function QueueTicketForm({
         <TicketPlus className="size-4" />
         Générer le ticket
       </SubmitButton>
-    </form>
+    </OfflineForm>
   );
 }

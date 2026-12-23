@@ -14,11 +14,11 @@ import {
 
 import { FormAlert } from "@/components/auth/form-alert";
 import { InvoiceStatusBadge } from "@/components/reception/invoice-status-badge";
+import { OfflineForm } from "@/components/shared/offline-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { recordPaymentFormAction } from "@/lib/actions/billing";
 import { requirePermission } from "@/lib/auth/session";
 import { PAYMENT_METHOD_LABEL } from "@/lib/billing/status";
 import { getInvoiceDetail } from "@/lib/services/billing";
@@ -210,7 +210,11 @@ export default async function GuichetStepTwoPage({
                 </div>
 
                 {canPay && canRecordPayment ? (
-                  <form action={recordPaymentFormAction} className="grid gap-3">
+                  <OfflineForm
+                    operation="record_payment"
+                    label="Encaissement au guichet"
+                    className="grid gap-3"
+                  >
                     <input type="hidden" name="invoiceId" value={invoice.id} />
                     <input type="hidden" name="redirectTo" value={stepTwoHref} />
                     <div className="grid grid-cols-2 gap-2">
@@ -251,7 +255,7 @@ export default async function GuichetStepTwoPage({
                       <CreditCard className="size-4" />
                       Encaisser et valider le paiement
                     </Button>
-                  </form>
+                  </OfflineForm>
                 ) : null}
 
                 {invoice.balance_xof <= 0 ? (

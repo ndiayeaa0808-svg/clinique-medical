@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { CreditCard } from "lucide-react";
 
+import { OfflineForm } from "@/components/shared/offline-form";
 import {
   createServiceItemDraft,
   ServiceItemsEditor,
@@ -13,7 +14,6 @@ import {
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { quickPayFormAction } from "@/lib/actions/billing";
 import { formatXof } from "@/lib/utils/format";
 
 const PAYMENT_METHODS = [
@@ -32,8 +32,15 @@ export function QuickPayForm({
 }) {
   const [items, setItems] = useState<ServiceItemDraft[]>([createServiceItemDraft()]);
   const [amountOverride, setAmountOverride] = useState<string | null>(null);
+  const [formVersion, setFormVersion] = useState(0);
   const total = serviceItemsTotal(items);
   const amount = amountOverride ?? (total > 0 ? String(total) : "");
+
+  function resetForm() {
+    setItems([createServiceItemDraft()]);
+    setAmountOverride(null);
+    setFormVersion((version) => version + 1);
+  }
 
   function handleItemsChange(nextItems: ServiceItemDraft[]) {
     setItems(nextItems);
@@ -49,7 +56,13 @@ export function QuickPayForm({
   }
 
   return (
-    <form action={quickPayFormAction} className="grid gap-3">
+    <OfflineForm
+      key={formVersion}
+      operation="quick_pay"
+      label="Encaissement express"
+      className="grid gap-3"
+      onQueued={resetForm}
+    >
       <input type="hidden" name="patientId" value={patientId} />
 
       <ServiceItemsEditor services={services} items={items} onChange={handleItemsChange} />
@@ -112,6 +125,6 @@ export function QuickPayForm({
           thermique en une fois.
         </p>
       </div>
-    </form>
+    </OfflineForm>
   );
 }

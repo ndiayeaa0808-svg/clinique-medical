@@ -1,0 +1,233 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  enqueueOfflineReceptionAction,
+  flushOfflineQueue,
+  flushOfflineQueueEntry,
+  getPendingOfflineQueueCount,
+  refreshOfflineQueueFromStorage,
+} from "@/lib/offline/queue";
+
+function setOnline(value: boolean) {
+  Object.defineProperty(navigator, "onLine", {
+    configurable: true,
+    value,
+  });
+}
+
+type MockFetchResponse = {
+  ok: boolean;
+  status: number;
+  json: () => Promise<unknown>;
+};
+type MockFetch = (
+  input: string,
+  init?: { body?: string },
+) => Promise<MockFetchResponse>;
+
+function mockFetchResponse(status: number, body: unknown) {
+  const fetchMock = vi.fn<MockFetch>(async () => ({
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+  }));
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+describe("file hors connexion de la réception", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    refreshOfflineQueueFromStorage();
+    setOnline(true);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    window.localStorage.clear();
+    refreshOfflineQueueFromStorage();
+    setOnline(true);
+  });
+
+  it("persiste une action localement avant toute tentative réseau", () => {
+    setOnline(false);
+
+    const entry = enqueueOfflineReceptionAction({
+      operation: "issue_queue_ticket",
+      entries: [
+        ["patientId", "patient-1"],
+        ["visitType", "walk_in"],
+      ],
+      label: "Ticket d'accueil",
+    });
+
+    const raw = window.localStorage.getItem("clinique-medicale:offline-reception-queue:v1");
+    expect(raw).toBeTruthy();
+    refreshOfflineQueueFromStorage();
+    expect(getPendingOfflineQueueCount()).toBe(1);
+    expect(raw).toContain(entry.id);
+    expect(raw).toContain("patient-1");
+  });
+
+  it("synchronise puis vide la file lorsque le serveur répond", async () => {
+    setOnline(false);
+    const entry = enqueueOfflineReceptionAction({
+      operation: "guichet_check_in",
+      entries: [["firstName", "Awa"]],
+    });
+    setOnline(true);
+    const fetchMock = mockFetchResponse(200, { ok: true });
+
+    const result = await flushOfflineQueueEntry(entry.id);
+
+    expect(result).toEqual({ ok: true });
+    expect(getPendingOfflineQueueCount()).toBe(0);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const call = fetchMock.mock.calls[0];
+    expect(call).toBeDefined();
+    const payload = JSON.parse(String(call?.[1]?.body));
+    expect(payload.operation).toBe("guichet_check_in");
+    expect(payload.requestId).toBe(entry.id);
+    expect(payload.entries).toEqual([["firstName", "Awa"]]);
+  });
+
+  it("conserve l'action et la rejoue si le réseau est indisponible", async () => {
+    setOnline(false);
+    const entry = enqueueOfflineReceptionAction({
+      operation: "issue_queue_ticket",
+      entries: [["patientId", "patient-2"]],
+    });
+    setOnline(true);
+    const fetchMock = vi.fn<MockFetch>(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const first = await flushOfflineQueue();
+    expect(first.pending).toBe(1);
+    expect(first.synced).toBe(0);
+    expect(getPendingOfflineQueueCount()).toBe(1);
+    expect(fetchMock.mock.calls[0]?.[1]?.body).toContain(entry.id);
+
+    fetchMock.mockImplementation(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true }),
+    }));
+    const second = await flushOfflineQueueEntry(entry.id);
+    expect(second).toEqual({ ok: true });
+    expect(getPendingOfflineQueueCount()).toBe(0);
+    const secondPayload = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body));
+    expect(secondPayload.requestId).toBe(entry.id);
+  });
+
+  it("retire une action refusée définitivement par le serveur", async () => {
+    setOnline(false);
+    const entry = enqueueOfflineReceptionAction({
+      operation: "record_payment",
+      entries: [["amountXof", "-10"]],
+    });
+    setOnline(true);
+    mockFetchResponse(200, {
+      ok: false,
+      retryable: false,
+      error: "Montant invalide.",
+      redirectTo: "/reception/factures/1?erreur=Montant+invalide.",
+    });
+
+    const result = await flushOfflineQueueEntry(entry.id);
+
+    expect(result.ok).toBe(false);
+    expect(result.error).toBe("Montant invalide.");
+    expect(getPendingOfflineQueueCount()).toBe(0);
+  });
+
+  it("garde l'action si le serveur renvoie une erreur temporaire", async () => {
+    setOnline(false);
+    const entry = enqueueOfflineReceptionAction({
+      operation: "quick_pay",
+      entries: [["patientId", "patient-3"]],
+    });
+    setOnline(true);
+    mockFetchResponse(503, { error: "Indisponible" });
+
+    const result = await flushOfflineQueueEntry(entry.id);
+
+    expect(result.ok).toBe(false);
+    expect(result.retryable).toBe(true);
+    expect(getPendingOfflineQueueCount()).toBe(1);
+  });
+
+  it("n'empêche pas les actions suivantes si une action échoue temporairement", async () => {
+    setOnline(false);
+    const older = enqueueOfflineReceptionAction({
+      operation: "issue_queue_ticket",
+      entries: [["patientId", "patient-old"]],
+    });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const newer = enqueueOfflineReceptionAction({
+      operation: "quick_pay",
+      entries: [["patientId", "patient-new"]],
+    });
+    setOnline(true);
+
+    const fetchMock = vi.fn<MockFetch>(async (_input, init) => {
+      const payload = JSON.parse(String(init?.body)) as { requestId: string };
+      if (payload.requestId === older.id) {
+        return {
+          ok: false,
+          status: 503,
+          json: async () => ({ ok: false, retryable: true, error: "Indisponible" }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({ ok: true }) };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const summary = await flushOfflineQueue();
+
+    expect(summary.synced).toBe(1);
+    expect(summary.failed).toBe(0);
+    expect(summary.pending).toBe(1);
+    expect(summary.results[older.id]?.retryable).toBe(true);
+    expect(summary.results[newer.id]?.ok).toBe(true);
+    refreshOfflineQueueFromStorage();
+    expect(getPendingOfflineQueueCount()).toBe(1);
+  });
+
+  it("synchronise une nouvelle action même si une ancienne action reste en échec", async () => {
+    setOnline(false);
+    const older = enqueueOfflineReceptionAction({
+      operation: "issue_queue_ticket",
+      entries: [["patientId", "patient-old"]],
+    });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    setOnline(true);
+
+    const fetchMock = vi.fn<MockFetch>(async (_input, init) => {
+      const payload = JSON.parse(String(init?.body)) as { requestId: string };
+      if (payload.requestId === older.id) {
+        return {
+          ok: false,
+          status: 503,
+          json: async () => ({ ok: false, retryable: true, error: "Indisponible" }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({ ok: true }) };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    setOnline(false);
+    const newer = enqueueOfflineReceptionAction({
+      operation: "quick_pay",
+      entries: [["patientId", "patient-new"]],
+    });
+    setOnline(true);
+    const result = await flushOfflineQueueEntry(newer.id);
+
+    expect(result).toEqual({ ok: true });
+    expect(getPendingOfflineQueueCount()).toBe(1);
+    refreshOfflineQueueFromStorage();
+    expect(getPendingOfflineQueueCount()).toBe(1);
+  });
+});

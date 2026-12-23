@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Plus } from "lucide-react";
 
+import { OfflineForm } from "@/components/shared/offline-form";
 import {
   createServiceItemDraft,
   ServiceItemsEditor,
@@ -13,7 +14,6 @@ import {
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { addHospitalizationChargeFormAction } from "@/lib/actions/hospitalization";
 import { formatXof } from "@/lib/utils/format";
 
 export function HospitalizationChargeForm({
@@ -31,8 +31,9 @@ export function HospitalizationChargeForm({
   const total = serviceItemsTotal(items);
 
   return (
-    <form
-      action={addHospitalizationChargeFormAction}
+    <OfflineForm
+      operation="add_hospitalization_charge"
+      label="Actes d'hospitalisation"
       className="grid gap-3 rounded-lg border p-3"
     >
       <input type="hidden" name="patientId" value={patientId} />
@@ -72,6 +73,6 @@ export function HospitalizationChargeForm({
           Ajouter les actes
         </SubmitButton>
       </div>
-    </form>
+    </OfflineForm>
   );
 }

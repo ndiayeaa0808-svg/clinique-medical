@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { OfflineForm } from "@/components/shared/offline-form";
 import {
   createServiceItemDraft,
   ServiceItemsEditor,
@@ -12,7 +13,6 @@ import {
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { createInvoiceFormAction } from "@/lib/actions/billing";
 import { formatXof } from "@/lib/utils/format";
 
 export function InvoiceCreateForm({
@@ -24,12 +24,25 @@ export function InvoiceCreateForm({
 }) {
   const [items, setItems] = useState<ServiceItemDraft[]>([createServiceItemDraft()]);
   const [discount, setDiscount] = useState("0");
+  const [formVersion, setFormVersion] = useState(0);
   const total = serviceItemsTotal(items);
   const discountValue = Math.max(0, Number(discount) || 0);
   const net = Math.max(0, total - discountValue);
 
+  function resetForm() {
+    setItems([createServiceItemDraft()]);
+    setDiscount("0");
+    setFormVersion((version) => version + 1);
+  }
+
   return (
-    <form action={createInvoiceFormAction} className="grid gap-4">
+    <OfflineForm
+      key={formVersion}
+      operation="create_invoice"
+      label="Création de facture"
+      className="grid gap-4"
+      onQueued={resetForm}
+    >
       <input type="hidden" name="patientId" value={patientId} />
 
       <ServiceItemsEditor
@@ -79,6 +92,6 @@ export function InvoiceCreateForm({
       <div>
         <SubmitButton pendingLabel="Création…">Créer la facture</SubmitButton>
       </div>
-    </form>
+    </OfflineForm>
   );
 }

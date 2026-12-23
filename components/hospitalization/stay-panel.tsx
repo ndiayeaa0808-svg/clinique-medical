@@ -4,17 +4,13 @@ import { BedDouble, ClipboardList, Plus, ReceiptText, Trash2 } from "lucide-reac
 import { HospitalizationChargeForm } from "@/components/hospitalization/charge-form";
 import { InvoiceStatusBadge } from "@/components/reception/invoice-status-badge";
 import { ConfirmSubmitButton } from "@/components/shared/confirm-submit-button";
+import { OfflineForm } from "@/components/shared/offline-form";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  admitHospitalizationFormAction,
-  cancelHospitalizationFormAction,
-  dischargeHospitalizationFormAction,
-} from "@/lib/actions/hospitalization";
 import type { ActiveHospitalization } from "@/lib/services/hospitalization";
 import { cn } from "@/lib/utils";
 import { formatDate, formatDateTime, formatXof } from "@/lib/utils/format";
@@ -200,7 +196,11 @@ export function HospitalizationPanel({
                   L&apos;hébergement est ajouté à la facture au tarif journalier de{" "}
                   {formatXof(active.hospitalization.daily_rate_xof)} par jour commencé.
                 </p>
-                <form action={dischargeHospitalizationFormAction} className="mt-3 grid gap-3">
+                <OfflineForm
+                  operation="discharge_hospitalization"
+                  label="Sortie d'hospitalisation"
+                  className="mt-3 grid gap-3"
+                >
                   <input type="hidden" name="patientId" value={patientId} />
                   <input type="hidden" name="hospitalizationId" value={active.hospitalization.id} />
                   <input type="hidden" name="redirectTo" value={redirectTo} />
@@ -246,7 +246,7 @@ export function HospitalizationPanel({
                       Valider la sortie
                     </SubmitButton>
                   </div>
-                </form>
+                </OfflineForm>
               </details>
             ) : null}
 
@@ -261,7 +261,11 @@ export function HospitalizationPanel({
                     facture avant de pouvoir l&apos;annuler.
                   </p>
                 ) : (
-                  <form action={cancelHospitalizationFormAction} className="mt-3 grid gap-3">
+                  <OfflineForm
+                    operation="cancel_hospitalization"
+                    label="Annulation d'hospitalisation"
+                    className="mt-3 grid gap-3"
+                  >
                     <input type="hidden" name="patientId" value={patientId} />
                     <input type="hidden" name="hospitalizationId" value={active.hospitalization.id} />
                     <input type="hidden" name="redirectTo" value={redirectTo} />
@@ -307,7 +311,7 @@ export function HospitalizationPanel({
                         Annuler le séjour
                       </ConfirmSubmitButton>
                     </div>
-                  </form>
+                  </OfflineForm>
                 )}
               </details>
             ) : null}
@@ -322,7 +326,11 @@ export function HospitalizationPanel({
               Une facture provisoire est créée automatiquement pour le séjour. Les actes de soins
               y sont ajoutés au fil du séjour.
             </p>
-            <form action={admitHospitalizationFormAction} className="grid gap-3">
+            <OfflineForm
+              operation="admit_hospitalization"
+              label="Admission en hospitalisation"
+              className="grid gap-3"
+            >
               <input type="hidden" name="patientId" value={patientId} />
               <input type="hidden" name="redirectTo" value={redirectTo} />
               <div className="grid gap-1">
@@ -361,7 +369,7 @@ export function HospitalizationPanel({
                   Admettre le patient
                 </SubmitButton>
               </div>
-            </form>
+            </OfflineForm>
           </div>
         ) : null}
 

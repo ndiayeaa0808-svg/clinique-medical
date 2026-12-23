@@ -1,6 +1,6 @@
+import { OfflineForm } from "@/components/shared/offline-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { receptionUpdateAppointmentStatusFormAction } from "@/lib/actions/reception";
 import type { AppointmentStatus } from "@/types/database";
 
 function ActionButton({
@@ -19,7 +19,11 @@ function ActionButton({
   requirePin?: boolean;
 }) {
   return (
-    <form action={receptionUpdateAppointmentStatusFormAction} className="flex items-center gap-2">
+    <OfflineForm
+      operation="update_appointment_status"
+      label={`Rendez-vous : ${label}`}
+      className="flex items-center gap-2"
+    >
       <input type="hidden" name="appointmentId" value={appointmentId} />
       <input type="hidden" name="redirectTo" value={redirectTo} />
       <input type="hidden" name="status" value={status} />
@@ -38,7 +42,7 @@ function ActionButton({
       <Button type="submit" size="sm" variant={variant}>
         {label}
       </Button>
-    </form>
+    </OfflineForm>
   );
 }
 

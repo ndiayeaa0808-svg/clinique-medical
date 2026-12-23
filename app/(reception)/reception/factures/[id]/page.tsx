@@ -5,13 +5,13 @@ import { Ban, ChevronLeft, CreditCard, Pencil, ReceiptText } from "lucide-react"
 
 import { FormAlert } from "@/components/auth/form-alert";
 import { InvoiceStatusBadge } from "@/components/reception/invoice-status-badge";
+import { OfflineForm } from "@/components/shared/offline-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmSubmitButton } from "@/components/shared/confirm-submit-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { cancelInvoiceFormAction, recordPaymentFormAction } from "@/lib/actions/billing";
 import { requirePermission } from "@/lib/auth/session";
 import { PAYMENT_METHOD_LABEL, PAYMENT_STATUS_LABEL } from "@/lib/billing/status";
 import { getInvoiceDetail } from "@/lib/services/billing";
@@ -174,7 +174,11 @@ export default async function InvoiceDetailPage({
                 <CardDescription>Solde restant : {formatXof(invoice.balance_xof)}.</CardDescription>
               </CardHeader>
               <CardContent>
-                <form action={recordPaymentFormAction} className="grid gap-4">
+                <OfflineForm
+                  operation="record_payment"
+                  label="Encaissement de la facture"
+                  className="grid gap-4"
+                >
                   <input type="hidden" name="invoiceId" value={invoice.id} />
                   <div className="grid gap-2">
                     <Label htmlFor="amountXof">Montant (XOF)</Label>
@@ -213,7 +217,7 @@ export default async function InvoiceDetailPage({
                     <Textarea id="notes" name="notes" rows={2} maxLength={500} />
                   </div>
                   <Button type="submit">Enregistrer le paiement</Button>
-                </form>
+                </OfflineForm>
               </CardContent>
             </Card>
           ) : (
@@ -272,7 +276,11 @@ export default async function InvoiceDetailPage({
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <form action={cancelInvoiceFormAction} className="grid gap-3">
+                <OfflineForm
+                  operation="cancel_invoice"
+                  label="Annulation de la facture"
+                  className="grid gap-3"
+                >
                   <input type="hidden" name="invoiceId" value={invoice.id} />
                   <input
                     type="hidden"
@@ -305,7 +313,7 @@ export default async function InvoiceDetailPage({
                   >
                     Annuler la facture
                   </ConfirmSubmitButton>
-                </form>
+                </OfflineForm>
               </CardContent>
             </Card>
           ) : null}

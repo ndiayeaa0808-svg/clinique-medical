@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ClipboardPlus, UserPlus } from "lucide-react";
 
+import { OfflineForm } from "@/components/shared/offline-form";
 import {
   createServiceItemDraft,
   ServiceItemsEditor,
@@ -13,7 +14,6 @@ import {
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { guichetCheckInFormAction } from "@/lib/actions/reception";
 import { formatXof } from "@/lib/utils/format";
 
 type DoctorOption = { id: string; name: string };
@@ -42,6 +42,7 @@ const PAYMENT_METHODS = [
 export function GuichetRegisterForm({ services }: { services: GuichetService[] }) {
   const [items, setItems] = useState<ServiceItemDraft[]>([createServiceItemDraft()]);
   const [paymentOption, setPaymentOption] = useState<"now" | "later">("now");
+  const [formVersion, setFormVersion] = useState(0);
   const total = serviceItemsTotal(items);
   const primaryService = items
     .map((item) => selectedServiceForItem(item, services))
@@ -56,8 +57,21 @@ export function GuichetRegisterForm({ services }: { services: GuichetService[] }
     );
   }
 
+  function resetForm() {
+    setItems([createServiceItemDraft()]);
+    setPaymentOption("now");
+    setFormVersion((version) => version + 1);
+  }
+
   return (
-    <form action={guichetCheckInFormAction} className="grid gap-3" noValidate>
+    <OfflineForm
+      key={formVersion}
+      operation="guichet_check_in"
+      label="Enregistrement de l'arrivant"
+      className="grid gap-3"
+      noValidate
+      onQueued={resetForm}
+    >
       <input type="hidden" name="patientType" value="permanent" />
       <input type="hidden" name="doctorId" value={doctorId} />
 
@@ -215,6 +229,6 @@ export function GuichetRegisterForm({ services }: { services: GuichetService[] }
         <UserPlus className="size-4" />
         {paymentOption === "now" ? "Enregistrer et encaisser" : "Enregistrer"}
       </SubmitButton>
-    </form>
+    </OfflineForm>
   );
 }

@@ -5,11 +5,11 @@ import Link from "next/link";
 import { Save } from "lucide-react";
 
 import { FormAlert } from "@/components/auth/form-alert";
+import { OfflineForm } from "@/components/shared/offline-form";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { updateInvoiceFormAction } from "@/lib/actions/billing";
 import { formatXof } from "@/lib/utils/format";
 import type { InvoiceItemRow, InvoiceRow } from "@/types/database";
 
@@ -54,7 +54,12 @@ export function InvoiceEditForm({
   }
 
   return (
-    <form action={updateInvoiceFormAction} className="grid gap-4">
+    <OfflineForm
+      operation="update_invoice"
+      label="Modification de facture"
+      className="grid gap-4"
+      noValidate
+    >
       <input type="hidden" name="invoiceId" value={invoice.id} />
       <input
         type="hidden"
@@ -192,6 +197,6 @@ export function InvoiceEditForm({
           <Link href={`${basePath}/${invoice.id}`}>Annuler</Link>
         </Button>
       </div>
-    </form>
+    </OfflineForm>
   );
 }
