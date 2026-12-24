@@ -20,6 +20,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { requirePermission } from "@/lib/auth/session";
 import {
   getActiveServices,
+  getClinicSettings,
   getDoctorServiceMap,
   getPublicDoctors,
 } from "@/lib/services/public";
@@ -52,10 +53,11 @@ export default async function GuichetPatientPage({
     notFound();
   }
 
-  const [services, doctors, doctorIdsByService] = await Promise.all([
+  const [services, doctors, doctorIdsByService, clinic] = await Promise.all([
     getActiveServices(),
     getPublicDoctors(),
     getDoctorServiceMap(),
+    getClinicSettings(),
   ]);
 
   const doctorOptions = doctors.map((doctor) => ({
@@ -105,7 +107,9 @@ export default async function GuichetPatientPage({
       </div>
 
       {query.cree ? <FormAlert variant="success" message="Le dossier patient a été créé." /> : null}
-      {query.rdv ? <FormAlert variant="success" message="Le rendez-vous a été enregistré." /> : null}
+      {query.rdv ? (
+        <FormAlert variant="success" message="Le rendez-vous a été enregistré." />
+      ) : null}
       {query.doublon ? (
         <FormAlert variant="error" message="Ce patient existe déjà. Aucun doublon n'a été créé." />
       ) : null}
@@ -142,9 +146,7 @@ export default async function GuichetPatientPage({
               <CalendarPlus className="text-primary size-4" />
               Rendez-vous express
             </CardTitle>
-            <CardDescription>
-              Prestation, praticien et créneau sur un seul écran.
-            </CardDescription>
+            <CardDescription>Prestation, praticien et créneau sur un seul écran.</CardDescription>
           </CardHeader>
           <CardContent>
             <AppointmentExpress
@@ -176,6 +178,8 @@ export default async function GuichetPatientPage({
             <CardContent>
               <QueueTicketForm
                 patientId={patient.id}
+                patientName={`${patient.first_name} ${patient.last_name}`.trim()}
+                clinicName={clinic.name}
                 redirectTo={`/reception/guichet/${patient.id}`}
                 doctors={doctorOptions}
                 services={services.map((service) => ({

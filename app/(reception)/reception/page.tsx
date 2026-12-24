@@ -26,6 +26,7 @@ import { INVOICE_STATUS_CLASS, INVOICE_STATUS_LABEL } from "@/lib/billing/status
 import { getPendingInvoices } from "@/lib/services/billing";
 import {
   getActiveServices,
+  getClinicSettings,
   getDoctorServiceMap,
   getPublicDoctors,
 } from "@/lib/services/public";
@@ -71,16 +72,18 @@ export default async function ReceptionHomePage({
   const today = todayInDakar();
   const term = query.q?.trim() ?? "";
 
-  const [services, doctors, doctorIdsByService, queue, pending, patients] = await Promise.all([
-    getActiveServices(),
-    getPublicDoctors(),
-    getDoctorServiceMap(),
-    getQueueBoard(today),
-    getPendingInvoices(50),
-    session.permissions.includes("patients.view")
-      ? searchReceptionPatients(term)
-      : Promise.resolve([]),
-  ]);
+  const [services, doctors, doctorIdsByService, queue, pending, patients, clinic] =
+    await Promise.all([
+      getActiveServices(),
+      getPublicDoctors(),
+      getDoctorServiceMap(),
+      getQueueBoard(today),
+      getPendingInvoices(50),
+      session.permissions.includes("patients.view")
+        ? searchReceptionPatients(term)
+        : Promise.resolve([]),
+      getClinicSettings(),
+    ]);
 
   const doctorNameById = new Map(
     doctors.map((doctor) => [doctor.id, `Dr ${doctor.first_name} ${doctor.last_name}`]),
@@ -198,7 +201,7 @@ export default async function ReceptionHomePage({
           </CardHeader>
           <CardContent>
             {canRegister ? (
-              <GuichetRegisterForm services={serviceOptions} />
+              <GuichetRegisterForm services={serviceOptions} clinicName={clinic.name} />
             ) : (
               <p className="text-muted-foreground text-sm">
                 Vous n&apos;avez pas les droits nécessaires pour enregistrer un arrivant.
