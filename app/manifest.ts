@@ -7,7 +7,7 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: "Clinique",
     description:
       "Application sécurisée de gestion médicale : rendez-vous, dossiers patients, consultations, analyses et facturation.",
-    start_url: "/connexion",
+    start_url: "/",
     scope: "/",
     display: "standalone",
     display_override: ["standalone", "minimal-ui"],

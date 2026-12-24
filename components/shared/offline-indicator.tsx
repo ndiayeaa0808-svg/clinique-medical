@@ -4,12 +4,21 @@ import { useEffect, useSyncExternalStore } from "react";
 import { useOffline } from "next/offline";
 import { RefreshCw, WifiOff } from "lucide-react";
 
+import {
+  getServerReachableServerSnapshot,
+  getServerReachableSnapshot,
+  probeServerConnectivity,
+  setServerReachable,
+  subscribeServerReachable,
+} from "@/lib/offline/connectivity";
 import { getOfflinePendingCount, subscribeOfflinePending } from "@/lib/offline/pending";
 import {
   getOfflineQueueServerSnapshot,
   getOfflineQueueSnapshot,
   subscribeOfflineQueue,
 } from "@/lib/offline/queue";
+
+const CONNECTIVITY_PROBE_INTERVAL_MS = 20000;
 
 function subscribeToConnectionChange(callback: () => void): () => void {
   window.addEventListener("online", callback);
@@ -30,6 +39,11 @@ export function OfflineIndicator() {
     getOnlineState,
     () => true,
   );
+  const serverReachable = useSyncExternalStore(
+    subscribeServerReachable,
+    getServerReachableSnapshot,
+    getServerReachableServerSnapshot,
+  );
   const nextOffline = useOffline();
   const nextPendingCount = useSyncExternalStore(
     subscribeOfflinePending,
@@ -44,7 +58,43 @@ export function OfflineIndicator() {
   const pendingCount = nextPendingCount + queuedEntries.length;
   const waitingForNetwork =
     nextPendingCount === 0 && queuedEntries.some((entry) => entry.lastError);
-  const offline = !navigatorOnline || nextOffline;
+  const offline = !navigatorOnline || !serverReachable || nextOffline;
+
+  useEffect(() => {
+    function probe() {
+      if (document.visibilityState === "hidden") {
+        return;
+      }
+      void probeServerConnectivity();
+    }
+
+    function handleOffline() {
+      setServerReachable(false);
+    }
+
+    function handleVisibility() {
+      if (document.visibilityState === "visible") {
+        probe();
+      }
+    }
+
+    if (navigator.onLine === false) {
+      setServerReachable(false);
+    } else {
+      void probeServerConnectivity();
+    }
+
+    const interval = window.setInterval(probe, CONNECTIVITY_PROBE_INTERVAL_MS);
+    window.addEventListener("online", probe);
+    window.addEventListener("offline", handleOffline);
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("online", probe);
+      window.removeEventListener("offline", handleOffline);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -101,8 +151,7 @@ export function OfflineIndicator() {
             <RefreshCw className="size-4 shrink-0 animate-spin" aria-hidden="true" />
             <span>
               Connexion rétablie : synchronisation de {pendingCount} action
-              {pendingCount > 1 ? "s" : ""} enregistrée{pendingCount > 1 ? "s" : ""} hors
-              connexion…
+              {pendingCount > 1 ? "s" : ""} enregistrée{pendingCount > 1 ? "s" : ""} hors connexion…
             </span>
           </>
         )}

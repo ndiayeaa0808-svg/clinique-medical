@@ -1,3 +1,4 @@
+import { isEffectivelyOffline } from "@/lib/offline/connectivity";
 import {
   OFFLINE_RECEPTION_OPERATION_LABELS,
   type OfflineReceptionOperation,
@@ -250,9 +251,7 @@ async function sendEntry(entry: OfflineQueueEntry): Promise<OfflineSyncResult> {
 
     if (!response.ok) {
       const retryable =
-        response.status === 408 ||
-        response.status === 429 ||
-        response.status >= 500;
+        response.status === 408 || response.status === 429 || response.status >= 500;
       return {
         ok: false,
         retryable,
@@ -283,7 +282,7 @@ async function performFlush(): Promise<OfflineSyncSummary> {
   const results: Record<string, OfflineSyncResult> = {};
   const summary: OfflineSyncSummary = { synced: 0, failed: 0, pending: 0, results };
 
-  if (!canUseBrowserStorage() || navigator.onLine === false) {
+  if (!canUseBrowserStorage() || isEffectivelyOffline()) {
     summary.pending = loadOfflineQueue().length;
     return summary;
   }
@@ -336,7 +335,7 @@ export async function flushOfflineQueueEntry(id: string): Promise<OfflineSyncRes
     if (!stillQueued) {
       return { ok: true };
     }
-    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    if (isEffectivelyOffline()) {
       return { ok: false, retryable: true, error: "Connexion indisponible." };
     }
   }

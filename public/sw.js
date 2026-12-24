@@ -1,9 +1,11 @@
-const VERSION = "clinique-v7";
+const VERSION = "clinique-v8";
 const STATIC_CACHE = `${VERSION}-static`;
 const PAGES_CACHE = `${VERSION}-pages`;
 const MAX_PAGE_ENTRIES = 40;
 const MAX_WARM_ROUTES = 40;
 const MAX_WARM_ASSETS = 200;
+const NETWORK_TIMEOUT_MS = 5000;
+const LAST_PAGE_KEY = `${self.location.origin}/__offline-last-page__`;
 
 const PRECACHE_URLS = [
   "/offline.html",
@@ -82,8 +84,82 @@ function pageKey(url) {
   return `${url.origin}${url.pathname}${url.search}`;
 }
 
+function offlineNotice() {
+  return new Response("Vous êtes hors ligne.", {
+    status: 503,
+    headers: { "Content-Type": "text/plain; charset=utf-8" },
+  });
+}
+
+async function fetchWithTimeout(request, timeoutMs = NETWORK_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(request, { signal: controller.signal });
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function rememberLastPage(path) {
+  if (!path || !path.startsWith("/") || path.startsWith("/hors-ligne")) {
+    return;
+  }
+  const cache = await caches.open(STATIC_CACHE);
+  await cache.put(
+    LAST_PAGE_KEY,
+    new Response(path, { headers: { "Content-Type": "text/plain; charset=utf-8" } }),
+  );
+}
+
+async function getLastPage() {
+  const staticCache = await caches.open(STATIC_CACHE);
+  const stored = await staticCache.match(LAST_PAGE_KEY);
+  if (!stored) {
+    return null;
+  }
+  const path = (await stored.text()).trim();
+  if (!path || !path.startsWith("/") || AUTH_PATHS.includes(path)) {
+    return null;
+  }
+  const pages = await caches.open(PAGES_CACHE);
+  const cached = await pages.match(`${self.location.origin}${path}`);
+  return cached ? path : null;
+}
+
+async function serveOfflineNotice() {
+  const staticCache = await caches.open(STATIC_CACHE);
+  const fallback = await staticCache.match("/offline.html");
+  return fallback || offlineNotice();
+}
+
+async function redirectToLastPage() {
+  const lastPage = await getLastPage();
+  if (!lastPage) {
+    return null;
+  }
+  return Response.redirect(new URL(lastPage, self.location.origin).href, 302);
+}
+
+async function offlinePageFallback(url) {
+  const pages = await caches.open(PAGES_CACHE);
+  const cached = await pages.match(pageKey(url));
+  if (cached) {
+    return cached;
+  }
+  if (url.pathname === "/" || url.pathname === "/connexion") {
+    const redirected = await redirectToLastPage();
+    if (redirected) {
+      return redirected;
+    }
+  }
+  return serveOfflineNotice();
+}
+
 async function clearPages() {
   await caches.delete(PAGES_CACHE);
+  const staticCache = await caches.open(STATIC_CACHE);
+  await staticCache.delete(LAST_PAGE_KEY);
 }
 
 async function trimPages(cache) {
@@ -101,7 +177,10 @@ async function networkFirstPage(request) {
   const key = pageKey(url);
 
   try {
-    const response = await fetch(request);
+    const response = await fetchWithTimeout(request);
+    if (response.redirected) {
+      return Response.redirect(response.url, 302);
+    }
     const contentType = response.headers.get("content-type") || "";
     if (
       response.ok &&
@@ -111,6 +190,7 @@ async function networkFirstPage(request) {
     ) {
       await cache.put(key, response.clone());
       await trimPages(cache);
+      await rememberLastPage(key.slice(url.origin.length));
     } else if (response.status >= 500) {
       const cached = await cache.match(key);
       if (cached) {
@@ -119,19 +199,25 @@ async function networkFirstPage(request) {
     }
     return response;
   } catch {
-    const cached = await cache.match(key);
-    if (cached) {
-      return cached;
+    return offlinePageFallback(url);
+  }
+}
+
+async function handleAuthNavigation(request) {
+  if (self.navigator.onLine === false) {
+    return offlinePageFallback(new URL(request.url));
+  }
+  try {
+    const response = await fetchWithTimeout(request);
+    // Une page d'authentification consultée invalide les pages protégées
+    // (déconnexion / changement de compte).
+    await clearPages();
+    if (response.redirected) {
+      return Response.redirect(response.url, 302);
     }
-    const staticCache = await caches.open(STATIC_CACHE);
-    const fallback = await staticCache.match("/offline.html");
-    if (fallback) {
-      return fallback;
-    }
-    return new Response("Vous êtes hors ligne.", {
-      status: 503,
-      headers: { "Content-Type": "text/plain; charset=utf-8" },
-    });
+    return response;
+  } catch {
+    return offlinePageFallback(new URL(request.url));
   }
 }
 
@@ -159,11 +245,14 @@ async function warmRoute(pages, path) {
     if (await pages.match(key)) {
       return { warmed: 0, assetPaths };
     }
-    const response = await fetch(path, {
-      credentials: "include",
-      redirect: "follow",
-      headers: { Accept: "text/html" },
-    });
+    const response = await fetchWithTimeout(
+      new Request(new URL(path, self.location.origin).href, {
+        credentials: "include",
+        redirect: "follow",
+        headers: { Accept: "text/html" },
+      }),
+      10000,
+    );
     const contentType = response.headers.get("content-type") || "";
     if (!response.ok || response.redirected || !contentType.includes("text/html")) {
       return { warmed: 0, assetPaths };
@@ -288,7 +377,14 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (AUTH_PATHS.includes(url.pathname)) {
-    event.waitUntil(clearPages());
+    if (request.mode === "navigate") {
+      event.respondWith(handleAuthNavigation(request));
+    } else if (
+      request.headers.get("RSC") === "1" &&
+      !request.headers.get("Next-Router-Prefetch")
+    ) {
+      event.waitUntil(clearPages());
+    }
     return;
   }
 

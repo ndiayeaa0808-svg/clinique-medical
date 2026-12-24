@@ -89,7 +89,7 @@ test("les ressources techniques répondent", async ({ request }) => {
   const manifest = await request.get("/manifest.webmanifest");
   expect(manifest.status()).toBe(200);
   const manifestBody = await manifest.json();
-  expect(manifestBody.start_url).toBe("/connexion");
+  expect(manifestBody.start_url).toBe("/");
   expect(manifestBody.display).toBe("standalone");
   expect(manifestBody.name).toBe("Clinique Médicale");
   expect(manifestBody.background_color).toBeTruthy();

@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
+import { isEffectivelyOffline, probeServerConnectivity } from "@/lib/offline/connectivity";
 import {
   flushOfflineQueue,
   getPendingOfflineQueueCount,
@@ -21,7 +22,7 @@ export function OfflineQueueSync() {
     let onlineTimer: number | undefined;
 
     async function syncQueue() {
-      if (cancelled || navigator.onLine === false) {
+      if (cancelled || isEffectivelyOffline()) {
         return;
       }
       loadOfflineQueue();
@@ -39,7 +40,10 @@ export function OfflineQueueSync() {
           `${summary.synced} action${summary.synced > 1 ? "s" : ""} synchronisée${
             summary.synced > 1 ? "s" : ""
           }`,
-          { description: "Les enregistrements effectués hors connexion sont maintenant dans la base." },
+          {
+            description:
+              "Les enregistrements effectués hors connexion sont maintenant dans la base.",
+          },
         );
         router.refresh();
       }
@@ -62,7 +66,7 @@ export function OfflineQueueSync() {
     function handleOnline() {
       window.clearTimeout(onlineTimer);
       onlineTimer = window.setTimeout(() => {
-        void syncQueue();
+        void probeServerConnectivity().then(() => syncQueue());
       }, ONLINE_SETTLE_MS);
     }
 

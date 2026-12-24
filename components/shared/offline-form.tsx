@@ -4,6 +4,7 @@ import type { FormHTMLAttributes, ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
+import { isEffectivelyOffline } from "@/lib/offline/connectivity";
 import {
   enqueueOfflineReceptionAction,
   flushOfflineQueueEntry,
@@ -43,7 +44,7 @@ export function OfflineForm({
       label,
     });
 
-    if (typeof navigator === "undefined" || navigator.onLine === false) {
+    if (isEffectivelyOffline()) {
       onQueued?.();
       toast.success("Enregistré hors connexion", {
         description: `${label} sera synchronisé automatiquement au retour d'Internet.`,
