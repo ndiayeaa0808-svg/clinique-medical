@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import { isEffectivelyOffline, probeServerConnectivity } from "@/lib/offline/connectivity";
+import { notifyOfflineDataRefreshed } from "@/lib/offline/events";
 import {
   flushOfflineQueue,
   getPendingOfflineQueueCount,
@@ -46,6 +47,7 @@ export function OfflineQueueSync() {
           },
         );
         router.refresh();
+        notifyOfflineDataRefreshed();
       }
 
       if (summary.failed > 0) {
@@ -60,6 +62,7 @@ export function OfflineQueueSync() {
           },
         );
         router.refresh();
+        notifyOfflineDataRefreshed();
       }
     }
 

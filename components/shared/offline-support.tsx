@@ -4,12 +4,14 @@ import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { toast } from "sonner";
 
+import { OFFLINE_DATA_REFRESHED_EVENT } from "@/lib/offline/events";
 import { clearOfflineQueue } from "@/lib/offline/queue";
 import {
   getOfflinePendingCount,
   incrementOfflinePending,
   resetOfflinePending,
 } from "@/lib/offline/pending";
+import { offlineWarmRoutesForPath } from "@/lib/offline/routes";
 
 const EXCLUDED_PREFIXES = ["/api/", "/auth/", "/_next/"];
 const AUTH_PATHS = new Set([
@@ -18,24 +20,9 @@ const AUTH_PATHS = new Set([
   "/mot-de-passe-oublie",
   "/reinitialiser-mot-de-passe",
 ]);
-// Écrans réception sans identifiant dynamique : préchauffés dès qu'un écran
-// réception est ouvert pour rester accessibles hors ligne sans visite préalable.
-const RECEPTION_ROUTES = [
-  "/reception",
-  "/reception/patients",
-  "/reception/patients/nouveau",
-  "/reception/file-attente",
-  "/reception/planning",
-  "/reception/planning/nouveau",
-  "/reception/factures",
-  "/reception/caisse",
-  "/reception/dossiers",
-  "/reception/analyses",
-  "/reception/hospitalisations",
-  "/reception/tableau-de-bord",
-];
 const WARM_DELAY_MS = 2500;
-const MAX_WARM_ROUTES = 40;
+const WARM_REFRESH_MS = 3 * 60 * 1000;
+const MAX_WARM_ROUTES = 72;
 const MAX_DYNAMIC_LINKS = 12;
 const RECONNECT_SETTLE_MS = 5000;
 
@@ -193,8 +180,8 @@ export function OfflineSupport() {
     let timer: number | undefined;
     let cancelled = false;
 
-    function warm() {
-      if (cancelled || !navigator.onLine) {
+    function warm(force = false) {
+      if (cancelled || !navigator.onLine || document.documentElement.dataset.offline === "1") {
         return;
       }
       const urls = new Set<string>([
@@ -219,12 +206,7 @@ export function OfflineSupport() {
         .querySelectorAll<HTMLAnchorElement>('aside a[href^="/"], nav a[href^="/"]')
         .forEach((anchor) => addUrl(anchor.href));
 
-      if (
-        window.location.pathname === "/reception" ||
-        window.location.pathname.startsWith("/reception/")
-      ) {
-        RECEPTION_ROUTES.forEach((route) => addUrl(route));
-      }
+      offlineWarmRoutesForPath(window.location.pathname).forEach((route) => addUrl(route));
 
       let dynamicLinks = 0;
       document.querySelectorAll<HTMLAnchorElement>('main a[href^="/"]').forEach((anchor) => {
@@ -240,7 +222,7 @@ export function OfflineSupport() {
 
       const list = [...urls].slice(0, MAX_WARM_ROUTES);
       const signature = list.join("|");
-      if (signature === lastWarmSignatureRef.current) {
+      if (!force && signature === lastWarmSignatureRef.current) {
         return;
       }
       navigator.serviceWorker.ready
@@ -248,34 +230,54 @@ export function OfflineSupport() {
           if (!registration.active) {
             return;
           }
-          registration.active.postMessage({ type: "WARM_ROUTES", urls: list });
+          registration.active.postMessage({ type: "WARM_ROUTES", urls: list, force });
           lastWarmSignatureRef.current = signature;
         })
         .catch(() => undefined);
     }
 
-    function schedule() {
+    function schedule(force = false) {
       window.clearTimeout(timer);
-      timer = window.setTimeout(warm, WARM_DELAY_MS);
+      timer = window.setTimeout(() => warm(force), WARM_DELAY_MS);
     }
 
-    function retryWarm() {
+    function retryWarm(force = false) {
       if (document.visibilityState === "hidden") {
         return;
       }
       lastWarmSignatureRef.current = "";
-      schedule();
+      schedule(force);
+    }
+
+    function onOnlineWarm() {
+      retryWarm();
+    }
+
+    function onVisibilityWarm() {
+      retryWarm();
+    }
+
+    function onDataRefreshed() {
+      retryWarm(true);
     }
 
     schedule();
-    window.addEventListener("online", retryWarm);
-    document.addEventListener("visibilitychange", retryWarm);
+    window.addEventListener("online", onOnlineWarm);
+    document.addEventListener("visibilitychange", onVisibilityWarm);
+    window.addEventListener(OFFLINE_DATA_REFRESHED_EVENT, onDataRefreshed);
+    const refreshInterval = window.setInterval(() => {
+      if (document.visibilityState === "visible" && navigator.onLine) {
+        warm(true);
+      }
+    }, WARM_REFRESH_MS);
 
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
-      window.removeEventListener("online", retryWarm);
-      document.removeEventListener("visibilitychange", retryWarm);
+      window.clearInterval(refreshInterval);
+      window.removeEventListener("online", onOnlineWarm);
+      document.removeEventListener("visibilitychange", onVisibilityWarm);
+      window.removeEventListener(OFFLINE_DATA_REFRESHED_EVENT, onDataRefreshed);
     };
   }, [pathname]);
 

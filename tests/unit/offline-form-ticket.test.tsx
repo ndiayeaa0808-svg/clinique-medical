@@ -186,6 +186,34 @@ describe("ticket provisoire hors ligne", () => {
     expect(screen.getByLabelText("Prénom *")).toHaveValue("");
     expect(screen.getByLabelText("Nom *")).toHaveValue("");
     expect(getOfflineQueueSnapshot().map((entry) => entry.operation)).toEqual(["guichet_check_in"]);
+
+    const printSpy = vi.spyOn(window, "print").mockImplementation(() => undefined);
+    await user.click(within(dialog).getByRole("button", { name: "Suivant : reçu de paiement" }));
+
+    const receiptDialog = await screen.findByRole("dialog", {
+      name: /Reçu provisoire R-001/,
+    });
+    expect(within(receiptDialog).getByText("R-001")).toBeInTheDocument();
+    expect(within(receiptDialog).getByText("Awa Diop")).toBeInTheDocument();
+    expect(within(receiptDialog).getByText("Consultation générale")).toBeInTheDocument();
+    expect(within(receiptDialog).getAllByText(/10\s*000 FCFA/).length).toBeGreaterThan(0);
+
+    await user.click(within(receiptDialog).getByRole("button", { name: /Imprimer le reçu/ }));
+    expect(printSpy).toHaveBeenCalledTimes(1);
+    expect(document.documentElement.dataset.offlineReceiptPrint).toBe("1");
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+    expect(document.documentElement.dataset.offlineReceiptPrint).toBeUndefined();
+    printSpy.mockRestore();
+
+    await user.click(screen.getByRole("button", { name: "Reçu R-001" }));
+    const reprintDialog = await screen.findByRole("dialog", {
+      name: /Reçu provisoire R-001/,
+    });
+    expect(within(reprintDialog).getByText("Awa Diop")).toBeInTheDocument();
   });
 
   it("propose le ticket provisoire depuis le formulaire de ticket d'accueil", async () => {

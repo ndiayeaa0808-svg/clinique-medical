@@ -130,6 +130,9 @@ export default async function GuichetPatientPage({
             <CardContent>
               <QuickPayForm
                 patientId={patient.id}
+                patientName={`${patient.first_name} ${patient.last_name}`}
+                patientNumber={patient.patient_number}
+                clinicName={clinic.name}
                 services={services.map((service) => ({
                   id: service.id,
                   name: service.name,

@@ -1,10 +1,11 @@
-const VERSION = "clinique-v8";
+const VERSION = "clinique-v10";
 const STATIC_CACHE = `${VERSION}-static`;
 const PAGES_CACHE = `${VERSION}-pages`;
-const MAX_PAGE_ENTRIES = 40;
-const MAX_WARM_ROUTES = 40;
-const MAX_WARM_ASSETS = 200;
+const MAX_PAGE_ENTRIES = 120;
+const MAX_WARM_ROUTES = 80;
+const MAX_WARM_ASSETS = 400;
 const NETWORK_TIMEOUT_MS = 5000;
+const WARM_MIN_REFRESH_MS = 60000;
 const LAST_PAGE_KEY = `${self.location.origin}/__offline-last-page__`;
 
 const PRECACHE_URLS = [
@@ -72,7 +73,7 @@ self.addEventListener("message", (event) => {
     return;
   }
   if (data.type === "WARM_ROUTES") {
-    event.waitUntil(warmRoutes(data.urls));
+    event.waitUntil(warmRoutes(data.urls, { force: data.force === true }));
     return;
   }
   if (data.type === "CLEAR_PAGES") {
@@ -146,6 +147,15 @@ async function offlinePageFallback(url) {
   const cached = await pages.match(pageKey(url));
   if (cached) {
     return cached;
+  }
+  // Recherche, filtres ou pagination hors ligne : servir la version en cache
+  // du même écran sans les paramètres de requête.
+  const baseKey = `${url.origin}${url.pathname}`;
+  if (baseKey !== pageKey(url)) {
+    const baseCached = await pages.match(baseKey);
+    if (baseCached) {
+      return baseCached;
+    }
   }
   if (url.pathname === "/" || url.pathname === "/connexion") {
     const redirected = await redirectToLastPage();
@@ -235,14 +245,17 @@ async function cacheFirst(request) {
   return response;
 }
 
-async function warmRoute(pages, path) {
+const warmRefreshedAt = new Map();
+
+async function warmRoute(pages, path, force) {
   const key = `${self.location.origin}${path}`;
   const assetPaths = [];
   try {
     if (self.navigator.onLine === false) {
       return { warmed: 0, assetPaths };
     }
-    if (await pages.match(key)) {
+    const lastWarmAt = warmRefreshedAt.get(key) ?? 0;
+    if (!force && Date.now() - lastWarmAt < WARM_MIN_REFRESH_MS) {
       return { warmed: 0, assetPaths };
     }
     const response = await fetchWithTimeout(
@@ -250,6 +263,7 @@ async function warmRoute(pages, path) {
         credentials: "include",
         redirect: "follow",
         headers: { Accept: "text/html" },
+        cache: "no-store",
       }),
       10000,
     );
@@ -259,6 +273,7 @@ async function warmRoute(pages, path) {
     }
     const html = await response.clone().text();
     await pages.put(key, response.clone());
+    warmRefreshedAt.set(key, Date.now());
     for (const match of html.matchAll(/\/_next\/static\/[A-Za-z0-9_\-./]+/g)) {
       assetPaths.push(match[0]);
     }
@@ -271,10 +286,11 @@ async function warmRoute(pages, path) {
 
 const WARM_CONCURRENCY = 4;
 
-async function warmRoutes(rawUrls) {
+async function warmRoutes(rawUrls, options = {}) {
   if (!Array.isArray(rawUrls) || self.navigator.onLine === false) {
     return;
   }
+  const force = Boolean(options && options.force);
 
   const pages = await caches.open(PAGES_CACHE);
   const assets = await caches.open(STATIC_CACHE);
@@ -310,7 +326,9 @@ async function warmRoutes(rawUrls) {
       break;
     }
     const results = await Promise.all(
-      paths.slice(index, index + WARM_CONCURRENCY).map((path) => warmRoute(pages, path)),
+      paths
+        .slice(index, index + WARM_CONCURRENCY)
+        .map((path) => warmRoute(pages, path, force)),
     );
     for (const result of results) {
       warmed += result.warmed;
@@ -399,6 +417,7 @@ self.addEventListener("fetch", (event) => {
 
   const isStaticAsset =
     url.pathname.startsWith("/_next/static/") ||
+    url.pathname.startsWith("/_next/image") ||
     url.pathname.startsWith("/icons/") ||
     url.pathname === "/icon.svg" ||
     url.pathname === "/apple-touch-icon.png" ||

@@ -8,7 +8,15 @@ import { SubmitButton } from "@/components/shared/submit-button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { fetchAvailableSlotsAction } from "@/lib/actions/reception-slots";
-import { formatIsoDateLong, formatSlotTime, formatXof, todayInDakar } from "@/lib/utils/format";
+import { isEffectivelyOffline } from "@/lib/offline/connectivity";
+import { buildManualSlotIso, cacheSlots, readCachedSlots } from "@/lib/offline/slots";
+import {
+  addDaysToIsoDate,
+  formatIsoDateLong,
+  formatSlotTime,
+  formatXof,
+  todayInDakar,
+} from "@/lib/utils/format";
 
 type Service = {
   id: string;
@@ -37,8 +45,9 @@ export function AppointmentExpress({
   const [date, setDate] = useState(todayInDakar());
   const [slots, setSlots] = useState<string[]>([]);
   const [slot, setSlot] = useState("");
+  const [manualTime, setManualTime] = useState("");
+  const [slotSource, setSlotSource] = useState<"online" | "cache" | "manual" | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [formVersion, setFormVersion] = useState(0);
 
   const selectedService = services.find((service) => service.id === serviceId);
@@ -48,9 +57,15 @@ export function AppointmentExpress({
 
   function resetSelection() {
     setSlot("");
+    setManualTime("");
     setSlots([]);
-    setError(null);
+    setSlotSource(null);
     setLoading(false);
+  }
+
+  function onManualTimeChange(value: string) {
+    setManualTime(value);
+    setSlot(buildManualSlotIso(date, value) ?? "");
   }
 
   function onServiceChange(value: string) {
@@ -80,9 +95,25 @@ export function AppointmentExpress({
       await Promise.resolve();
       if (!active) return;
       setLoading(true);
-      setError(null);
+      setSlotSource(null);
+
+      function applyCachedOrManual() {
+        if (!active) return;
+        const cached = readCachedSlots(serviceId, doctorId || undefined, date);
+        if (cached) {
+          setSlots(cached);
+          setSlotSource("cache");
+        } else {
+          setSlots([]);
+          setSlotSource("manual");
+        }
+      }
 
       try {
+        if (isEffectivelyOffline()) {
+          applyCachedOrManual();
+          return;
+        }
         const result = await fetchAvailableSlotsAction({
           doctorId: doctorId || undefined,
           serviceId,
@@ -90,14 +121,14 @@ export function AppointmentExpress({
         });
         if (!active) return;
         if (result.error) {
-          setError(result.error);
+          applyCachedOrManual();
         } else {
+          cacheSlots(serviceId, doctorId || undefined, date, result.slots);
           setSlots(result.slots);
+          setSlotSource("online");
         }
       } catch {
-        if (active) {
-          setError("Impossible de charger les créneaux.");
-        }
+        applyCachedOrManual();
       } finally {
         if (active) {
           setLoading(false);
@@ -109,6 +140,40 @@ export function AppointmentExpress({
       active = false;
     };
   }, [serviceId, doctorId, date]);
+
+  useEffect(() => {
+    if (!serviceId || isEffectivelyOffline()) {
+      return;
+    }
+
+    let cancelled = false;
+
+    void (async () => {
+      const today = todayInDakar();
+      for (let offset = 1; offset <= 7; offset += 1) {
+        if (cancelled || isEffectivelyOffline()) {
+          return;
+        }
+        const targetDate = addDaysToIsoDate(today, offset);
+        try {
+          const result = await fetchAvailableSlotsAction({
+            doctorId: doctorId || undefined,
+            serviceId,
+            date: targetDate,
+          });
+          if (!cancelled && !result.error) {
+            cacheSlots(serviceId, doctorId || undefined, targetDate, result.slots);
+          }
+        } catch {
+          // Préchargement interrompu : les jours suivants seront retentés en ligne.
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [serviceId, doctorId]);
 
   if (services.length === 0) {
     return (
@@ -211,8 +276,6 @@ export function AppointmentExpress({
           <span className="font-medium capitalize">{formatIsoDateLong(date)}</span>
         </div>
 
-        {error ? <p className="text-destructive text-sm">{error}</p> : null}
-
         {loading ? (
           <p className="text-muted-foreground flex items-center gap-2 text-sm">
             <Loader2 className="size-4 animate-spin" />
@@ -220,7 +283,14 @@ export function AppointmentExpress({
           </p>
         ) : null}
 
-        {!loading && serviceId && date && slots.length === 0 && !error ? (
+        {!loading && slotSource === "cache" ? (
+          <p className="text-muted-foreground text-xs">
+            Créneaux enregistrés lors de la dernière connexion. Ils seront vérifiés à la
+            synchronisation.
+          </p>
+        ) : null}
+
+        {!loading && slotSource === "online" && slots.length === 0 ? (
           <p className="text-muted-foreground text-sm">
             Aucun créneau disponible. Choisissez une autre date.
           </p>
@@ -244,6 +314,27 @@ export function AppointmentExpress({
                 </span>
               </label>
             ))}
+          </div>
+        ) : null}
+
+        {!loading && slotSource === "manual" ? (
+          <div className="grid gap-2 rounded-md border border-dashed p-3">
+            <p className="text-muted-foreground text-xs">
+              Aucun créneau téléchargé pour cette date. Saisissez l&apos;heure souhaitée : le
+              rendez-vous sera synchronisé et vérifié au retour d&apos;Internet.
+            </p>
+            <div className="grid gap-1.5 sm:max-w-xs">
+              <Label htmlFor="rdv-manual-time">Heure (format 24 h)</Label>
+              <input
+                id="rdv-manual-time"
+                type="time"
+                name="manualTime"
+                value={manualTime}
+                onChange={(event) => onManualTimeChange(event.target.value)}
+                className="border-input h-9 w-full rounded-md border bg-transparent px-3 text-sm"
+              />
+            </div>
+            {slot ? <input type="hidden" name="startsAt" value={slot} /> : null}
           </div>
         ) : null}
       </div>

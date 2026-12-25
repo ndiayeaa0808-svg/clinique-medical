@@ -199,4 +199,28 @@
     top: 0 !important;
     left: 0 !important;
   }
+
+  /* Reçu hors ligne affiché en surimpression : n'imprimer que le reçu. */
+  html[data-offline-receipt-print="1"] body * {
+    visibility: hidden !important;
+  }
+
+  html[data-offline-receipt-print="1"] [data-offline-receipt-overlay] {
+    position: static !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+  }
+
+  html[data-offline-receipt-print="1"] [data-offline-receipt-print-area],
+  html[data-offline-receipt-print="1"] [data-offline-receipt-print-area] * {
+    visibility: visible !important;
+  }
+
+  html[data-offline-receipt-print="1"] [data-offline-receipt-print-area] {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+  }
 }

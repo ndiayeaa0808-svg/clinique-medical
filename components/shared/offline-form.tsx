@@ -4,8 +4,10 @@ import { useState, type FormHTMLAttributes, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
+import { OfflineReceiptDialog } from "@/components/reception/offline-receipt-dialog";
 import { OfflineTicketDialog } from "@/components/reception/offline-ticket-dialog";
 import { isEffectivelyOffline } from "@/lib/offline/connectivity";
+import { notifyOfflineDataRefreshed } from "@/lib/offline/events";
 import {
   enqueueOfflineReceptionAction,
   flushOfflineQueueEntry,
@@ -15,6 +17,11 @@ import {
   OFFLINE_RECEPTION_OPERATION_LABELS,
   type OfflineReceptionOperation,
 } from "@/lib/offline/operations";
+import {
+  createOfflineReceipt,
+  type OfflineReceipt,
+  type OfflineReceiptDraft,
+} from "@/lib/offline/receipts";
 import {
   createOfflineTicket,
   type OfflineTicket,
@@ -36,6 +43,16 @@ type OfflineFormProps = Omit<FormHTMLAttributes<HTMLFormElement>, "action" | "on
    * est remonté pour être réinitialisé (clé React / version de formulaire).
    */
   onOfflineTicket?: (ticket: OfflineTicket) => void;
+  /**
+   * Construit le brouillon d'un reçu de paiement provisoire lorsqu'une action
+   * d'encaissement est mise en file hors ligne (ou en attente de synchronisation).
+   */
+  buildOfflineReceipt?: (formData: FormData) => OfflineReceiptDraft | null;
+  /**
+   * Permet au parent de conserver et d'afficher le reçu même si le formulaire
+   * est remonté pour être réinitialisé (clé React / version de formulaire).
+   */
+  onOfflineReceipt?: (receipt: OfflineReceipt) => void;
 };
 
 /**
@@ -51,27 +68,45 @@ export function OfflineForm({
   onQueued,
   buildOfflineTicket,
   onOfflineTicket,
+  buildOfflineReceipt,
+  onOfflineReceipt,
   ...formProps
 }: OfflineFormProps) {
   const router = useRouter();
   const [internalTicket, setInternalTicket] = useState<OfflineTicket | null>(null);
+  const [internalReceipt, setInternalReceipt] = useState<OfflineReceipt | null>(null);
 
-  function prepareOfflineTicket(formData: FormData, queueEntryId: string) {
-    if (!buildOfflineTicket) {
-      return;
-    }
-    try {
-      const draft = buildOfflineTicket(formData);
-      if (draft) {
-        const ticket = createOfflineTicket(draft, queueEntryId);
-        if (onOfflineTicket) {
-          onOfflineTicket(ticket);
-        } else {
-          setInternalTicket(ticket);
+  function prepareOfflineDocuments(formData: FormData, queueEntryId: string) {
+    if (buildOfflineTicket) {
+      try {
+        const draft = buildOfflineTicket(formData);
+        if (draft) {
+          const ticket = createOfflineTicket(draft, queueEntryId);
+          if (onOfflineTicket) {
+            onOfflineTicket(ticket);
+          } else {
+            setInternalTicket(ticket);
+          }
         }
+      } catch (error) {
+        console.error("Ticket provisoire hors ligne non généré", error);
       }
-    } catch (error) {
-      console.error("Ticket provisoire hors ligne non généré", error);
+    }
+
+    if (buildOfflineReceipt) {
+      try {
+        const draft = buildOfflineReceipt(formData);
+        if (draft) {
+          const receipt = createOfflineReceipt(draft, queueEntryId);
+          if (onOfflineReceipt) {
+            onOfflineReceipt(receipt);
+          } else {
+            setInternalReceipt(receipt);
+          }
+        }
+      } catch (error) {
+        console.error("Reçu provisoire hors ligne non généré", error);
+      }
     }
   }
 
@@ -83,7 +118,7 @@ export function OfflineForm({
     });
 
     if (isEffectivelyOffline()) {
-      prepareOfflineTicket(formData, entry.id);
+      prepareOfflineDocuments(formData, entry.id);
       onQueued?.();
       toast.success("Enregistré hors connexion", {
         description: `${label} sera synchronisé automatiquement au retour d'Internet.`,
@@ -100,11 +135,12 @@ export function OfflineForm({
       } else {
         router.refresh();
       }
+      notifyOfflineDataRefreshed();
       return;
     }
 
     if (result.retryable) {
-      prepareOfflineTicket(formData, entry.id);
+      prepareOfflineDocuments(formData, entry.id);
       onQueued?.();
       toast.info("Enregistré localement", {
         description: `${label} est en attente de synchronisation dès que le serveur sera joignable.`,
@@ -128,7 +164,19 @@ export function OfflineForm({
         {children}
       </form>
       {!onOfflineTicket && internalTicket ? (
-        <OfflineTicketDialog ticket={internalTicket} onClose={() => setInternalTicket(null)} />
+        <OfflineTicketDialog
+          ticket={internalTicket}
+          onClose={() => {
+            setInternalTicket(null);
+            setInternalReceipt(null);
+          }}
+          onNext={!onOfflineReceipt && internalReceipt ? () => setInternalTicket(null) : undefined}
+          nextLabel={
+            !onOfflineReceipt && internalReceipt ? "Suivant : reçu de paiement" : undefined
+          }
+        />
+      ) : !onOfflineReceipt && internalReceipt ? (
+        <OfflineReceiptDialog receipt={internalReceipt} onClose={() => setInternalReceipt(null)} />
       ) : null}
     </>
   );

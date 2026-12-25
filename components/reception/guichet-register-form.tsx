@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ClipboardPlus, UserPlus } from "lucide-react";
 
+import { OfflineReceiptDialog } from "@/components/reception/offline-receipt-dialog";
 import { OfflineTicketDialog } from "@/components/reception/offline-ticket-dialog";
 import { OfflineForm } from "@/components/shared/offline-form";
 import {
@@ -13,8 +14,14 @@ import {
   type ServiceItemDraft,
 } from "@/components/shared/service-items-editor";
 import { SubmitButton } from "@/components/shared/submit-button";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  buildOfflineReceiptDraft,
+  type OfflineReceipt,
+  type OfflineReceiptItem,
+} from "@/lib/offline/receipts";
 import type { OfflineTicket } from "@/lib/offline/tickets";
 import { formatXof } from "@/lib/utils/format";
 
@@ -52,6 +59,20 @@ export function GuichetRegisterForm({
   const [paymentOption, setPaymentOption] = useState<"now" | "later">("now");
   const [formVersion, setFormVersion] = useState(0);
   const [offlineTicket, setOfflineTicket] = useState<OfflineTicket | null>(null);
+  const [offlineReceipt, setOfflineReceipt] = useState<OfflineReceipt | null>(null);
+  const [lastOfflineTicket, setLastOfflineTicket] = useState<OfflineTicket | null>(null);
+  const [lastOfflineReceipt, setLastOfflineReceipt] = useState<OfflineReceipt | null>(null);
+
+  function handleOfflineTicket(ticket: OfflineTicket) {
+    setOfflineTicket(ticket);
+    setLastOfflineTicket(ticket);
+    setLastOfflineReceipt(null);
+  }
+
+  function handleOfflineReceipt(receipt: OfflineReceipt) {
+    setOfflineReceipt(receipt);
+    setLastOfflineReceipt(receipt);
+  }
   const total = serviceItemsTotal(items);
   const primaryService = items
     .map((item) => selectedServiceForItem(item, services))
@@ -97,8 +118,80 @@ export function GuichetRegisterForm({
     };
   }
 
+  function buildOfflineReceipt(formData: FormData) {
+    if (String(formData.get("paymentOption") ?? paymentOption) !== "now") {
+      return null;
+    }
+    const patientName = ["firstName", "lastName"]
+      .map((field) => String(formData.get(field) ?? "").trim())
+      .filter(Boolean)
+      .join(" ");
+    if (!patientName) {
+      return null;
+    }
+    const receiptItems: OfflineReceiptItem[] = items.flatMap((item) => {
+      const service = selectedServiceForItem(item, services);
+      if (!service) {
+        return [];
+      }
+      const quantity = Math.max(1, Math.trunc(Number(item.quantity) || 1));
+      const unitPrice = Number(item.unitPriceXof);
+      const lineTotal =
+        quantity * (Number.isFinite(unitPrice) ? Math.max(0, Math.trunc(unitPrice)) : 0);
+      return [
+        {
+          label: service.name,
+          quantity,
+          amountXof: lineTotal,
+        },
+      ];
+    });
+    const receiptTotal = receiptItems.reduce((sum, item) => sum + item.amountXof, 0);
+    if (receiptTotal <= 0) {
+      return null;
+    }
+    return buildOfflineReceiptDraft(formData, {
+      patientName,
+      doctorName: primaryService?.doctors[0]?.name ?? null,
+      clinicName: clinicName ?? null,
+      items: receiptItems,
+      totalXof: receiptTotal,
+      balanceBeforeXof: receiptTotal,
+      amountXof: receiptTotal,
+      method: String(formData.get("paymentMethod") ?? "cash"),
+    });
+  }
+
   return (
     <>
+      {!offlineTicket && !offlineReceipt && (lastOfflineTicket || lastOfflineReceipt) ? (
+        <div
+          data-print-hide
+          className="text-muted-foreground flex flex-wrap items-center gap-2 text-xs"
+        >
+          <span>Dernier enregistrement hors ligne :</span>
+          {lastOfflineTicket ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setOfflineTicket(lastOfflineTicket)}
+            >
+              Ticket {lastOfflineTicket.number}
+            </Button>
+          ) : null}
+          {lastOfflineReceipt ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setOfflineReceipt(lastOfflineReceipt)}
+            >
+              Reçu {lastOfflineReceipt.number}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       <OfflineForm
         key={formVersion}
         operation="guichet_check_in"
@@ -107,7 +200,9 @@ export function GuichetRegisterForm({
         noValidate
         onQueued={resetForm}
         buildOfflineTicket={buildOfflineTicket}
-        onOfflineTicket={setOfflineTicket}
+        onOfflineTicket={handleOfflineTicket}
+        buildOfflineReceipt={buildOfflineReceipt}
+        onOfflineReceipt={handleOfflineReceipt}
       >
         <input type="hidden" name="patientType" value="permanent" />
         <input type="hidden" name="doctorId" value={doctorId} />
@@ -269,7 +364,17 @@ export function GuichetRegisterForm({
         </SubmitButton>
       </OfflineForm>
       {offlineTicket ? (
-        <OfflineTicketDialog ticket={offlineTicket} onClose={() => setOfflineTicket(null)} />
+        <OfflineTicketDialog
+          ticket={offlineTicket}
+          onClose={() => {
+            setOfflineTicket(null);
+            setOfflineReceipt(null);
+          }}
+          onNext={offlineReceipt ? () => setOfflineTicket(null) : undefined}
+          nextLabel={offlineReceipt ? "Suivant : reçu de paiement" : undefined}
+        />
+      ) : offlineReceipt ? (
+        <OfflineReceiptDialog receipt={offlineReceipt} onClose={() => setOfflineReceipt(null)} />
       ) : null}
     </>
   );

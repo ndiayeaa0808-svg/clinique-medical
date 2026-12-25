@@ -14,7 +14,7 @@ import {
 
 import { FormAlert } from "@/components/auth/form-alert";
 import { InvoiceStatusBadge } from "@/components/reception/invoice-status-badge";
-import { OfflineForm } from "@/components/shared/offline-form";
+import { OfflineReceiptForm } from "@/components/reception/offline-receipt-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -22,6 +22,7 @@ import { Label } from "@/components/ui/label";
 import { requirePermission } from "@/lib/auth/session";
 import { PAYMENT_METHOD_LABEL } from "@/lib/billing/status";
 import { getInvoiceDetail } from "@/lib/services/billing";
+import { getClinicSettings } from "@/lib/services/public";
 import { getQueueTicket } from "@/lib/services/queue";
 import { getReceptionPatient } from "@/lib/services/reception";
 import { formatSlotTime, formatXof } from "@/lib/utils/format";
@@ -52,10 +53,11 @@ export default async function GuichetStepTwoPage({
     notFound();
   }
 
-  const [patient, invoiceDetail, ticket] = await Promise.all([
+  const [patient, invoiceDetail, ticket, clinic] = await Promise.all([
     getReceptionPatient(query.patientId),
     query.facture ? getInvoiceDetail(query.facture) : Promise.resolve(null),
     query.ticket ? getQueueTicket(query.ticket) : Promise.resolve(null),
+    getClinicSettings(),
   ]);
 
   if (!patient) {
@@ -84,9 +86,7 @@ export default async function GuichetStepTwoPage({
   const contextQuery = contextParams.toString();
   const stepTwoHref = `/reception/guichet/etape-2?${contextQuery}`;
   const ticketHref = ticket ? `/reception/file-attente/${ticket.id}?${contextQuery}` : null;
-  const receiptHref = invoice
-    ? `/reception/factures/${invoice.id}/recu?${contextQuery}`
-    : null;
+  const receiptHref = invoice ? `/reception/factures/${invoice.id}/recu?${contextQuery}` : null;
 
   return (
     <div className="grid gap-6">
@@ -159,7 +159,7 @@ export default async function GuichetStepTwoPage({
             {ticket ? (
               <>
                 <div className="bg-primary/5 rounded-lg border border-dashed p-4 text-center">
-                  <p className="text-muted-foreground text-xs uppercase tracking-wide">
+                  <p className="text-muted-foreground text-xs tracking-wide uppercase">
                     Numéro de passage
                   </p>
                   <p className="text-4xl font-semibold tabular-nums">{ticket.ticket_number}</p>
@@ -194,7 +194,7 @@ export default async function GuichetStepTwoPage({
             {invoice ? (
               <>
                 <div className="bg-muted/40 grid gap-1 rounded-lg border border-dashed p-4 text-center">
-                  <p className="text-muted-foreground text-xs uppercase tracking-wide">
+                  <p className="text-muted-foreground text-xs tracking-wide uppercase">
                     Montant total
                   </p>
                   <p className="text-2xl font-semibold">{formatXof(invoice.total_xof)}</p>
@@ -210,10 +210,26 @@ export default async function GuichetStepTwoPage({
                 </div>
 
                 {canPay && canRecordPayment ? (
-                  <OfflineForm
+                  <OfflineReceiptForm
                     operation="record_payment"
                     label="Encaissement au guichet"
                     className="grid gap-3"
+                    receipt={{
+                      patientName: `${patient.first_name} ${patient.last_name}`,
+                      patientNumber: patient.patient_number,
+                      invoiceNumber: invoice.invoice_number,
+                      doctorName: invoiceDetail?.doctorName ?? null,
+                      clinicName: clinic.name,
+                      items: (invoiceDetail?.items ?? []).map((item) => ({
+                        label: item.description,
+                        quantity: item.quantity,
+                        amountXof: item.line_total_xof,
+                      })),
+                      totalXof: invoice.total_xof,
+                      balanceBeforeXof: invoice.balance_xof,
+                      amountXof: invoice.balance_xof,
+                      method: "cash",
+                    }}
                   >
                     <input type="hidden" name="invoiceId" value={invoice.id} />
                     <input type="hidden" name="redirectTo" value={stepTwoHref} />
@@ -255,7 +271,7 @@ export default async function GuichetStepTwoPage({
                       <CreditCard className="size-4" />
                       Encaisser et valider le paiement
                     </Button>
-                  </OfflineForm>
+                  </OfflineReceiptForm>
                 ) : null}
 
                 {invoice.balance_xof <= 0 ? (

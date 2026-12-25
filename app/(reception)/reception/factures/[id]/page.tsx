@@ -5,6 +5,7 @@ import { Ban, ChevronLeft, CreditCard, Pencil, ReceiptText } from "lucide-react"
 
 import { FormAlert } from "@/components/auth/form-alert";
 import { InvoiceStatusBadge } from "@/components/reception/invoice-status-badge";
+import { OfflineReceiptForm } from "@/components/reception/offline-receipt-form";
 import { OfflineForm } from "@/components/shared/offline-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,6 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { requirePermission } from "@/lib/auth/session";
 import { PAYMENT_METHOD_LABEL, PAYMENT_STATUS_LABEL } from "@/lib/billing/status";
 import { getInvoiceDetail } from "@/lib/services/billing";
+import { getClinicSettings } from "@/lib/services/public";
 import { formatDate, formatXof } from "@/lib/utils/format";
 
 export const metadata: Metadata = {
@@ -41,7 +43,7 @@ export default async function InvoiceDetailPage({
   const session = await requirePermission("invoices.view");
   const { id } = await params;
   const query = await searchParams;
-  const detail = await getInvoiceDetail(id);
+  const [detail, clinic] = await Promise.all([getInvoiceDetail(id), getClinicSettings()]);
 
   if (!detail) {
     notFound();
@@ -105,9 +107,7 @@ export default async function InvoiceDetailPage({
       </div>
 
       {query.cree ? <FormAlert variant="success" message="La facture a été créée." /> : null}
-      {query.modifie ? (
-        <FormAlert variant="success" message="La facture a été modifiée." />
-      ) : null}
+      {query.modifie ? <FormAlert variant="success" message="La facture a été modifiée." /> : null}
       {query.paiement ? (
         <FormAlert variant="success" message="Le paiement a été enregistré." />
       ) : null}
@@ -174,10 +174,26 @@ export default async function InvoiceDetailPage({
                 <CardDescription>Solde restant : {formatXof(invoice.balance_xof)}.</CardDescription>
               </CardHeader>
               <CardContent>
-                <OfflineForm
+                <OfflineReceiptForm
                   operation="record_payment"
                   label="Encaissement de la facture"
                   className="grid gap-4"
+                  receipt={{
+                    patientName: patient ? `${patient.first_name} ${patient.last_name}` : "Patient",
+                    patientNumber: patient?.patient_number ?? null,
+                    invoiceNumber: invoice.invoice_number,
+                    doctorName,
+                    clinicName: clinic.name,
+                    items: items.map((item) => ({
+                      label: item.description,
+                      quantity: item.quantity,
+                      amountXof: item.line_total_xof,
+                    })),
+                    totalXof: invoice.total_xof,
+                    balanceBeforeXof: invoice.balance_xof,
+                    amountXof: invoice.balance_xof,
+                    method: "cash",
+                  }}
                 >
                   <input type="hidden" name="invoiceId" value={invoice.id} />
                   <div className="grid gap-2">
@@ -217,7 +233,7 @@ export default async function InvoiceDetailPage({
                     <Textarea id="notes" name="notes" rows={2} maxLength={500} />
                   </div>
                   <Button type="submit">Enregistrer le paiement</Button>
-                </OfflineForm>
+                </OfflineReceiptForm>
               </CardContent>
             </Card>
           ) : (
@@ -271,8 +287,8 @@ export default async function InvoiceDetailPage({
                   Annuler la facture
                 </CardTitle>
                 <CardDescription>
-                  Un code PIN est requis. Si des paiements ont été encaissés, ils seront
-                  remboursés et les reçus annulés.
+                  Un code PIN est requis. Si des paiements ont été encaissés, ils seront remboursés
+                  et les reçus annulés.
                 </CardDescription>
               </CardHeader>
               <CardContent>

@@ -16,9 +16,13 @@ const VISIT_TYPE_LABEL: Record<string, string> = {
 export function OfflineTicketDialog({
   ticket,
   onClose,
+  onNext,
+  nextLabel,
 }: {
   ticket: OfflineTicket;
   onClose: () => void;
+  onNext?: () => void;
+  nextLabel?: string;
 }) {
   useEffect(() => {
     const root = document.documentElement;
@@ -77,10 +81,21 @@ export function OfflineTicketDialog({
                 <Printer className="size-4" />
                 Imprimer le ticket (80 mm)
               </Button>
-              <Button type="button" variant="outline" size="sm" onClick={onClose}>
-                Fermer
-              </Button>
+              {onNext ? (
+                <Button type="button" variant="outline" size="sm" onClick={onNext}>
+                  {nextLabel ?? "Suivant"}
+                </Button>
+              ) : (
+                <Button type="button" variant="outline" size="sm" onClick={onClose}>
+                  Fermer
+                </Button>
+              )}
             </div>
+            {onNext ? (
+              <p className="text-muted-foreground text-xs">
+                Le reçu de paiement provisoire s&apos;affichera juste après.
+              </p>
+            ) : null}
           </CardContent>
         </Card>
 

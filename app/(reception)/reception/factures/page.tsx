@@ -4,12 +4,13 @@ import { Banknote, FileText, ReceiptText, UserRound } from "lucide-react";
 
 import { FormAlert } from "@/components/auth/form-alert";
 import { InvoiceStatusBadge } from "@/components/reception/invoice-status-badge";
-import { OfflineForm } from "@/components/shared/offline-form";
+import { OfflineReceiptForm } from "@/components/reception/offline-receipt-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requirePermission } from "@/lib/auth/session";
 import { PAYMENT_METHOD_LABEL } from "@/lib/billing/status";
 import { getInvoices } from "@/lib/services/billing";
+import { getClinicSettings } from "@/lib/services/public";
 import { formatDate, formatXof } from "@/lib/utils/format";
 
 export const metadata: Metadata = {
@@ -38,7 +39,10 @@ export default async function ReceptionInvoicesPage({
   const filter: InvoiceFilter | undefined =
     query.statut === "unpaid" || query.statut === "paid" ? query.statut : undefined;
 
-  const invoices = await getInvoices(filter ? { paymentState: filter } : undefined);
+  const [invoices, clinic] = await Promise.all([
+    getInvoices(filter ? { paymentState: filter } : undefined),
+    getClinicSettings(),
+  ]);
 
   const active = invoices.filter(
     (invoice) => invoice.status !== "cancelled" && invoice.status !== "refunded",
@@ -94,12 +98,7 @@ export default async function ReceptionInvoicesPage({
         {FILTERS.map((item) => {
           const isActive = filter === item.value;
           return (
-            <Button
-              key={item.label}
-              asChild
-              size="sm"
-              variant={isActive ? "default" : "outline"}
-            >
+            <Button key={item.label} asChild size="sm" variant={isActive ? "default" : "outline"}>
               <Link href={buildHref(item.value)}>{item.label}</Link>
             </Button>
           );
@@ -131,8 +130,7 @@ export default async function ReceptionInvoicesPage({
           ) : (
             <ul className="divide-y">
               {invoices.map((invoice) => {
-                const isOpen =
-                  invoice.status !== "cancelled" && invoice.status !== "refunded";
+                const isOpen = invoice.status !== "cancelled" && invoice.status !== "refunded";
                 const canPay = isOpen && invoice.balance_xof > 0;
 
                 return (
@@ -190,17 +188,25 @@ export default async function ReceptionInvoicesPage({
                         <Link href={`/reception/factures/${invoice.id}`}>Ouvrir</Link>
                       </Button>
                       {canPay ? (
-                        <OfflineForm
+                        <OfflineReceiptForm
                           operation="record_payment"
                           label="Encaissement du solde"
                           className="flex flex-wrap items-center gap-2"
+                          receipt={{
+                            patientName: invoice.patient
+                              ? `${invoice.patient.first_name} ${invoice.patient.last_name}`
+                              : "Patient",
+                            patientNumber: invoice.patient?.patient_number ?? null,
+                            invoiceNumber: invoice.invoice_number,
+                            clinicName: clinic.name,
+                            totalXof: invoice.total_xof,
+                            balanceBeforeXof: invoice.balance_xof,
+                            amountXof: invoice.balance_xof,
+                            method: "cash",
+                          }}
                         >
                           <input type="hidden" name="invoiceId" value={invoice.id} />
-                          <input
-                            type="hidden"
-                            name="amountXof"
-                            value={invoice.balance_xof}
-                          />
+                          <input type="hidden" name="amountXof" value={invoice.balance_xof} />
                           <input type="hidden" name="redirectTo" value={currentHref} />
                           <select
                             name="method"
@@ -218,7 +224,7 @@ export default async function ReceptionInvoicesPage({
                             <Banknote className="size-4" />
                             Encaisser le solde
                           </Button>
-                        </OfflineForm>
+                        </OfflineReceiptForm>
                       ) : null}
                     </div>
                   </li>
