@@ -7,13 +7,13 @@ import { FormAlert } from "@/components/auth/form-alert";
 import { PrescriptionDocument } from "@/components/documents/prescription-document";
 import { PrescriptionEditor, type PrescriptionItemDraft } from "@/components/medical/prescription-editor";
 import { AutoPrint } from "@/components/shared/auto-print";
+import { OfflineForm } from "@/components/shared/offline-form";
 import { PrintButton } from "@/components/shared/print-button";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { cancelPrescriptionFormAction } from "@/lib/actions/prescriptions";
 import { requirePermission } from "@/lib/auth/session";
 import {
   PRESCRIPTION_STATUS_CLASS,
@@ -200,7 +200,7 @@ export default async function PrescriptionPage({
                     <XCircle className="size-4" />
                     Annuler cette ordonnance
                   </summary>
-                  <form action={cancelPrescriptionFormAction} className="mt-3 grid gap-3">
+                  <OfflineForm operation="cancel_prescription" className="mt-3 grid gap-3">
                     <input type="hidden" name="prescriptionId" value={prescription.id} />
                     <input type="hidden" name="redirectTo" value={redirectTo} />
                     <div className="grid gap-2">
@@ -219,7 +219,7 @@ export default async function PrescriptionPage({
                         Confirmer l&apos;annulation
                       </SubmitButton>
                     </div>
-                  </form>
+                  </OfflineForm>
                 </details>
               </CardContent>
             </Card>

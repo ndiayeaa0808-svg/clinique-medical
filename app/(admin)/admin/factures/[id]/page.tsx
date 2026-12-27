@@ -6,11 +6,11 @@ import { Ban, ChevronLeft, Pencil, ReceiptText } from "lucide-react";
 import { FormAlert } from "@/components/auth/form-alert";
 import { InvoiceStatusBadge } from "@/components/reception/invoice-status-badge";
 import { ConfirmSubmitButton } from "@/components/shared/confirm-submit-button";
+import { OfflineForm } from "@/components/shared/offline-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { cancelInvoiceFormAction } from "@/lib/actions/billing";
 import { requirePermission } from "@/lib/auth/session";
 import { PAYMENT_METHOD_LABEL, PAYMENT_STATUS_LABEL } from "@/lib/billing/status";
 import { getInvoiceDetail } from "@/lib/services/billing";
@@ -183,7 +183,7 @@ export default async function AdminInvoiceDetailPage({
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <form action={cancelInvoiceFormAction} className="grid gap-3">
+                <OfflineForm operation="cancel_invoice" className="grid gap-3">
                   <input type="hidden" name="invoiceId" value={invoice.id} />
                   <input type="hidden" name="redirectTo" value={`/admin/factures/${invoice.id}`} />
                   <div className="grid gap-2">
@@ -212,7 +212,7 @@ export default async function AdminInvoiceDetailPage({
                   >
                     Annuler la facture
                   </ConfirmSubmitButton>
-                </form>
+                </OfflineForm>
               </CardContent>
             </Card>
           ) : null}

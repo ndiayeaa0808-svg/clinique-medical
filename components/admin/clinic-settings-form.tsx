@@ -1,9 +1,9 @@
 import { CloudinaryUpload } from "@/components/admin/cloudinary-upload";
 import { FormAlert } from "@/components/auth/form-alert";
+import { OfflineForm } from "@/components/shared/offline-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { updateClinicSettingsFormAction } from "@/lib/actions/admin-settings";
 import type { ClinicSettingsRow } from "@/types/database";
 
 export function ClinicSettingsForm({
@@ -14,7 +14,7 @@ export function ClinicSettingsForm({
   error?: string;
 }) {
   return (
-    <form action={updateClinicSettingsFormAction} className="grid gap-4">
+    <OfflineForm operation="update_clinic_settings" className="grid gap-4">
       {settings ? <input type="hidden" name="clinicId" value={settings.id} /> : null}
 
       {error ? <FormAlert variant="error" message={error} /> : null}
@@ -149,6 +149,6 @@ export function ClinicSettingsForm({
           Enregistrer les paramètres
         </Button>
       </div>
-    </form>
+    </OfflineForm>
   );
 }

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { toast } from "sonner";
 
 import { OFFLINE_DATA_REFRESHED_EVENT } from "@/lib/offline/events";
+import { purgeOfflineLocalData } from "@/lib/offline/purge";
 import { clearOfflineQueue } from "@/lib/offline/queue";
 import {
   getOfflinePendingCount,
@@ -47,6 +48,7 @@ export function OfflineSupport() {
     // doit jamais être rejouée sous un autre compte après déconnexion.
     if (AUTH_PATHS.has(pathname)) {
       clearOfflineQueue();
+      void purgeOfflineLocalData();
     }
   }, [pathname]);
 

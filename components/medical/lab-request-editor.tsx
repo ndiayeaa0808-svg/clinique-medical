@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Plus, Save, Send, Trash2 } from "lucide-react";
 import { useFormStatus } from "react-dom";
 
+import { OfflineForm } from "@/components/shared/offline-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -27,6 +28,7 @@ function SubmitButtons() {
         type="submit"
         variant="outline"
         formAction={saveLabRequestDraftFormAction}
+        data-offline-op="save_lab_request_draft"
         disabled={pending}
       >
         <Save className="size-4" />
@@ -132,7 +134,7 @@ export function LabRequestEditor({
   });
 
   return (
-    <form className="grid gap-4">
+      <OfflineForm operation="submit_lab_request" className="grid gap-4">
       <input type="hidden" name="payload" value={payload} />
       <input type="hidden" name="redirectTo" value={redirectTo} />
 
@@ -266,7 +268,7 @@ export function LabRequestEditor({
         Le brouillon peut rester incomplet. La transmission exige au moins un examen nommé.
       </p>
 
-      <SubmitButtons />
-    </form>
+        <SubmitButtons />
+      </OfflineForm>
   );
 }

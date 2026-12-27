@@ -15,18 +15,12 @@ import {
 import { FormAlert } from "@/components/auth/form-alert";
 import { LabRequestEditor } from "@/components/medical/lab-request-editor";
 import { PrescriptionEditor } from "@/components/medical/prescription-editor";
+import { OfflineForm } from "@/components/shared/offline-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  addDiagnosisFormAction,
-  amendConsultationFormAction,
-  deleteDiagnosisFormAction,
-  finalizeConsultationFormAction,
-  saveConsultationFormAction,
-} from "@/lib/actions/doctor";
 import { requirePermission } from "@/lib/auth/session";
 import {
   CONSULTATION_STATUS_CLASS,
@@ -375,7 +369,10 @@ export default async function ConsultationPage({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form action={amendConsultationFormAction} className="flex flex-wrap items-end gap-3">
+            <OfflineForm
+              operation="amend_consultation"
+              className="flex flex-wrap items-end gap-3"
+            >
               <input type="hidden" name="consultationId" value={consultation.id} />
               <div className="grid flex-1 gap-2">
                 <Label htmlFor="amendReason">Motif de l&apos;amendement</Label>
@@ -391,7 +388,7 @@ export default async function ConsultationPage({
               <Button type="submit" variant="outline">
                 Créer l&apos;amendement
               </Button>
-            </form>
+            </OfflineForm>
           </CardContent>
         </Card>
       ) : null}
@@ -407,7 +404,7 @@ export default async function ConsultationPage({
         </CardHeader>
         <CardContent>
           {editable ? (
-            <form action={saveConsultationFormAction} className="grid gap-5">
+            <OfflineForm operation="save_consultation" className="grid gap-5">
               <input type="hidden" name="consultationId" value={consultation.id} />
 
               <div className="grid gap-2">
@@ -540,7 +537,7 @@ export default async function ConsultationPage({
                   Utilisez ensuite « Finaliser » ci-dessous pour figer le compte rendu.
                 </p>
               </div>
-            </form>
+            </OfflineForm>
           ) : (
             <div className="grid gap-4 text-sm">
               <ReadOnlyBlock label="Motif" value={consultation.chief_complaint} />
@@ -569,10 +566,10 @@ export default async function ConsultationPage({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form action={finalizeConsultationFormAction}>
+            <OfflineForm operation="finalize_consultation">
               <input type="hidden" name="consultationId" value={consultation.id} />
               <Button type="submit">Finaliser la consultation</Button>
-            </form>
+            </OfflineForm>
           </CardContent>
         </Card>
       ) : null}
@@ -603,7 +600,7 @@ export default async function ConsultationPage({
                     </span>
                   </div>
                   {editable ? (
-                    <form action={deleteDiagnosisFormAction}>
+                    <OfflineForm operation="delete_diagnosis">
                       <input type="hidden" name="consultationId" value={consultation.id} />
                       <input type="hidden" name="diagnosisId" value={diagnosis.id} />
                       <Button
@@ -614,7 +611,7 @@ export default async function ConsultationPage({
                       >
                         <Trash2 className="size-4" />
                       </Button>
-                    </form>
+                    </OfflineForm>
                   ) : null}
                 </li>
               ))}
@@ -622,7 +619,10 @@ export default async function ConsultationPage({
           )}
 
           {editable ? (
-            <form action={addDiagnosisFormAction} className="grid gap-3 border-t pt-4">
+            <OfflineForm
+              operation="add_diagnosis"
+              className="grid gap-3 border-t pt-4"
+            >
               <input type="hidden" name="consultationId" value={consultation.id} />
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="grid gap-2">
@@ -656,7 +656,7 @@ export default async function ConsultationPage({
                   Ajouter le diagnostic
                 </Button>
               </div>
-            </form>
+            </OfflineForm>
           ) : null}
         </CardContent>
       </Card>

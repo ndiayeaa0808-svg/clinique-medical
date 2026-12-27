@@ -18,18 +18,13 @@ import {
 import { FormAlert } from "@/components/auth/form-alert";
 import { DocumentUploadForm } from "@/components/documents/document-upload-form";
 import { HospitalizationPanel } from "@/components/hospitalization/stay-panel";
+import { OfflineForm } from "@/components/shared/offline-form";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  addAllergyFormAction,
-  deleteAllergyFormAction,
-  saveMedicalRecordFormAction,
-  startDirectConsultationFormAction,
-} from "@/lib/actions/doctor";
 import { requirePermission } from "@/lib/auth/session";
 import {
   CONSULTATION_STATUS_CLASS,
@@ -126,13 +121,13 @@ export default async function DoctorPatientPage({
         {canStartConsultation || canCreatePrescription || canCreateLabRequest ? (
           <div className="flex flex-wrap gap-2">
             {canStartConsultation ? (
-              <form action={startDirectConsultationFormAction}>
+              <OfflineForm operation="start_direct_consultation">
                 <input type="hidden" name="patientId" value={patient.id} />
                 <SubmitButton size="sm" pendingLabel="Ouverture...">
                   <Stethoscope className="size-4" />
                   Nouvelle consultation
                 </SubmitButton>
-              </form>
+              </OfflineForm>
             ) : null}
             {canCreatePrescription ? (
               <Button asChild size="sm" variant="outline">
@@ -172,7 +167,7 @@ export default async function DoctorPatientPage({
             <CardDescription>Antécédents et informations de fond.</CardDescription>
           </CardHeader>
           <CardContent>
-            <form action={saveMedicalRecordFormAction} className="grid gap-4">
+            <OfflineForm operation="save_medical_record" className="grid gap-4">
               <input type="hidden" name="patientId" value={patient.id} />
               <div className="grid gap-2">
                 <Label htmlFor="bloodType">Groupe sanguin</Label>
@@ -229,7 +224,7 @@ export default async function DoctorPatientPage({
                   Enregistrer
                 </Button>
               </div>
-            </form>
+            </OfflineForm>
           </CardContent>
         </Card>
 
@@ -260,7 +255,7 @@ export default async function DoctorPatientPage({
                         {allergy.is_active ? "" : " · inactive"}
                       </span>
                     </div>
-                    <form action={deleteAllergyFormAction}>
+                    <OfflineForm operation="delete_allergy">
                       <input type="hidden" name="patientId" value={patient.id} />
                       <input type="hidden" name="allergyId" value={allergy.id} />
                       <Button
@@ -271,13 +266,13 @@ export default async function DoctorPatientPage({
                       >
                         <Trash2 className="size-4" />
                       </Button>
-                    </form>
+                    </OfflineForm>
                   </li>
                 ))}
               </ul>
             )}
 
-            <form action={addAllergyFormAction} className="grid gap-3 border-t pt-4">
+            <OfflineForm operation="add_allergy" className="grid gap-3 border-t pt-4">
               <input type="hidden" name="patientId" value={patient.id} />
               <div className="grid gap-2">
                 <Label htmlFor="allergen">Allergène</Label>
@@ -306,7 +301,7 @@ export default async function DoctorPatientPage({
                   Ajouter l&apos;allergie
                 </Button>
               </div>
-            </form>
+            </OfflineForm>
           </CardContent>
         </Card>
       </div>

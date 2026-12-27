@@ -9,6 +9,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { DOCUMENT_CATEGORY_LABEL } from "@/lib/documents/status";
+import { isEffectivelyOffline } from "@/lib/offline/connectivity";
+import { notifyOfflineDataRefreshed } from "@/lib/offline/events";
+import { enqueueOfflineFileUpload } from "@/lib/offline/files";
 import { DOCUMENT_CATEGORIES } from "@/lib/validations/documents";
 
 const SELECT_CLASS =
@@ -23,14 +26,52 @@ export function DocumentUploadForm({ patientId }: { patientId: string }) {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    const file = formData.get("file");
+    if (!(file instanceof File) || file.size === 0) {
+      setError("Sélectionnez un fichier.");
+      return;
+    }
+    const fields: [string, string][] = [];
+    formData.forEach((value, key) => {
+      if (key !== "file" && typeof value === "string") {
+        fields.push([key, value]);
+      }
+    });
+    const endpoint = "/api/documents/upload";
+    const selectedFile: File = file;
+
+    function queueForLater() {
+      const queued = enqueueOfflineFileUpload({
+        label: "Document du dossier patient",
+        endpoint,
+        fields,
+        file: selectedFile,
+      });
+      if ("error" in queued) {
+        setError(queued.error);
+        return;
+      }
+      formRef.current?.reset();
+      notifyOfflineDataRefreshed();
+      setSuccess(
+        "Document enregistré sur l'appareil. Il sera ajouté automatiquement au dossier au retour du réseau.",
+      );
+    }
+
     setPending(true);
     setError(null);
     setSuccess(null);
+    if (isEffectivelyOffline()) {
+      queueForLater();
+      setPending(false);
+      return;
+    }
 
     try {
-      const response = await fetch("/api/documents/upload", {
+      const response = await fetch(endpoint, {
         method: "POST",
-        body: new FormData(event.currentTarget),
+        body: formData,
       });
       const payload = (await response.json().catch(() => null)) as {
         ok?: boolean;
@@ -38,6 +79,10 @@ export function DocumentUploadForm({ patientId }: { patientId: string }) {
       } | null;
 
       if (!response.ok || !payload?.ok) {
+        if (response.status >= 500 || response.status === 408 || response.status === 429) {
+          queueForLater();
+          return;
+        }
         setError(payload?.message ?? "L'envoi du document a échoué.");
         return;
       }
@@ -46,7 +91,7 @@ export function DocumentUploadForm({ patientId }: { patientId: string }) {
       setSuccess("Le document a bien été ajouté au dossier.");
       router.refresh();
     } catch {
-      setError("Impossible de contacter le serveur. Vérifiez votre connexion.");
+      queueForLater();
     } finally {
       setPending(false);
     }

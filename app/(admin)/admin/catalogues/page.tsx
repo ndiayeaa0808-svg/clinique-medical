@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Pill, Plus } from "lucide-react";
 
 import { FormAlert } from "@/components/auth/form-alert";
+import { OfflineForm } from "@/components/shared/offline-form";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,10 +10,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  saveLabExamCatalogFormAction,
-  saveMedicationCatalogFormAction,
-} from "@/lib/actions/medical-catalog";
 import { requirePermission } from "@/lib/auth/session";
 import {
   getAdminLabExamCatalog,
@@ -262,14 +259,17 @@ export default async function AdminMedicalCatalogPage({
               <Plus className="size-4" />
               Ajouter un médicament
             </summary>
-            <form action={saveMedicationCatalogFormAction} className="mt-3 grid gap-3 sm:grid-cols-2">
+            <OfflineForm
+              operation="save_medication_catalog"
+              className="mt-3 grid gap-3 sm:grid-cols-2"
+            >
               <MedicationFields />
               <div className="sm:col-span-2">
                 <SubmitButton size="sm" pendingLabel="Enregistrement…">
                   Ajouter au catalogue
                 </SubmitButton>
               </div>
-            </form>
+            </OfflineForm>
           </details>
 
           <div className="grid gap-2">
@@ -293,8 +293,8 @@ export default async function AdminMedicalCatalogPage({
                       </Badge>
                     </span>
                   </summary>
-                  <form
-                    action={saveMedicationCatalogFormAction}
+                  <OfflineForm
+                    operation="save_medication_catalog"
                     className="mt-3 grid gap-3 border-t pt-3 sm:grid-cols-2"
                   >
                     <MedicationFields medication={medication} />
@@ -303,7 +303,7 @@ export default async function AdminMedicalCatalogPage({
                         Enregistrer les modifications
                       </Button>
                     </div>
-                  </form>
+                  </OfflineForm>
                 </details>
               ))
             )}
@@ -325,14 +325,17 @@ export default async function AdminMedicalCatalogPage({
               <Plus className="size-4" />
               Ajouter un examen
             </summary>
-            <form action={saveLabExamCatalogFormAction} className="mt-3 grid gap-3 sm:grid-cols-2">
+            <OfflineForm
+              operation="save_lab_exam_catalog"
+              className="mt-3 grid gap-3 sm:grid-cols-2"
+            >
               <LabExamFields />
               <div className="sm:col-span-2">
                 <SubmitButton size="sm" pendingLabel="Enregistrement…">
                   Ajouter au catalogue
                 </SubmitButton>
               </div>
-            </form>
+            </OfflineForm>
           </details>
 
           <div className="grid gap-2">
@@ -353,8 +356,8 @@ export default async function AdminMedicalCatalogPage({
                       {exam.is_active ? "Actif" : "Inactif"}
                     </Badge>
                   </summary>
-                  <form
-                    action={saveLabExamCatalogFormAction}
+                  <OfflineForm
+                    operation="save_lab_exam_catalog"
                     className="mt-3 grid gap-3 border-t pt-3 sm:grid-cols-2"
                   >
                     <LabExamFields exam={exam} />
@@ -363,7 +366,7 @@ export default async function AdminMedicalCatalogPage({
                         Enregistrer les modifications
                       </Button>
                     </div>
-                  </form>
+                  </OfflineForm>
                 </details>
               ))
             )}

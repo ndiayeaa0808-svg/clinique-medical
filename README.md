@@ -300,34 +300,39 @@ exemple toutes les heures.
 - `app/manifest.ts` : manifeste PWA complet (`standalone`, icônes 192/512 `any` et `maskable`,
   raccourcis). Icônes et écrans de lancement iOS générés dans `public/icons/` et
   `public/icons/splash/` (métadonnées Apple dans `app/layout.tsx`).
-- `public/sw.js` (v7) : service worker hors ligne. Il met en cache les ressources statiques,
-  les pages déjà consultées et, après connexion, les écrans de la navigation ainsi que les
-  écrans clés de la réception (patients, nouveau patient, file d'attente, planning, factures,
-  caisse, dossiers, analyses, hospitalisations) et les liens visibles de la page (HTML + assets)
-  pour un usage sans réseau, préchauffés par lots. Le cache des pages authentifiées est effacé dès qu'une page
-  d'authentification est consultée (déconnexion / changement de compte). Enregistré en
-  production via `ServiceWorkerRegister`, mises à jour proposées par notification sans
+- `public/sw.js` (v11) : service worker hors ligne. Il met en cache les ressources statiques,
+  les pages déjà consultées et, après connexion, les écrans de la navigation des trois espaces
+  (réception, médecin, administration) et les liens visibles de la page (HTML + assets) pour un
+  usage sans réseau, préchauffés par lots. Le cache des pages authentifiées est effacé dès
+  qu'une page d'authentification est consultée (déconnexion / changement de compte). Enregistré
+  en production via `ServiceWorkerRegister`, mises à jour proposées par notification sans
   désinstallation.
-- Mode hors ligne : `experimental.useOffline` (Next.js 16) met en attente les navigations,
-  préchargements et Server Actions lorsque le réseau tombe, puis les rejoue automatiquement
-  au retour de la connexion. `components/shared/offline-support.tsx` force une navigation
-  complète vers les pages en cache hors ligne, empêche la déconnexion hors ligne et protège
-  les actions en attente (navigation bloquée avec avertissement, confirmation avant fermeture
-  de l'onglet). `components/shared/offline-indicator.tsx` affiche l'état hors ligne, le
-  nombre d'actions en attente puis la synchronisation au retour du réseau.
-- File locale de la réception : les formulaires enveloppés dans
-  `components/shared/offline-form.tsx` enregistrent immédiatement leur soumission dans
-  `localStorage` (`lib/offline/queue.ts`, clé `clinique-medicale:offline-reception-queue:v1`)
-  puis tentent la synchronisation via `POST /api/offline/reception`. En cas de coupure, aucune
-  attente infinie : l'action reste sur l'appareil, survit au rechargement/fermeture de
-  l'onglet et est rejouée au retour d'Internet, au prochain affichage de l'application puis
-  toutes les 15 secondes (`components/shared/offline-queue-sync.tsx`). Le serveur exécute les
-  Server Actions correspondantes (`lib/offline/server-execute.ts`) avec un journal
-  d'idempotence (`public.offline_sync_requests`) pour éviter les doublons en cas de retry.
-  Actions couvertes : ticket d'accueil, statuts/clôture de ticket, enregistrement guichet,
-  création de patient et archivage, rendez-vous et rappels, encaissements/factures, actes et
-  séjour d'hospitalisation. Les autres actions (administration, médecin) restent gérées en
-  mémoire par `useOffline` et nécessitent de garder l'onglet ouvert jusqu'au retour du réseau.
+- Mode hors ligne : `experimental.useOffline` (Next.js 16) complète la file locale pour les
+  navigations et préchargements. `components/shared/offline-support.tsx` force une navigation
+  complète vers les pages en cache hors ligne, empêche la déconnexion hors ligne, purge les
+  données locales sur les pages d'authentification et protège les actions en attente.
+  `components/shared/offline-indicator.tsx` affiche l'état hors ligne, le nombre d'actions et
+  fichiers en attente, la synchronisation en cours ou l'erreur de synchronisation.
+- Stockage local chiffré : la file d'actions (`lib/offline/queue.ts`), les fichiers en attente
+  (`lib/offline/files.ts` : comptes rendus d'analyses et documents patients) et les clés
+  AES-GCM 256 non extractibles (`lib/offline/crypto.ts`) sont stockés dans IndexedDB
+  (`lib/offline/idb.ts`, base `clinique-medicale-offline`). Repli `localStorage` pour les
+  environnements sans IndexedDB (tests). Le périmètre session (utilisateur + clinique,
+  `lib/offline/scope.ts`) est poussé par `components/shared/offline-session-bridge.tsx` ; en
+  cas de changement de compte, les données du précédent utilisateur sont purgées
+  (`lib/offline/purge.ts`). Journal de synchronisation persisté : `lib/offline/journal.ts`.
+- File locale étendue : les formulaires enveloppés dans
+  `components/shared/offline-form.tsx` (réception, médecin/consultation/dossier/rendez-vous,
+  ordonnances/analyses avec `data-offline-op` pour les boutons brouillon/émission, catalogues,
+  dépenses, paramètres, horaires, services, spécialités, médecins, congés, utilisateurs)
+  enregistrent immédiatement leur soumission puis tentent la synchronisation via
+  `POST /api/offline/reception`. L'action survit au rechargement/fermeture de l'onglet et est
+  rejouée au retour d'Internet, au prochain affichage puis toutes les 15 secondes
+  (`components/shared/offline-queue-sync.tsx`). Le serveur exécute les Server Actions
+  correspondantes (`lib/offline/server-execute.ts`, catalogue `lib/offline/operations.ts`) avec
+  un journal d'idempotence (`public.offline_sync_requests`). Les opérations nécessitant le
+  réseau en direct (code PIN clinique, création/réinitialisation de mot de passe, publication
+  de contenu, recherche globale, temps réel, PDF/téléchargements) restent en ligne.
 - `components/shared/install-app-button.tsx` : bouton « Installer l'application » — déclenche
   l'installation native sur Android/Chrome/Edge, affiche un guide illustré sur iPhone/iPad
   (Safari : Partager → Sur l'écran d'accueil → Ajouter) et disparaît une fois l'application

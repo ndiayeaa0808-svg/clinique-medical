@@ -15,10 +15,17 @@ import {
   cancelHospitalizationFormAction,
   dischargeHospitalizationFormAction,
 } from "@/lib/actions/hospitalization";
-import { setPatientArchiveFormAction } from "@/lib/actions/patients";
+import { setPatientArchiveFormAction, recordHospitalizationFormAction } from "@/lib/actions/patients";
 import {
   recordLabResultsFormAction,
   updateLabRequestStatusFormAction,
+  savePrescriptionDraftFormAction,
+  issuePrescriptionFormAction,
+  cancelPrescriptionFormAction,
+  saveLabRequestDraftFormAction,
+  submitLabRequestFormAction,
+  createDirectPrescriptionFormAction,
+  createDirectLabRequestFormAction,
 } from "@/lib/actions/prescriptions";
 import {
   completeQueueTicketFormAction,
@@ -32,11 +39,56 @@ import {
   staffBookAppointmentFormAction,
 } from "@/lib/actions/reception";
 import { logAppointmentReminderFormAction } from "@/lib/actions/reminders";
-import type { OfflineReceptionOperation } from "@/lib/offline/operations";
+import {
+  addAllergyFormAction,
+  addDiagnosisFormAction,
+  amendConsultationFormAction,
+  deleteAllergyFormAction,
+  deleteDiagnosisFormAction,
+  finalizeConsultationFormAction,
+  saveConsultationFormAction,
+  saveMedicalRecordFormAction,
+  startConsultationFormAction,
+  startDirectConsultationFormAction,
+  takeChargeFormAction,
+  transferChargeFormAction,
+  updateAppointmentStatusFormAction,
+} from "@/lib/actions/doctor";
+import { createExpenseFormAction, deleteExpenseFormAction } from "@/lib/actions/expenses";
+import { updateClinicHourFormAction, updateClinicSettingsFormAction } from "@/lib/actions/admin-settings";
+import {
+  createServiceFormAction,
+  createSpecialtyFormAction,
+  deleteServiceFormAction,
+  deleteSpecialtyFormAction,
+  updateServiceFormAction,
+  updateServicePricingFormAction,
+  updateSpecialtyFormAction,
+} from "@/lib/actions/admin-catalog";
+import {
+  saveLabExamCatalogFormAction,
+  saveMedicationCatalogFormAction,
+} from "@/lib/actions/medical-catalog";
+import {
+  addDoctorBlockedSlotFormAction,
+  createDoctorFormAction,
+  decideLeaveFormAction,
+  deleteDoctorBlockedSlotFormAction,
+  deleteDoctorScheduleFormAction,
+  saveDoctorScheduleFormAction,
+  updateDoctorFormAction,
+} from "@/lib/actions/admin-doctors";
+import {
+  setUserPermissionFormAction,
+  setUserRoleFormAction,
+  setUserStatusFormAction,
+} from "@/lib/actions/admin-users";
+import type { OfflineOperation } from "@/lib/offline/operations";
 
 type FormAction = (formData: FormData) => Promise<void>;
 
-const OPERATION_HANDLERS: Record<OfflineReceptionOperation, FormAction> = {
+const OPERATION_HANDLERS: Record<OfflineOperation, FormAction> = {
+  // Réception
   issue_queue_ticket: issueQueueTicketFormAction,
   set_queue_status: setQueueTicketStatusFormAction,
   complete_queue_ticket: completeQueueTicketFormAction,
@@ -59,6 +111,53 @@ const OPERATION_HANDLERS: Record<OfflineReceptionOperation, FormAction> = {
   add_hospitalization_charge: addHospitalizationChargeFormAction,
   discharge_hospitalization: dischargeHospitalizationFormAction,
   cancel_hospitalization: cancelHospitalizationFormAction,
+  // Médecin / dossier médical
+  doctor_update_appointment_status: updateAppointmentStatusFormAction,
+  take_appointment_charge: takeChargeFormAction,
+  transfer_appointment_charge: transferChargeFormAction,
+  start_consultation: startConsultationFormAction,
+  start_direct_consultation: startDirectConsultationFormAction,
+  save_consultation: saveConsultationFormAction,
+  finalize_consultation: finalizeConsultationFormAction,
+  amend_consultation: amendConsultationFormAction,
+  add_diagnosis: addDiagnosisFormAction,
+  delete_diagnosis: deleteDiagnosisFormAction,
+  save_medical_record: saveMedicalRecordFormAction,
+  add_allergy: addAllergyFormAction,
+  delete_allergy: deleteAllergyFormAction,
+  record_hospitalization: recordHospitalizationFormAction,
+  // Ordonnances et analyses
+  save_prescription_draft: savePrescriptionDraftFormAction,
+  issue_prescription: issuePrescriptionFormAction,
+  cancel_prescription: cancelPrescriptionFormAction,
+  save_lab_request_draft: saveLabRequestDraftFormAction,
+  submit_lab_request: submitLabRequestFormAction,
+  create_direct_prescription: createDirectPrescriptionFormAction,
+  create_direct_lab_request: createDirectLabRequestFormAction,
+  // Administration
+  create_expense: createExpenseFormAction,
+  delete_expense: deleteExpenseFormAction,
+  update_clinic_settings: updateClinicSettingsFormAction,
+  update_clinic_hour: updateClinicHourFormAction,
+  create_service: createServiceFormAction,
+  update_service: updateServiceFormAction,
+  update_service_pricing: updateServicePricingFormAction,
+  delete_service: deleteServiceFormAction,
+  create_specialty: createSpecialtyFormAction,
+  update_specialty: updateSpecialtyFormAction,
+  delete_specialty: deleteSpecialtyFormAction,
+  save_medication_catalog: saveMedicationCatalogFormAction,
+  save_lab_exam_catalog: saveLabExamCatalogFormAction,
+  create_doctor: createDoctorFormAction,
+  update_doctor: updateDoctorFormAction,
+  decide_leave: decideLeaveFormAction,
+  save_doctor_schedule: saveDoctorScheduleFormAction,
+  delete_doctor_schedule: deleteDoctorScheduleFormAction,
+  add_doctor_blocked_slot: addDoctorBlockedSlotFormAction,
+  delete_doctor_blocked_slot: deleteDoctorBlockedSlotFormAction,
+  set_user_role: setUserRoleFormAction,
+  set_user_status: setUserStatusFormAction,
+  set_user_permission: setUserPermissionFormAction,
 };
 
 export type OfflineOperationResult =
@@ -94,7 +193,7 @@ function extractRedirectDestination(error: unknown): string | null {
 }
 
 export async function executeOfflineOperation(
-  operation: OfflineReceptionOperation,
+  operation: OfflineOperation,
   entries: [string, string][],
 ): Promise<OfflineOperationResult> {
   const handler = OPERATION_HANDLERS[operation];

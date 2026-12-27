@@ -1,6 +1,6 @@
+import { OfflineForm } from "@/components/shared/offline-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { decideLeaveFormAction } from "@/lib/actions/admin-doctors";
 import type { LeaveStatus } from "@/types/database";
 
 export function LeaveDecisionActions({
@@ -16,7 +16,7 @@ export function LeaveDecisionActions({
 }) {
   if (status === "pending") {
     return (
-      <form action={decideLeaveFormAction} className="flex flex-wrap items-center gap-2">
+      <OfflineForm operation="decide_leave" className="flex flex-wrap items-center gap-2">
         <input type="hidden" name="leaveId" value={leaveId} />
         <input type="hidden" name="redirectTo" value={redirectTo} />
         <Input
@@ -31,12 +31,12 @@ export function LeaveDecisionActions({
         <Button type="submit" name="status" value="rejected" size="sm" variant="destructive">
           Refuser
         </Button>
-      </form>
+      </OfflineForm>
     );
   }
 
   return (
-    <form action={decideLeaveFormAction} className="flex flex-wrap items-center gap-2">
+    <OfflineForm operation="decide_leave" className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="leaveId" value={leaveId} />
       <input type="hidden" name="redirectTo" value={redirectTo} />
       <Input
@@ -49,6 +49,6 @@ export function LeaveDecisionActions({
       <Button type="submit" name="status" value="pending" size="sm" variant="outline">
         Remettre en attente
       </Button>
-    </form>
+    </OfflineForm>
   );
 }

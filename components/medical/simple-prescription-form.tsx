@@ -4,12 +4,12 @@ import { useMemo, useState } from "react";
 import { Plus, Send, Trash2 } from "lucide-react";
 
 import { PatientPicker, type PatientPickerOption } from "@/components/medical/patient-picker";
+import { OfflineForm } from "@/components/shared/offline-form";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { createDirectPrescriptionFormAction } from "@/lib/actions/prescriptions";
 import type { MedicationCatalogRow } from "@/types/database";
 
 type ItemDraft = {
@@ -92,7 +92,7 @@ export function SimplePrescriptionForm({
   });
 
   return (
-    <form action={createDirectPrescriptionFormAction} className="grid gap-6">
+      <OfflineForm operation="create_direct_prescription" className="grid gap-6">
       <input type="hidden" name="payload" value={payload} />
       <input type="hidden" name="redirectTo" value={redirectTo} />
       <datalist id="medication-options">
@@ -240,6 +240,6 @@ export function SimplePrescriptionForm({
           Émettre et imprimer
         </SubmitButton>
       </div>
-    </form>
+      </OfflineForm>
   );
 }

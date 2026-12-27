@@ -1,5 +1,5 @@
+import { OfflineForm } from "@/components/shared/offline-form";
 import { Button } from "@/components/ui/button";
-import { setUserPermissionFormAction } from "@/lib/actions/admin-users";
 import { PERMISSION_GROUPS, PERMISSION_LABELS } from "@/lib/permissions/catalog";
 import type { AdminUserPermissionState } from "@/lib/services/admin-users";
 
@@ -58,7 +58,7 @@ export function UserPermissionsEditor({
                     </span>
                   </div>
 
-                  <form action={setUserPermissionFormAction} className="flex items-center gap-2">
+                  <OfflineForm operation="set_user_permission" className="flex items-center gap-2">
                     <input type="hidden" name="userId" value={userId} />
                     <input type="hidden" name="permissionKey" value={permission} />
                     <input type="hidden" name="redirectTo" value={redirectTo} />
@@ -75,7 +75,7 @@ export function UserPermissionsEditor({
                     <Button type="submit" size="sm" variant="outline">
                       Appliquer
                     </Button>
-                  </form>
+                  </OfflineForm>
                 </li>
               );
             })}

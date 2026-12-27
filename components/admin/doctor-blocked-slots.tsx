@@ -1,12 +1,9 @@
 import { Ban, Trash2 } from "lucide-react";
 
+import { OfflineForm } from "@/components/shared/offline-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  addDoctorBlockedSlotFormAction,
-  deleteDoctorBlockedSlotFormAction,
-} from "@/lib/actions/admin-doctors";
 import { formatDate, formatSlotTime } from "@/lib/utils/format";
 import type { BlockedSlotRow } from "@/types/database";
 
@@ -35,19 +32,19 @@ export function DoctorBlockedSlots({
                 </span>
                 <span className="text-muted-foreground text-xs">{slot.reason ?? "Sans motif"}</span>
               </div>
-              <form action={deleteDoctorBlockedSlotFormAction}>
+              <OfflineForm operation="delete_doctor_blocked_slot">
                 <input type="hidden" name="doctorId" value={doctorId} />
                 <input type="hidden" name="slotId" value={slot.id} />
                 <Button type="submit" variant="ghost" size="icon" aria-label="Supprimer le blocage">
                   <Trash2 className="size-4" />
                 </Button>
-              </form>
+              </OfflineForm>
             </li>
           ))}
         </ul>
       )}
 
-      <form action={addDoctorBlockedSlotFormAction} className="grid gap-3 border-t pt-5">
+      <OfflineForm operation="add_doctor_blocked_slot" className="grid gap-3 border-t pt-5">
         <input type="hidden" name="doctorId" value={doctorId} />
         <p className="text-sm font-medium">Bloquer une période</p>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -70,7 +67,7 @@ export function DoctorBlockedSlots({
             Bloquer
           </Button>
         </div>
-      </form>
+      </OfflineForm>
     </div>
   );
 }

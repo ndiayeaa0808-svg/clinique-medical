@@ -1,10 +1,10 @@
 import { CloudinaryUpload } from "@/components/admin/cloudinary-upload";
 import { FormAlert } from "@/components/auth/form-alert";
+import { OfflineForm } from "@/components/shared/offline-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { createServiceFormAction, updateServiceFormAction } from "@/lib/actions/admin-catalog";
 import type { ServiceRow } from "@/types/database";
 
 const SELECT_CLASS =
@@ -23,10 +23,10 @@ export function ServiceForm({
   submitLabel: string;
   error?: string;
 }) {
-  const action = service ? updateServiceFormAction : createServiceFormAction;
+  const operation = service ? "update_service" : "create_service";
 
   return (
-    <form action={action} className="grid gap-4">
+    <OfflineForm operation={operation} className="grid gap-4">
       {service ? <input type="hidden" name="serviceId" value={service.id} /> : null}
       <input type="hidden" name="redirectTo" value={redirectTo} />
 
@@ -161,6 +161,6 @@ export function ServiceForm({
           {submitLabel}
         </Button>
       </div>
-    </form>
+    </OfflineForm>
   );
 }

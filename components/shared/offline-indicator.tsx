@@ -11,6 +11,12 @@ import {
   setServerReachable,
   subscribeServerReachable,
 } from "@/lib/offline/connectivity";
+import {
+  getOfflineUploadsServerSnapshot,
+  getOfflineUploadsSnapshot,
+  subscribeOfflineUploads,
+} from "@/lib/offline/files";
+import { getSyncJournal, getSyncJournalServerSnapshot, subscribeSyncJournal } from "@/lib/offline/journal";
 import { getOfflinePendingCount, subscribeOfflinePending } from "@/lib/offline/pending";
 import {
   getOfflineQueueServerSnapshot,
@@ -31,6 +37,10 @@ function subscribeToConnectionChange(callback: () => void): () => void {
 
 function getOnlineState(): boolean {
   return navigator.onLine;
+}
+
+function pluralActions(count: number): string {
+  return `${count} action${count > 1 ? "s" : ""}`;
 }
 
 export function OfflineIndicator() {
@@ -55,10 +65,23 @@ export function OfflineIndicator() {
     getOfflineQueueSnapshot,
     getOfflineQueueServerSnapshot,
   );
-  const pendingCount = nextPendingCount + queuedEntries.length;
+  const queuedUploads = useSyncExternalStore(
+    subscribeOfflineUploads,
+    getOfflineUploadsSnapshot,
+    getOfflineUploadsServerSnapshot,
+  );
+  const journal = useSyncExternalStore(
+    subscribeSyncJournal,
+    getSyncJournal,
+    getSyncJournalServerSnapshot,
+  );
+
+  const pendingCount = nextPendingCount + queuedEntries.length + queuedUploads.length;
   const waitingForNetwork =
-    nextPendingCount === 0 && queuedEntries.some((entry) => entry.lastError);
+    nextPendingCount === 0 &&
+    (queuedEntries.some((entry) => entry.lastError) || queuedUploads.some((entry) => entry.lastError));
   const offline = !navigatorOnline || !serverReachable || nextOffline;
+  const lastError = journal.lastError ?? queuedEntries.find((entry) => entry.lastError)?.lastError ?? queuedUploads.find((entry) => entry.lastError)?.lastError ?? null;
 
   useEffect(() => {
     function probe() {
@@ -129,15 +152,16 @@ export function OfflineIndicator() {
   }
 
   if (pendingCount > 0) {
+    const isWaiting = waitingForNetwork && !journal.syncing;
     return (
       <div
         role="status"
         aria-live="polite"
         className={`fixed inset-x-0 top-0 z-[100] flex items-center justify-center gap-2 px-4 py-2 text-center text-xs font-medium text-white shadow-md sm:text-sm ${
-          waitingForNetwork ? "bg-amber-600" : "bg-sky-600"
+          isWaiting ? "bg-amber-600" : "bg-sky-600"
         }`}
       >
-        {waitingForNetwork ? (
+        {isWaiting ? (
           <>
             <WifiOff className="size-4 shrink-0" aria-hidden="true" />
             <span>
@@ -150,11 +174,23 @@ export function OfflineIndicator() {
           <>
             <RefreshCw className="size-4 shrink-0 animate-spin" aria-hidden="true" />
             <span>
-              Connexion rétablie : synchronisation de {pendingCount} action
-              {pendingCount > 1 ? "s" : ""} enregistrée{pendingCount > 1 ? "s" : ""} hors connexion…
+              Connexion rétablie : synchronisation de {pluralActions(pendingCount)} enregistrée
+              {pendingCount > 1 ? "s" : ""} hors connexion…
             </span>
           </>
         )}
+      </div>
+    );
+  }
+
+  if (lastError) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        className="fixed inset-x-0 top-0 z-[100] flex items-center justify-center gap-2 bg-rose-600 px-4 py-2 text-center text-xs font-medium text-white shadow-md sm:text-sm"
+      >
+        <span>Synchronisation partielle : {lastError}</span>
       </div>
     );
   }

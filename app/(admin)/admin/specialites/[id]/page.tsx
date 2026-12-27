@@ -7,9 +7,9 @@ import { FormAlert } from "@/components/auth/form-alert";
 import { AccountStatusBadge } from "@/components/admin/user-badges";
 import { SpecialtyForm } from "@/components/admin/specialty-form";
 import { ConfirmSubmitButton } from "@/components/shared/confirm-submit-button";
+import { OfflineForm } from "@/components/shared/offline-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { deleteSpecialtyFormAction } from "@/lib/actions/admin-catalog";
 import { requirePermission } from "@/lib/auth/session";
 import { getAdminSpecialtyDetail } from "@/lib/services/admin-catalog";
 import { formatXof } from "@/lib/utils/format";
@@ -155,7 +155,7 @@ export default async function AdminSpecialtyPage({
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <form action={deleteSpecialtyFormAction}>
+              <OfflineForm operation="delete_specialty">
                 <input type="hidden" name="specialtyId" value={specialty.id} />
                 <input type="hidden" name="redirectTo" value={redirectTo} />
                 <ConfirmSubmitButton
@@ -167,7 +167,7 @@ export default async function AdminSpecialtyPage({
                   <Trash2 className="size-4" />
                   Supprimer cette spécialité
                 </ConfirmSubmitButton>
-              </form>
+              </OfflineForm>
             </CardContent>
           </Card>
         </div>

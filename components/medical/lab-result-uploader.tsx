@@ -8,6 +8,9 @@ import { FormAlert } from "@/components/auth/form-alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { isEffectivelyOffline } from "@/lib/offline/connectivity";
+import { enqueueOfflineFileUpload } from "@/lib/offline/files";
+import { notifyOfflineDataRefreshed } from "@/lib/offline/events";
 
 export function LabResultUploader({
   requestId,
@@ -31,11 +34,36 @@ export function LabResultUploader({
       return;
     }
 
+    const endpoint = `/api/lab-requests/${requestId}/result`;
+    const selectedFile: File = file;
+    function queueForLater() {
+      const queued = enqueueOfflineFileUpload({
+        label: "Compte rendu d'analyses",
+        endpoint,
+        fields: [],
+        file: selectedFile,
+      });
+      if ("error" in queued) {
+        setError(queued.error);
+        return;
+      }
+      form.reset();
+      notifyOfflineDataRefreshed();
+      setSuccess(
+        "Compte rendu enregistré sur l'appareil. Il sera envoyé automatiquement au retour du réseau.",
+      );
+    }
+
     setPending(true);
     setError(null);
     setSuccess(null);
+    if (isEffectivelyOffline()) {
+      queueForLater();
+      setPending(false);
+      return;
+    }
     try {
-      const response = await fetch(`/api/lab-requests/${requestId}/result`, {
+      const response = await fetch(endpoint, {
         method: "POST",
         body: formData,
       });
@@ -44,6 +72,10 @@ export function LabResultUploader({
         message?: string;
       } | null;
       if (!response.ok || !payload?.ok) {
+        if (response.status >= 500 || response.status === 408 || response.status === 429) {
+          queueForLater();
+          return;
+        }
         setError(payload?.message ?? "L'envoi du compte rendu a échoué.");
         return;
       }
@@ -51,7 +83,7 @@ export function LabResultUploader({
       setSuccess("Le compte rendu a été joint à la demande.");
       router.refresh();
     } catch {
-      setError("Impossible de contacter le serveur. Vérifiez votre connexion.");
+      queueForLater();
     } finally {
       setPending(false);
     }

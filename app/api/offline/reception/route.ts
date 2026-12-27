@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { runIdempotentOfflineOperation } from "@/lib/offline/idempotency";
-import { isOfflineReceptionOperation } from "@/lib/offline/operations";
+import { isOfflineOperation } from "@/lib/offline/operations";
 import { executeOfflineOperation } from "@/lib/offline/server-execute";
 
 export const dynamic = "force-dynamic";
@@ -36,7 +36,7 @@ export async function POST(request: Request) {
       ? body.requestId
       : null;
   const operation = body.operation;
-  if (!isOfflineReceptionOperation(operation)) {
+  if (!isOfflineOperation(operation)) {
     return NextResponse.json(
       { ok: false, retryable: false, error: "Action hors connexion inconnue." },
       { status: 400 },

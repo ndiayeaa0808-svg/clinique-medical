@@ -3,10 +3,10 @@ import Link from "next/link";
 import { Banknote, Plus, Receipt, Trash2, Wallet } from "lucide-react";
 
 import { FormAlert } from "@/components/auth/form-alert";
+import { OfflineForm } from "@/components/shared/offline-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { createExpenseFormAction, deleteExpenseFormAction } from "@/lib/actions/expenses";
 import { requirePermission } from "@/lib/auth/session";
 import { getExpenses, summarizeExpenses } from "@/lib/services/expenses";
 import { addDaysToIsoDate, formatIsoDateShort, formatXof, todayInDakar } from "@/lib/utils/format";
@@ -125,7 +125,7 @@ export default async function AdminExpensesPage({
             <CardDescription>Enregistrez une charge avec sa date et sa catégorie.</CardDescription>
           </CardHeader>
           <CardContent>
-            <form action={createExpenseFormAction} className="grid gap-3">
+            <OfflineForm operation="create_expense" className="grid gap-3">
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <label className="grid gap-1 text-sm">
                   <span className="text-muted-foreground text-xs font-medium">Libellé</span>
@@ -161,7 +161,7 @@ export default async function AdminExpensesPage({
                   Enregistrer la dépense
                 </Button>
               </div>
-            </form>
+            </OfflineForm>
           </CardContent>
         </Card>
       ) : null}
@@ -228,13 +228,13 @@ export default async function AdminExpensesPage({
                       </td>
                       {canManage ? (
                         <td className="py-2 text-right">
-                          <form action={deleteExpenseFormAction} className="inline">
+                          <OfflineForm operation="delete_expense" className="inline">
                             <input type="hidden" name="expenseId" value={expense.id} />
                             <Button type="submit" variant="ghost" size="sm">
                               <Trash2 className="size-4" />
                               <span className="sr-only">Supprimer</span>
                             </Button>
-                          </form>
+                          </OfflineForm>
                         </td>
                       ) : null}
                     </tr>

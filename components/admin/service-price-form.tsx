@@ -1,8 +1,8 @@
 import { Save } from "lucide-react";
 
+import { OfflineForm } from "@/components/shared/offline-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { updateServicePricingFormAction } from "@/lib/actions/admin-catalog";
 import type { ServiceRow } from "@/types/database";
 
 export function ServicePriceForm({
@@ -13,7 +13,7 @@ export function ServicePriceForm({
   redirectTo: string;
 }) {
   return (
-    <form action={updateServicePricingFormAction} className="flex flex-wrap items-end gap-2">
+    <OfflineForm operation="update_service_pricing" className="flex flex-wrap items-end gap-2">
       <input type="hidden" name="serviceId" value={service.id} />
       <input type="hidden" name="redirectTo" value={redirectTo} />
       <div className="grid gap-1">
@@ -36,6 +36,6 @@ export function ServicePriceForm({
         <Save className="size-4" />
         Enregistrer
       </Button>
-    </form>
+    </OfflineForm>
   );
 }

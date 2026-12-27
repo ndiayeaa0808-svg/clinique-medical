@@ -4,13 +4,9 @@ import { notFound } from "next/navigation";
 import { ChevronLeft, ClipboardList, FileText, Phone, UserRound } from "lucide-react";
 
 import { AppointmentStatusBadge } from "@/components/patient/appointment-status-badge";
+import { OfflineForm } from "@/components/shared/offline-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  takeChargeFormAction,
-  transferChargeFormAction,
-  updateAppointmentStatusFormAction,
-} from "@/lib/actions/doctor";
 import { requirePermission } from "@/lib/auth/session";
 import { getClinicDoctors, getDoctorAppointmentDetail } from "@/lib/services/doctor";
 import { formatDate, formatSlotTime } from "@/lib/utils/format";
@@ -33,14 +29,14 @@ function StatusButton({
   variant?: "default" | "outline" | "destructive" | "secondary";
 }) {
   return (
-    <form action={updateAppointmentStatusFormAction}>
+    <OfflineForm operation="doctor_update_appointment_status">
       <input type="hidden" name="appointmentId" value={appointmentId} />
       <input type="hidden" name="redirectTo" value={redirectTo} />
       <input type="hidden" name="status" value={status} />
       <Button type="submit" size="sm" variant={variant}>
         {label}
       </Button>
-    </form>
+    </OfflineForm>
   );
 }
 
@@ -203,14 +199,14 @@ export default async function DoctorAppointmentPage({
                   </Link>
                 </Button>
               ) : (
-                <form action={takeChargeFormAction}>
+                <OfflineForm operation="take_appointment_charge">
                   <input type="hidden" name="appointmentId" value={appointment.id} />
                   <input type="hidden" name="redirectTo" value={redirectTo} />
                   <Button type="submit" size="sm" className="w-full">
                     <ClipboardList className="size-4" />
                     Prendre en charge le patient
                   </Button>
-                </form>
+                </OfflineForm>
               )
             ) : null}
 
@@ -269,7 +265,10 @@ export default async function DoctorAppointmentPage({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form action={transferChargeFormAction} className="grid gap-3 sm:grid-cols-[1fr_2fr_auto] sm:items-end">
+            <OfflineForm
+              operation="transfer_appointment_charge"
+              className="grid gap-3 sm:grid-cols-[1fr_2fr_auto] sm:items-end"
+            >
               <input type="hidden" name="appointmentId" value={appointment.id} />
               <input type="hidden" name="redirectTo" value={redirectTo} />
               <div className="grid gap-2">
@@ -311,7 +310,7 @@ export default async function DoctorAppointmentPage({
               <Button type="submit" variant="outline">
                 Transférer
               </Button>
-            </form>
+            </OfflineForm>
           </CardContent>
         </Card>
       ) : null}

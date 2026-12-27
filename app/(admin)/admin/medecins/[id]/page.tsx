@@ -19,12 +19,12 @@ import { DoctorScheduleEditor } from "@/components/admin/doctor-schedule-editor"
 import { LeaveDecisionActions } from "@/components/admin/leave-decision-actions";
 import { LeaveStatusBadge } from "@/components/admin/leave-status-badge";
 import { AccountStatusBadge } from "@/components/admin/user-badges";
+import { OfflineForm } from "@/components/shared/offline-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { updateDoctorFormAction } from "@/lib/actions/admin-doctors";
 import { requirePermission } from "@/lib/auth/session";
 import { LEAVE_TYPE_LABEL } from "@/lib/consultations/status";
 import { getActiveSpecialties, getAdminDoctorDetail } from "@/lib/services/admin-doctors";
@@ -134,7 +134,7 @@ export default async function AdminDoctorPage({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form action={updateDoctorFormAction} className="grid gap-4">
+            <OfflineForm operation="update_doctor" className="grid gap-4">
               <input type="hidden" name="doctorId" value={doctor.id} />
               <input type="hidden" name="redirectTo" value={redirectTo} />
 
@@ -198,7 +198,7 @@ export default async function AdminDoctorPage({
                   Enregistrer
                 </Button>
               </div>
-            </form>
+            </OfflineForm>
           </CardContent>
         </Card>
 

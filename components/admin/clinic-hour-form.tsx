@@ -1,8 +1,8 @@
 import { Save } from "lucide-react";
 
+import { OfflineForm } from "@/components/shared/offline-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { updateClinicHourFormAction } from "@/lib/actions/admin-settings";
 import { formatTime, WEEKDAY_LABELS } from "@/lib/utils/format";
 import type { ClinicHourRow } from "@/types/database";
 
@@ -11,8 +11,8 @@ const SELECT_CLASS =
 
 export function ClinicHourForm({ dayOfWeek, hour }: { dayOfWeek: number; hour?: ClinicHourRow }) {
   return (
-    <form
-      action={updateClinicHourFormAction}
+    <OfflineForm
+      operation="update_clinic_hour"
       className="flex flex-wrap items-end gap-2 rounded-md border p-3"
     >
       <input type="hidden" name="dayOfWeek" value={dayOfWeek} />
@@ -60,6 +60,6 @@ export function ClinicHourForm({ dayOfWeek, hour }: { dayOfWeek: number; hour?: 
         <Save className="size-4" />
         Enregistrer
       </Button>
-    </form>
+    </OfflineForm>
   );
 }

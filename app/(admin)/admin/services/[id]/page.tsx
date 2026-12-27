@@ -7,9 +7,9 @@ import { FormAlert } from "@/components/auth/form-alert";
 import { AccountStatusBadge } from "@/components/admin/user-badges";
 import { ServiceForm } from "@/components/admin/service-form";
 import { ConfirmSubmitButton } from "@/components/shared/confirm-submit-button";
+import { OfflineForm } from "@/components/shared/offline-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { deleteServiceFormAction } from "@/lib/actions/admin-catalog";
 import { requirePermission } from "@/lib/auth/session";
 import { getAllSpecialties, getAdminServiceDetail } from "@/lib/services/admin-catalog";
 import { formatDate, formatXof } from "@/lib/utils/format";
@@ -166,7 +166,7 @@ export default async function AdminServicePage({
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <form action={deleteServiceFormAction}>
+              <OfflineForm operation="delete_service">
                 <input type="hidden" name="serviceId" value={service.id} />
                 <input type="hidden" name="redirectTo" value={redirectTo} />
                 <ConfirmSubmitButton
@@ -178,7 +178,7 @@ export default async function AdminServicePage({
                   <Trash2 className="size-4" />
                   Supprimer ce service
                 </ConfirmSubmitButton>
-              </form>
+              </OfflineForm>
             </CardContent>
           </Card>
         </div>

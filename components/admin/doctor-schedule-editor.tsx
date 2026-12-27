@@ -1,12 +1,9 @@
 import { Plus, Trash2 } from "lucide-react";
 
+import { OfflineForm } from "@/components/shared/offline-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  deleteDoctorScheduleFormAction,
-  saveDoctorScheduleFormAction,
-} from "@/lib/actions/admin-doctors";
 import { formatDate, formatTime, todayInDakar, WEEKDAY_LABELS } from "@/lib/utils/format";
 import type { DoctorScheduleRow } from "@/types/database";
 
@@ -45,19 +42,19 @@ export function DoctorScheduleEditor({
                   À partir du {formatDate(schedule.effective_from)}
                 </span>
               </div>
-              <form action={deleteDoctorScheduleFormAction}>
+              <OfflineForm operation="delete_doctor_schedule">
                 <input type="hidden" name="doctorId" value={doctorId} />
                 <input type="hidden" name="scheduleId" value={schedule.id} />
                 <Button type="submit" variant="ghost" size="icon" aria-label="Désactiver la plage">
                   <Trash2 className="size-4" />
                 </Button>
-              </form>
+              </OfflineForm>
             </li>
           ))}
         </ul>
       )}
 
-      <form action={saveDoctorScheduleFormAction} className="grid gap-3 border-t pt-5">
+      <OfflineForm operation="save_doctor_schedule" className="grid gap-3 border-t pt-5">
         <input type="hidden" name="doctorId" value={doctorId} />
         <p className="text-sm font-medium">Ajouter une plage</p>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -122,7 +119,7 @@ export function DoctorScheduleEditor({
             Ajouter la plage
           </Button>
         </div>
-      </form>
+      </OfflineForm>
     </div>
   );
 }

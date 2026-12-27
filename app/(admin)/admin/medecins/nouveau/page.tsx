@@ -3,12 +3,12 @@ import Link from "next/link";
 import { ChevronLeft, UserPlus } from "lucide-react";
 
 import { FormAlert } from "@/components/auth/form-alert";
+import { OfflineForm } from "@/components/shared/offline-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { createDoctorFormAction } from "@/lib/actions/admin-doctors";
 import { requirePermission } from "@/lib/auth/session";
 import { getActiveSpecialties, getDoctorCandidates } from "@/lib/services/admin-doctors";
 
@@ -84,7 +84,7 @@ export default async function AdminNewDoctorPage({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form action={createDoctorFormAction} className="grid gap-4">
+            <OfflineForm operation="create_doctor" className="grid gap-4">
               <div className="grid gap-2">
                 <Label htmlFor="profileId">Compte utilisateur</Label>
                 <select
@@ -148,7 +148,7 @@ export default async function AdminNewDoctorPage({
                   Créer la fiche
                 </Button>
               </div>
-            </form>
+            </OfflineForm>
           </CardContent>
         </Card>
       )}

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Plus, Save, Send, Trash2 } from "lucide-react";
 import { useFormStatus } from "react-dom";
 
+import { OfflineForm } from "@/components/shared/offline-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -50,6 +51,7 @@ function SubmitButtons({ canIssue }: { canIssue: boolean }) {
         type="submit"
         variant={canIssue ? "outline" : "default"}
         formAction={savePrescriptionDraftFormAction}
+        data-offline-op="save_prescription_draft"
         disabled={pending}
       >
         <Save className="size-4" />
@@ -59,6 +61,7 @@ function SubmitButtons({ canIssue }: { canIssue: boolean }) {
         <Button
           type="submit"
           formAction={issuePrescriptionFormAction}
+          data-offline-op="issue_prescription"
           disabled={pending}
         >
           <Send className="size-4" />
@@ -135,7 +138,7 @@ export function PrescriptionEditor({
   });
 
   return (
-    <form className="grid gap-4">
+      <OfflineForm operation="issue_prescription" className="grid gap-4">
       <input type="hidden" name="payload" value={payload} />
       <input type="hidden" name="redirectTo" value={redirectTo} />
 
@@ -331,7 +334,7 @@ export function PrescriptionEditor({
         le dosage, la fréquence et la durée.
       </p>
 
-      <SubmitButtons canIssue />
-    </form>
+        <SubmitButtons canIssue />
+      </OfflineForm>
   );
 }

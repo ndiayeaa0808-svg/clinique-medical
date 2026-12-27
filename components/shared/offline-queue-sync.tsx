@@ -6,10 +6,12 @@ import { toast } from "sonner";
 
 import { isEffectivelyOffline, probeServerConnectivity } from "@/lib/offline/connectivity";
 import { notifyOfflineDataRefreshed } from "@/lib/offline/events";
+import { flushOfflineUploads, getPendingOfflineUploadCount } from "@/lib/offline/files";
+import { setSyncError, setSyncFinished, setSyncStarted } from "@/lib/offline/journal";
 import {
   flushOfflineQueue,
   getPendingOfflineQueueCount,
-  loadOfflineQueue,
+  hydrateOfflineQueue,
 } from "@/lib/offline/queue";
 
 const SYNC_INTERVAL_MS = 15000;
@@ -22,25 +24,56 @@ export function OfflineQueueSync() {
     let cancelled = false;
     let onlineTimer: number | undefined;
 
-    async function syncQueue() {
+    async function syncAll() {
       if (cancelled || isEffectivelyOffline()) {
         return;
       }
-      loadOfflineQueue();
-      if (getPendingOfflineQueueCount() === 0) {
+      await hydrateOfflineQueue();
+      const pendingActions = getPendingOfflineQueueCount();
+      const pendingUploads = getPendingOfflineUploadCount();
+      if (pendingActions === 0 && pendingUploads === 0) {
         return;
       }
 
-      const summary = await flushOfflineQueue();
-      if (cancelled) {
-        return;
+      setSyncStarted();
+      let synced = 0;
+      let rejected = 0;
+      let failed = 0;
+      const errors: string[] = [];
+
+      if (pendingActions > 0) {
+        const summary = await flushOfflineQueue();
+        if (cancelled) {
+          return;
+        }
+        synced += summary.synced;
+        failed += summary.failed;
+        errors.push(...summary.errors);
+        const results = Object.values(summary.results);
+        rejected += results.filter((result) => !result.ok && result.retryable === false).length;
       }
 
-      if (summary.synced > 0) {
+      if (pendingUploads > 0) {
+        const uploadSummary = await flushOfflineUploads();
+        if (cancelled) {
+          return;
+        }
+        synced += uploadSummary.uploaded;
+        failed += uploadSummary.failed;
+        errors.push(...uploadSummary.errors);
+        rejected += uploadSummary.failed;
+      }
+
+      setSyncFinished({
+        synced,
+        rejected,
+        errors,
+        pending: getPendingOfflineQueueCount() + getPendingOfflineUploadCount(),
+      });
+
+      if (synced > 0) {
         toast.success(
-          `${summary.synced} action${summary.synced > 1 ? "s" : ""} synchronisée${
-            summary.synced > 1 ? "s" : ""
-          }`,
+          `${synced} action${synced > 1 ? "s" : ""} synchronisée${synced > 1 ? "s" : ""}`,
           {
             description:
               "Les enregistrements effectués hors connexion sont maintenant dans la base.",
@@ -50,40 +83,41 @@ export function OfflineQueueSync() {
         notifyOfflineDataRefreshed();
       }
 
-      if (summary.failed > 0) {
-        const failed = Object.values(summary.results).find((result) => !result.ok);
+      if (failed > 0) {
         toast.error(
-          `${summary.failed} action${summary.failed > 1 ? "s" : ""} refusée${
-            summary.failed > 1 ? "s" : ""
-          }`,
+          `${failed} action${failed > 1 ? "s" : ""} refusée${failed > 1 ? "s" : ""}`,
           {
             description:
-              failed?.error ?? "Un enregistrement hors connexion n'a pas pu être appliqué.",
+              errors[0] ?? "Un enregistrement hors connexion n'a pas pu être appliqué.",
           },
         );
         router.refresh();
         notifyOfflineDataRefreshed();
+      }
+
+      if (failed === 0 && synced === 0 && errors.length > 0) {
+        setSyncError(errors[0] ?? null);
       }
     }
 
     function handleOnline() {
       window.clearTimeout(onlineTimer);
       onlineTimer = window.setTimeout(() => {
-        void probeServerConnectivity().then(() => syncQueue());
+        void probeServerConnectivity().then(() => syncAll());
       }, ONLINE_SETTLE_MS);
     }
 
     function handleVisibility() {
       if (document.visibilityState === "visible") {
-        void syncQueue();
+        void syncAll();
       }
     }
 
-    void syncQueue();
+    void syncAll();
     window.addEventListener("online", handleOnline);
     document.addEventListener("visibilitychange", handleVisibility);
     const interval = window.setInterval(() => {
-      void syncQueue();
+      void syncAll();
     }, SYNC_INTERVAL_MS);
 
     return () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormHTMLAttributes, type ReactNode } from "react";
+import { useState, type FormHTMLAttributes, type MouseEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
@@ -14,8 +14,9 @@ import {
   formDataToEntries,
 } from "@/lib/offline/queue";
 import {
-  OFFLINE_RECEPTION_OPERATION_LABELS,
-  type OfflineReceptionOperation,
+  isOfflineOperation,
+  OFFLINE_OPERATION_LABELS,
+  type OfflineOperation,
 } from "@/lib/offline/operations";
 import {
   createOfflineReceipt,
@@ -29,7 +30,7 @@ import {
 } from "@/lib/offline/tickets";
 
 type OfflineFormProps = Omit<FormHTMLAttributes<HTMLFormElement>, "action" | "onSubmit"> & {
-  operation: OfflineReceptionOperation;
+  operation: OfflineOperation;
   label?: string;
   children: ReactNode;
   onQueued?: () => void;
@@ -63,7 +64,7 @@ type OfflineFormProps = Omit<FormHTMLAttributes<HTMLFormElement>, "action" | "on
  */
 export function OfflineForm({
   operation,
-  label = OFFLINE_RECEPTION_OPERATION_LABELS[operation],
+  label,
   children,
   onQueued,
   buildOfflineTicket,
@@ -110,18 +111,23 @@ export function OfflineForm({
     }
   }
 
-  async function handleAction(formData: FormData) {
+  async function submitWithOperation(
+    chosenOperation: OfflineOperation,
+    formData: FormData,
+    chosenLabel?: string,
+  ) {
+    const resolvedLabel = chosenLabel ?? label ?? OFFLINE_OPERATION_LABELS[chosenOperation];
     const entry = enqueueOfflineReceptionAction({
-      operation,
+      operation: chosenOperation,
       entries: formDataToEntries(formData),
-      label,
+      label: resolvedLabel,
     });
 
     if (isEffectivelyOffline()) {
       prepareOfflineDocuments(formData, entry.id);
       onQueued?.();
       toast.success("Enregistré hors connexion", {
-        description: `${label} sera synchronisé automatiquement au retour d'Internet.`,
+        description: `${resolvedLabel} sera synchronisé automatiquement au retour d'Internet.`,
       });
       return;
     }
@@ -143,7 +149,7 @@ export function OfflineForm({
       prepareOfflineDocuments(formData, entry.id);
       onQueued?.();
       toast.info("Enregistré localement", {
-        description: `${label} est en attente de synchronisation dès que le serveur sera joignable.`,
+        description: `${resolvedLabel} est en attente de synchronisation dès que le serveur sera joignable.`,
       });
       return;
     }
@@ -153,14 +159,48 @@ export function OfflineForm({
       return;
     }
 
-    toast.error(`${label} impossible`, {
+    toast.error(`${resolvedLabel} impossible`, {
       description: result.error ?? "Veuillez vérifier les informations saisies.",
     });
   }
 
+  function handleAction(formData: FormData) {
+    return submitWithOperation(operation, formData, label);
+  }
+
+  function handleClickCapture(event: MouseEvent<HTMLFormElement>) {
+    const target = event.target;
+    if (!(target instanceof Element)) {
+      return;
+    }
+    const button = target.closest<HTMLElement>("button[data-offline-op], input[data-offline-op]");
+    const equippedOperation = button?.dataset.offlineOp;
+    if (!button || !isOfflineOperation(equippedOperation)) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    const fieldName = button.getAttribute("name");
+    if (fieldName) {
+      formData.append(fieldName, button.getAttribute("value") ?? "");
+    }
+    void submitWithOperation(
+      equippedOperation,
+      formData,
+      button.dataset.offlineLabel ?? label,
+    );
+  }
+
   return (
     <>
-      <form action={handleAction} data-offline-queue="1" {...formProps}>
+      <form
+        action={handleAction}
+        onClickCapture={handleClickCapture}
+        data-offline-queue="1"
+        {...formProps}
+      >
         {children}
       </form>
       {!onOfflineTicket && internalTicket ? (

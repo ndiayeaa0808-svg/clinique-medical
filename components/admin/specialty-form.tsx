@@ -1,9 +1,9 @@
 import { FormAlert } from "@/components/auth/form-alert";
+import { OfflineForm } from "@/components/shared/offline-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { createSpecialtyFormAction, updateSpecialtyFormAction } from "@/lib/actions/admin-catalog";
 import type { MedicalSpecialtyRow } from "@/types/database";
 
 const SELECT_CLASS =
@@ -20,10 +20,10 @@ export function SpecialtyForm({
   submitLabel: string;
   error?: string;
 }) {
-  const action = specialty ? updateSpecialtyFormAction : createSpecialtyFormAction;
+  const operation = specialty ? "update_specialty" : "create_specialty";
 
   return (
-    <form action={action} className="grid gap-4">
+    <OfflineForm operation={operation} className="grid gap-4">
       {specialty ? <input type="hidden" name="specialtyId" value={specialty.id} /> : null}
       <input type="hidden" name="redirectTo" value={redirectTo} />
 
@@ -106,6 +106,6 @@ export function SpecialtyForm({
           {submitLabel}
         </Button>
       </div>
-    </form>
+    </OfflineForm>
   );
 }

@@ -1,11 +1,11 @@
 import { ShieldCheck } from "lucide-react";
 
 import { ACCOUNT_STATUS_LABEL } from "@/components/admin/user-badges";
+import { OfflineForm } from "@/components/shared/offline-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { setUserStatusFormAction } from "@/lib/actions/admin-users";
 import type { AccountStatus } from "@/types/database";
 
 const STATUS_ORDER: readonly AccountStatus[] = ["active", "disabled", "blocked", "suspended"];
@@ -45,7 +45,7 @@ export function UserAccountStatusForm({
   }
 
   return (
-    <form action={setUserStatusFormAction} className="grid gap-3">
+    <OfflineForm operation="set_user_status" className="grid gap-3">
       <input type="hidden" name="userId" value={userId} />
       <input type="hidden" name="redirectTo" value={redirectTo} />
 
@@ -100,6 +100,6 @@ export function UserAccountStatusForm({
         <ShieldCheck className="size-4" />
         Mettre à jour le statut
       </Button>
-    </form>
+    </OfflineForm>
   );
 }

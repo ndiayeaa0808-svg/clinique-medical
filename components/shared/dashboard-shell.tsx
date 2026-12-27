@@ -7,6 +7,7 @@ import { DashboardChrome } from "@/components/shared/dashboard-chrome";
 import { GlobalSearch } from "@/components/shared/global-search";
 import { InstallAppButton } from "@/components/shared/install-app-button";
 import { NotificationBell } from "@/components/shared/notification-bell";
+import { OfflineSessionBridge } from "@/components/shared/offline-session-bridge";
 import { SessionKeepAlive } from "@/components/shared/session-keepalive";
 import { SessionRefresh } from "@/components/shared/session-refresh";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
@@ -65,6 +66,15 @@ export async function DashboardShell({
     <>
       <SessionKeepAlive />
       <SessionRefresh />
+      <OfflineSessionBridge
+        scope={{
+          userId: context.user.id,
+          clinicId: context.profile.clinic_id,
+          role: context.role,
+          fullName,
+          permissions: [...context.permissions],
+        }}
+      />
       {context.role === "doctor" ? <ClinicRealtimeRefresh /> : null}
       <a
         href="#contenu"

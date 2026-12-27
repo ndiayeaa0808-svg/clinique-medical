@@ -1,6 +1,6 @@
 import { RoleBadge } from "@/components/admin/user-badges";
+import { OfflineForm } from "@/components/shared/offline-form";
 import { Button } from "@/components/ui/button";
-import { setUserRoleFormAction } from "@/lib/actions/admin-users";
 import { ROLE_DESCRIPTION, ROLE_LABEL } from "@/lib/permissions/roles";
 import type { UserRoleDb, UserRoleRow } from "@/types/database";
 
@@ -44,7 +44,7 @@ export function UserRoleEditor({
                 {disabledReason ?? "Non modifiable"}
               </span>
             ) : (
-              <form action={setUserRoleFormAction}>
+              <OfflineForm operation="set_user_role">
                 <input type="hidden" name="userId" value={userId} />
                 <input type="hidden" name="role" value={role} />
                 <input type="hidden" name="isActive" value={isActive ? "false" : "true"} />
@@ -52,7 +52,7 @@ export function UserRoleEditor({
                 <Button type="submit" size="sm" variant={isActive ? "destructive" : "default"}>
                   {isActive ? "Retirer" : "Attribuer"}
                 </Button>
-              </form>
+              </OfflineForm>
             )}
           </li>
         );
