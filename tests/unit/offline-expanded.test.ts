@@ -147,7 +147,7 @@ describe("file d'envoi de fichiers hors ligne", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    const queued = enqueueOfflineFileUpload({
+    const queued = await enqueueOfflineFileUpload({
       label: "Compte rendu d'analyses",
       endpoint: "/api/lab-requests/lab-1/result",
       fields: [],
@@ -171,7 +171,7 @@ describe("file d'envoi de fichiers hors ligne", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    enqueueOfflineFileUpload({
+    await enqueueOfflineFileUpload({
       label: "Document du dossier patient",
       endpoint: "/api/documents/upload",
       fields: [["patientId", "patient-1"]],
@@ -184,8 +184,52 @@ describe("file d'envoi de fichiers hors ligne", () => {
     expect(getPendingOfflineUploadCount()).toBe(1);
   });
 
-  it("refuse un fichier vide", () => {
-    const result = enqueueOfflineFileUpload({
+  it("conserve un fichier si la session est expirée (401)", async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: false,
+      status: 401,
+      json: async () => ({ ok: false, message: "Session expirée." }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await enqueueOfflineFileUpload({
+      label: "Document du dossier patient",
+      endpoint: "/api/documents/upload",
+      fields: [["patientId", "patient-1"]],
+      file: new File(["scan"], "scan.png", { type: "image/png" }),
+    });
+
+    const summary = await flushOfflineUploads({ force: true });
+    expect(summary.uploaded).toBe(0);
+    expect(summary.pending).toBe(1);
+    expect(summary.errors[0]).toContain("Session expirée");
+    expect(getPendingOfflineUploadCount()).toBe(1);
+  });
+
+  it("retire un fichier refusé définitivement (403)", async () => {
+    const fetchMock = vi.fn(async () => ({
+      ok: false,
+      status: 403,
+      json: async () => ({ ok: false, message: "Accès refusé." }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await enqueueOfflineFileUpload({
+      label: "Document du dossier patient",
+      endpoint: "/api/documents/upload",
+      fields: [["patientId", "patient-1"]],
+      file: new File(["scan"], "scan.png", { type: "image/png" }),
+    });
+
+    const summary = await flushOfflineUploads({ force: true });
+    expect(summary.uploaded).toBe(0);
+    expect(summary.failed).toBe(1);
+    expect(summary.pending).toBe(0);
+    expect(getPendingOfflineUploadCount()).toBe(0);
+  });
+
+  it("refuse un fichier vide", async () => {
+    const result = await enqueueOfflineFileUpload({
       label: "Vide",
       endpoint: "/api/documents/upload",
       fields: [],

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { toast } from "sonner";
 
 import { OFFLINE_DATA_REFRESHED_EVENT } from "@/lib/offline/events";
+import { consumeOfflineLogoutIntent, markOfflineLogoutIntent } from "@/lib/offline/logout-intent";
 import { purgeOfflineLocalData } from "@/lib/offline/purge";
 import { clearOfflineQueue } from "@/lib/offline/queue";
 import {
@@ -44,9 +45,10 @@ export function OfflineSupport() {
   const lastWarmSignatureRef = useRef("");
 
   useEffect(() => {
-    // La file contient des données de réception liées à la session : elle ne
-    // doit jamais être rejouée sous un autre compte après déconnexion.
-    if (AUTH_PATHS.has(pathname)) {
+    // Une simple expiration de session (redirection vers /connexion) ne doit
+    // pas effacer les actions non synchronisées : seul un déconnexion
+    // volontaire, marquée avant l'envoi du formulaire, purge les données.
+    if (AUTH_PATHS.has(pathname) && consumeOfflineLogoutIntent()) {
       clearOfflineQueue();
       void purgeOfflineLocalData();
     }
@@ -107,11 +109,15 @@ export function OfflineSupport() {
     }
 
     function handleSubmit(event: SubmitEvent) {
-      if (!isOffline()) {
-        return;
-      }
       const form = event.target;
       if (!(form instanceof HTMLFormElement)) {
+        return;
+      }
+      if (form.dataset.offlineSkip !== undefined && !isOffline()) {
+        markOfflineLogoutIntent();
+        return;
+      }
+      if (!isOffline()) {
         return;
       }
       if (form.dataset.offlineSkip !== undefined) {

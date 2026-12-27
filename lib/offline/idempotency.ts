@@ -51,8 +51,21 @@ function isTableMissing(error: DbError): boolean {
   return error?.code === "42P01" || error?.code === "PGRST205";
 }
 
-function isStoredResult(value: unknown): value is { ok: boolean } {
+function isStoredResult(value: unknown): value is { ok: boolean; retryable?: boolean } {
   return Boolean(value) && typeof value === "object" && "ok" in (value as object);
+}
+
+function isRetryableFailure(result: { ok: boolean; retryable?: boolean }): boolean {
+  return result.ok === false && result.retryable === true;
+}
+
+async function forgetRequest(table: IdempotencyTable, requestId: string): Promise<void> {
+  try {
+    await table.delete().eq("id", requestId);
+  } catch {
+    // Best effort : si la ligne reste bloquée, le prochain essai la reprendra
+    // ou renverra une erreur temporaire, sans perdre l'opération côté client.
+  }
 }
 
 /**
@@ -81,6 +94,12 @@ export async function runIdempotentOfflineOperation<T extends { ok: boolean }>(i
     if (!insertError) {
       try {
         const result = await input.execute();
+        if (isRetryableFailure(result)) {
+          // Un échec transitoire ne doit jamais être mémorisé : sinon chaque
+          // nouvel essai recevrait indéfiniment la même réponse en cache.
+          await forgetRequest(table!, requestId);
+          return result;
+        }
         await table!
           .update({
             status: "completed",
@@ -102,6 +121,10 @@ export async function runIdempotentOfflineOperation<T extends { ok: boolean }>(i
         .maybeSingle();
 
       if (row?.status === "completed" && isStoredResult(row.result)) {
+        if (isRetryableFailure(row.result)) {
+          await forgetRequest(table!, requestId);
+          return handle(false);
+        }
         return row.result as T;
       }
 

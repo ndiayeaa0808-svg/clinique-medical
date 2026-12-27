@@ -69,13 +69,24 @@ function base64ToBytes(value: string): Uint8Array {
 }
 
 const keyCache = new Map<string, CryptoKey>();
+let cryptoGeneration = 0;
+const scopeGenerations = new Map<string, number>();
+
+function keyGeneration(scope: string): string {
+  return `${cryptoGeneration}:${scopeGenerations.get(scope) ?? 0}`;
+}
 
 async function getKey(scope: string, create: boolean): Promise<CryptoKey | null> {
+  const generation = keyGeneration(scope);
+  const isStale = () => generation !== keyGeneration(scope);
   const cached = keyCache.get(scope);
   if (cached) {
     return cached;
   }
   const record = await idbGet<StoredKeyRecord>(OFFLINE_STORES.keys, scope);
+  if (isStale()) {
+    return null;
+  }
   if (record?.key) {
     keyCache.set(scope, record.key);
     return record.key;
@@ -87,23 +98,37 @@ async function getKey(scope: string, create: boolean): Promise<CryptoKey | null>
     "encrypt",
     "decrypt",
   ]);
-  await idbPut<StoredKeyRecord>(OFFLINE_STORES.keys, {
+  if (isStale()) {
+    return null;
+  }
+  const saved = await idbPut<StoredKeyRecord>(OFFLINE_STORES.keys, {
     scope,
     key,
     createdAt: Date.now(),
   });
+  if (isStale()) {
+    return null;
+  }
+  if (!saved) {
+    throw new Error("Impossible de conserver la clé de chiffrement locale.");
+  }
   keyCache.set(scope, key);
   return key;
 }
 
 export async function encryptJson(scope: string, value: unknown): Promise<Envelope> {
   if (!canEncrypt()) {
+    // Repli en clair uniquement pour les environnements sans IndexedDB
+    // (tests unitaires / navigateurs très anciens sans stockage structuré).
+    if (isIndexedDbAvailable()) {
+      throw new Error("Chiffrement local indisponible sur cet appareil.");
+    }
     return { v: 0, data: value };
   }
   try {
     const key = await getKey(scope, true);
     if (!key) {
-      return { v: 0, data: value };
+      throw new Error("Clé de chiffrement locale introuvable.");
     }
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const plaintext = new TextEncoder().encode(JSON.stringify(value));
@@ -114,8 +139,9 @@ export async function encryptJson(scope: string, value: unknown): Promise<Envelo
       iv: Array.from(iv),
       data: bytesToBase64(new Uint8Array(cipher)),
     };
-  } catch {
-    return { v: 0, data: value };
+  } catch (error) {
+    console.error("[offline] chiffrement des données locales impossible", error);
+    throw new Error("Chiffrement local impossible : aucune donnée sensible n'a été enregistrée en clair.");
   }
 }
 
@@ -152,18 +178,22 @@ export async function decryptJson<T>(scope: string, envelope: Envelope | null | 
 
 export async function encryptBytes(scope: string, bytes: ArrayBuffer): Promise<{ iv: number[]; data: ArrayBuffer } | null> {
   if (!canEncrypt()) {
+    if (isIndexedDbAvailable()) {
+      throw new Error("Chiffrement local indisponible sur cet appareil.");
+    }
     return null;
   }
   try {
     const key = await getKey(scope, true);
     if (!key) {
-      return null;
+      throw new Error("Clé de chiffrement locale introuvable.");
     }
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const cipher = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, bytes);
     return { iv: Array.from(iv), data: cipher };
-  } catch {
-    return null;
+  } catch (error) {
+    console.error("[offline] chiffrement du fichier local impossible", error);
+    throw new Error("Chiffrement local impossible : le fichier n'a pas été enregistré en clair.");
   }
 }
 
@@ -188,6 +218,7 @@ export async function decryptBytes(
 }
 
 export async function purgeCryptoScope(scope: string): Promise<void> {
+  scopeGenerations.set(scope, (scopeGenerations.get(scope) ?? 0) + 1);
   keyCache.delete(scope);
   try {
     const { idbDelete } = await import("@/lib/offline/idb");
@@ -198,6 +229,7 @@ export async function purgeCryptoScope(scope: string): Promise<void> {
 }
 
 export async function purgeAllCrypto(): Promise<void> {
+  cryptoGeneration += 1;
   keyCache.clear();
   if (!isIndexedDbAvailable()) {
     return;

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { getSessionContext } from "@/lib/auth/session";
+import { runIdempotentOfflineOperation } from "@/lib/offline/idempotency";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -15,10 +16,6 @@ const ALLOWED_TYPES = new Map([
 ]);
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function jsonError(message: string, status: number) {
-  return NextResponse.json({ ok: false, message }, { status });
-}
-
 function isSameOrigin(request: Request): boolean {
   const origin = request.headers.get("origin");
   if (!origin) return true;
@@ -29,42 +26,45 @@ function isSameOrigin(request: Request): boolean {
   }
 }
 
-export async function POST(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  const session = await getSessionContext();
-  if (!session) {
-    return jsonError("Votre session a expiré. Reconnectez-vous.", 401);
-  }
-  if (!session.permissions.includes("lab_requests.process")) {
-    return jsonError("Accès refusé : autorisation insuffisante.", 403);
-  }
-  if (!isSameOrigin(request)) {
-    return jsonError("Requête refusée.", 403);
-  }
+const UPLOAD_ID_PATTERN = /^[A-Za-z0-9._:-]{8,110}$/;
 
-  const { id } = await params;
-  if (!UUID_PATTERN.test(id)) {
-    return jsonError("Demande invalide.", 400);
-  }
+type UploadOutcome =
+  | { ok: true; fileName: string }
+  | { ok: false; retryable: boolean; status?: number; error: string };
 
-  let formData: FormData;
-  try {
-    formData = await request.formData();
-  } catch {
-    return jsonError("Requête invalide.", 400);
+function failure(message: string, status: number): UploadOutcome {
+  return {
+    ok: false,
+    status,
+    retryable: status === 401 || status === 408 || status === 429 || status >= 500,
+    error: message,
+  };
+}
+
+function respond(outcome: UploadOutcome) {
+  if (outcome.ok) {
+    return NextResponse.json({ ok: true, fileName: outcome.fileName });
   }
+  return NextResponse.json(
+    { ok: false, message: outcome.error, retryable: outcome.retryable },
+    { status: outcome.status ?? 503 },
+  );
+}
+
+async function processLabResultUpload(
+  id: string,
+  formData: FormData,
+): Promise<UploadOutcome> {
   const fileValue = formData.get("file");
   if (!(fileValue instanceof File)) {
-    return jsonError("Aucun fichier sélectionné.", 400);
+    return failure("Aucun fichier sélectionné.", 400);
   }
   const extension = ALLOWED_TYPES.get(fileValue.type);
   if (!extension) {
-    return jsonError("Formats acceptés : PDF, JPEG, PNG ou WebP.", 400);
+    return failure("Formats acceptés : PDF, JPEG, PNG ou WebP.", 400);
   }
   if (fileValue.size <= 0 || fileValue.size > MAX_FILE_BYTES) {
-    return jsonError("Le fichier doit peser 10 Mo maximum.", 400);
+    return failure("Le fichier doit peser 10 Mo maximum.", 400);
   }
 
   const supabase = await createClient();
@@ -75,17 +75,17 @@ export async function POST(
     .maybeSingle();
 
   if (!labRequest) {
-    return jsonError("Demande d'analyses introuvable.", 404);
+    return failure("Demande d'analyses introuvable.", 404);
   }
   if (!["collected", "in_progress", "results_available"].includes(labRequest.status)) {
-    return jsonError("Le compte rendu ne peut être joint qu'après le prélèvement.", 409);
+    return failure("Le compte rendu ne peut être joint qu'après le prélèvement.", 409);
   }
 
   let admin;
   try {
     admin = createAdminClient();
   } catch {
-    return jsonError("Le stockage des documents n'est pas disponible.", 500);
+    return failure("Le stockage des documents n'est pas disponible.", 500);
   }
 
   const safeOriginalName = fileValue.name.replace(/[\\/\u0000-\u001F]/g, "_").slice(0, 255) || `resultat${extension}`;
@@ -96,10 +96,10 @@ export async function POST(
       .from("medical-documents")
       .upload(filePath, fileValue, { contentType: fileValue.type, upsert: false });
     if (uploadError) {
-      return jsonError("L'envoi du fichier a échoué. Réessayez.", 500);
+      return failure("L'envoi du fichier a échoué. Réessayez.", 500);
     }
   } catch {
-    return jsonError("Le stockage des documents n'est pas disponible.", 500);
+    return failure("Le stockage des documents n'est pas disponible.", 500);
   }
 
   const { error: attachError } = await supabase.rpc("set_lab_result_file", {
@@ -112,14 +112,62 @@ export async function POST(
 
   if (attachError) {
     await admin.storage.from("medical-documents").remove([filePath]).catch(() => undefined);
-    return jsonError(attachError.message, 400);
+    return failure(attachError.message, 400);
   }
 
   if (labRequest.result_file_path && labRequest.result_file_path !== filePath) {
     await admin.storage.from("medical-documents").remove([labRequest.result_file_path]).catch(() => undefined);
   }
 
-  return NextResponse.json({ ok: true, fileName: safeOriginalName });
+  return { ok: true, fileName: safeOriginalName };
+}
+
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const session = await getSessionContext();
+  if (!session) {
+    return NextResponse.json(
+      { ok: false, retryable: true, message: "Votre session a expiré. Reconnectez-vous." },
+      { status: 401 },
+    );
+  }
+  if (!session.permissions.includes("lab_requests.process")) {
+    return NextResponse.json({ ok: false, message: "Accès refusé : autorisation insuffisante." }, { status: 403 });
+  }
+  if (!isSameOrigin(request)) {
+    return NextResponse.json({ ok: false, message: "Requête refusée." }, { status: 403 });
+  }
+
+  const { id } = await params;
+  if (!UUID_PATTERN.test(id)) {
+    return NextResponse.json({ ok: false, message: "Demande invalide." }, { status: 400 });
+  }
+
+  let formData: FormData;
+  try {
+    formData = await request.formData();
+  } catch {
+    return NextResponse.json({ ok: false, message: "Requête invalide." }, { status: 400 });
+  }
+
+  const rawUploadId = formData.get("offlineUploadId");
+  const offlineUploadId =
+    typeof rawUploadId === "string" && UPLOAD_ID_PATTERN.test(rawUploadId)
+      ? `upload_lab:${session.user.id}:${rawUploadId}`
+      : null;
+
+  const execute = () => processLabResultUpload(id, formData);
+  const outcome = offlineUploadId
+    ? await runIdempotentOfflineOperation({
+        requestId: offlineUploadId,
+        operation: "upload_lab_result",
+        execute,
+      })
+    : await execute();
+
+  return respond(outcome as UploadOutcome);
 }
 
 export async function GET(

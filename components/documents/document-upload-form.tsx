@@ -41,8 +41,8 @@ export function DocumentUploadForm({ patientId }: { patientId: string }) {
     const endpoint = "/api/documents/upload";
     const selectedFile: File = file;
 
-    function queueForLater() {
-      const queued = enqueueOfflineFileUpload({
+    async function queueForLater() {
+      const queued = await enqueueOfflineFileUpload({
         label: "Document du dossier patient",
         endpoint,
         fields,
@@ -63,7 +63,7 @@ export function DocumentUploadForm({ patientId }: { patientId: string }) {
     setError(null);
     setSuccess(null);
     if (isEffectivelyOffline()) {
-      queueForLater();
+      await queueForLater();
       setPending(false);
       return;
     }
@@ -80,7 +80,7 @@ export function DocumentUploadForm({ patientId }: { patientId: string }) {
 
       if (!response.ok || !payload?.ok) {
         if (response.status >= 500 || response.status === 408 || response.status === 429) {
-          queueForLater();
+          await queueForLater();
           return;
         }
         setError(payload?.message ?? "L'envoi du document a échoué.");
@@ -91,7 +91,7 @@ export function DocumentUploadForm({ patientId }: { patientId: string }) {
       setSuccess("Le document a bien été ajouté au dossier.");
       router.refresh();
     } catch {
-      queueForLater();
+      await queueForLater();
     } finally {
       setPending(false);
     }

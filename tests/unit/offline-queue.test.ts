@@ -142,6 +142,43 @@ describe("file hors connexion de la réception", () => {
     expect(getPendingOfflineQueueCount()).toBe(0);
   });
 
+  it("conserve l'action si la session est expirée (HTTP 401)", async () => {
+    setOnline(false);
+    const entry = enqueueOfflineReceptionAction({
+      operation: "quick_pay",
+      entries: [["patientId", "patient-4"]],
+    });
+    setOnline(true);
+    mockFetchResponse(401, {
+      ok: false,
+      retryable: true,
+      error: "Session expirée. Reconnectez-vous pour synchroniser les actions en attente.",
+    });
+
+    const result = await flushOfflineQueueEntry(entry.id);
+
+    expect(result.ok).toBe(false);
+    expect(result.retryable).toBe(true);
+    expect(result.error).toContain("Session expirée");
+    expect(getPendingOfflineQueueCount()).toBe(1);
+  });
+
+  it("retire une action refusée en HTTP 403", async () => {
+    setOnline(false);
+    const entry = enqueueOfflineReceptionAction({
+      operation: "quick_pay",
+      entries: [["patientId", "patient-5"]],
+    });
+    setOnline(true);
+    mockFetchResponse(403, { ok: false, retryable: false, error: "Accès refusé." });
+
+    const result = await flushOfflineQueueEntry(entry.id);
+
+    expect(result.ok).toBe(false);
+    expect(result.retryable).toBe(false);
+    expect(getPendingOfflineQueueCount()).toBe(0);
+  });
+
   it("garde l'action si le serveur renvoie une erreur temporaire", async () => {
     setOnline(false);
     const entry = enqueueOfflineReceptionAction({

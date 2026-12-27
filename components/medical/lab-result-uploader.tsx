@@ -36,8 +36,8 @@ export function LabResultUploader({
 
     const endpoint = `/api/lab-requests/${requestId}/result`;
     const selectedFile: File = file;
-    function queueForLater() {
-      const queued = enqueueOfflineFileUpload({
+    async function queueForLater() {
+      const queued = await enqueueOfflineFileUpload({
         label: "Compte rendu d'analyses",
         endpoint,
         fields: [],
@@ -58,7 +58,7 @@ export function LabResultUploader({
     setError(null);
     setSuccess(null);
     if (isEffectivelyOffline()) {
-      queueForLater();
+      await queueForLater();
       setPending(false);
       return;
     }
@@ -73,7 +73,7 @@ export function LabResultUploader({
       } | null;
       if (!response.ok || !payload?.ok) {
         if (response.status >= 500 || response.status === 408 || response.status === 429) {
-          queueForLater();
+          await queueForLater();
           return;
         }
         setError(payload?.message ?? "L'envoi du compte rendu a échoué.");
@@ -83,7 +83,7 @@ export function LabResultUploader({
       setSuccess("Le compte rendu a été joint à la demande.");
       router.refresh();
     } catch {
-      queueForLater();
+      await queueForLater();
     } finally {
       setPending(false);
     }

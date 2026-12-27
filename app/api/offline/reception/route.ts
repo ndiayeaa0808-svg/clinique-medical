@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { getSessionContext } from "@/lib/auth/session";
 import { runIdempotentOfflineOperation } from "@/lib/offline/idempotency";
 import { isOfflineOperation } from "@/lib/offline/operations";
 import { executeOfflineOperation } from "@/lib/offline/server-execute";
@@ -13,6 +14,18 @@ const MAX_TOTAL_LENGTH = 200000;
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9._:-]{8,100}$/;
 
 export async function POST(request: Request) {
+  const session = await getSessionContext();
+  if (!session) {
+    return NextResponse.json(
+      {
+        ok: false,
+        retryable: true,
+        error: "Session expirée. Reconnectez-vous pour synchroniser les actions en attente.",
+      },
+      { status: 401 },
+    );
+  }
+
   let payload: unknown;
   try {
     payload = await request.json();

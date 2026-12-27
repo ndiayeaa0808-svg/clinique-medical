@@ -1,5 +1,6 @@
 import { isEffectivelyOffline } from "@/lib/offline/connectivity";
 import { decryptJson, encryptJson, type Envelope } from "@/lib/offline/crypto";
+import { setSyncError } from "@/lib/offline/journal";
 import {
   idbClear,
   idbDelete,
@@ -78,6 +79,13 @@ const listeners = new Set<() => void>();
 
 let hydration: Promise<void> | null = null;
 const persistWrites: Promise<unknown>[] = [];
+let storageEpoch = 0;
+
+class StaleStorageOperationError extends Error {
+  constructor() {
+    super("Opération de stockage obsolète.");
+  }
+}
 
 function idbMode(): boolean {
   return isIndexedDbAvailable();
@@ -159,19 +167,34 @@ function encryptionScope(entry: OfflineQueueEntry): string {
 function queuePersist(task: () => Promise<void>): Promise<void> {
   const previous: Promise<unknown> | undefined = persistWrites[persistWrites.length - 1];
   const next = previous ? previous.then(task, task) : task();
-  persistWrites.push(next.catch(() => undefined));
+  const guarded = next.catch((error) => {
+    if (error instanceof StaleStorageOperationError) {
+      return;
+    }
+    console.error("[offline] Écriture de la file locale impossible", error);
+    setSyncError(
+      "Stockage local chiffré indisponible : une action en attente n'a pas pu être sauvegardée sur l'appareil.",
+    );
+  });
+  persistWrites.push(guarded);
   if (persistWrites.length > 50) {
     persistWrites.splice(0, persistWrites.length - 20);
   }
-  return next.catch(() => undefined);
+  return guarded;
 }
 
-async function writeEntryToIdb(entry: OfflineQueueEntry): Promise<void> {
+async function writeEntryToIdb(entry: OfflineQueueEntry, epoch = storageEpoch): Promise<void> {
+  if (epoch !== storageEpoch) {
+    throw new StaleStorageOperationError();
+  }
   const scope = encryptionScope(entry);
   const payload = await encryptJson(scope, {
     label: entry.label,
     entries: entry.entries,
   } satisfies StoredQueuePayload);
+  if (epoch !== storageEpoch) {
+    throw new StaleStorageOperationError();
+  }
   const record: StoredQueueRecord = {
     id: entry.id,
     operation: entry.operation,
@@ -180,28 +203,40 @@ async function writeEntryToIdb(entry: OfflineQueueEntry): Promise<void> {
     lastError: entry.lastError,
     status: entry.status === "syncing" ? "syncing" : "pending",
     nextAttemptAt: entry.nextAttemptAt ?? null,
-    scope: entry.scope ?? null,
+    scope,
     payload,
   };
-  await idbPut(OFFLINE_STORES.queue, record);
+  const saved = await idbPut(OFFLINE_STORES.queue, record);
+  if (!saved) {
+    throw new Error("Écriture IndexedDB de la file impossible.");
+  }
 }
 
-async function migrateLegacyStorage(): Promise<void> {
-  if (!canUseBrowserStorage()) {
+async function migrateLegacyStorage(epoch: number): Promise<void> {
+  if (!canUseBrowserStorage() || epoch !== storageEpoch) {
     return;
   }
   const legacy = readLegacyStorage();
   if (legacy.length > 0) {
-    const existing = await loadIdbRecords();
+    const existing = await loadIdbRecords(epoch);
+    if (epoch !== storageEpoch) {
+      return;
+    }
     const existingIds = new Set(existing.map((entry) => entry.id));
     const scopeKey = getOfflineScopeKey();
     for (const entry of legacy) {
+      if (epoch !== storageEpoch) {
+        return;
+      }
       if (existingIds.has(entry.id)) {
         continue;
       }
       const scoped = { ...entry, scope: entry.scope ?? scopeKey };
-      await writeEntryToIdb(scoped);
+      await writeEntryToIdb(scoped, epoch);
     }
+  }
+  if (epoch !== storageEpoch) {
+    return;
   }
   try {
     window.localStorage.removeItem(LEGACY_STORAGE_KEY);
@@ -210,14 +245,27 @@ async function migrateLegacyStorage(): Promise<void> {
   }
 }
 
-async function loadIdbRecords(): Promise<OfflineQueueEntry[]> {
+async function loadIdbRecords(epoch?: number): Promise<OfflineQueueEntry[]> {
   const records = await idbGetAll<StoredQueueRecord>(OFFLINE_STORES.queue);
+  if (epoch !== undefined && epoch !== storageEpoch) {
+    return [];
+  }
   const entries: OfflineQueueEntry[] = [];
+  const currentScope = getOfflineScopeKey();
   for (const record of records) {
-    const scope = record.scope || getOfflineScopeKey() || "default";
+    if (epoch !== undefined && epoch !== storageEpoch) {
+      return [];
+    }
+    // Une entrée créée avant l'initialisation du périmètre a été chiffrée avec
+    // la clé "default" : il faut la relire avec cette même clé (et non avec le
+    // périmètre courant, ce qui la rendrait illisible puis la supprimerait).
+    const scope = record.scope ?? "default";
     const payload = await decryptJson<StoredQueuePayload>(scope, record.payload);
     if (!payload || !Array.isArray(payload.entries)) {
       // Charge illisible (clé absente après purge) : on retire l'enregistrement.
+      if (epoch !== undefined && epoch !== storageEpoch) {
+        return [];
+      }
       await idbDelete(OFFLINE_STORES.queue, record.id);
       continue;
     }
@@ -232,7 +280,10 @@ async function loadIdbRecords(): Promise<OfflineQueueEntry[]> {
         lastError: record.lastError,
         status: record.status === "syncing" ? "pending" : "pending",
         nextAttemptAt: record.nextAttemptAt,
-        scope: record.scope,
+        scope:
+          record.scope === null || record.scope === "default"
+            ? (currentScope ?? record.scope)
+            : record.scope,
       }),
     );
   }
@@ -252,23 +303,42 @@ export function hydrateOfflineQueue(): Promise<void> {
     hydration = Promise.resolve();
     return hydration;
   }
+  const epoch = storageEpoch;
   hydration = (async () => {
     attachStorageListener();
-    const stored = await loadIdbRecords();
+    const stored = await loadIdbRecords(epoch);
+    if (epoch !== storageEpoch) {
+      return;
+    }
     const storedIds = new Set(stored.map((entry) => entry.id));
     const inMemory = queueEntries.filter((entry) => !storedIds.has(entry.id));
     queueEntries = sortEntries([...stored, ...inMemory]);
     loaded = true;
-    await migrateLegacyStorage();
+    await migrateLegacyStorage(epoch);
+    if (epoch !== storageEpoch) {
+      return;
+    }
     // Les entrées restées "syncing" après une coupure sont rejouables.
     await Promise.all(
       queueEntries
         .filter((entry) => entry.status === "syncing")
-        .map((entry) => queuePersist(() => writeEntryToIdb({ ...entry, status: "pending" }))),
+        .map((entry) =>
+          queuePersist(async () => {
+            if (epoch !== storageEpoch) {
+              return;
+            }
+            await writeEntryToIdb({ ...entry, status: "pending" }, epoch);
+          }),
+        ),
     );
+    if (epoch !== storageEpoch) {
+      return;
+    }
     emit();
   })().catch(() => {
-    loaded = true;
+    if (epoch === storageEpoch) {
+      loaded = true;
+    }
   });
   return hydration;
 }
@@ -348,9 +418,16 @@ function persistEntry(entry: OfflineQueueEntry) {
     writeLegacyStorage(queueEntries);
     return;
   }
+  const epoch = storageEpoch;
   void queuePersist(async () => {
+    if (epoch !== storageEpoch) {
+      return;
+    }
     await hydrateOfflineQueue();
-    await writeEntryToIdb(entry);
+    if (epoch !== storageEpoch) {
+      return;
+    }
+    await writeEntryToIdb(entry, epoch);
   });
 }
 
@@ -359,9 +436,22 @@ function persistRemoval(id: string) {
     writeLegacyStorage(queueEntries);
     return;
   }
+  const epoch = storageEpoch;
   void queuePersist(async () => {
+    if (epoch !== storageEpoch) {
+      return;
+    }
     await hydrateOfflineQueue();
-    await idbDelete(OFFLINE_STORES.queue, id);
+    if (epoch !== storageEpoch) {
+      return;
+    }
+    const removed = await idbDelete(OFFLINE_STORES.queue, id);
+    if (epoch !== storageEpoch) {
+      return;
+    }
+    if (!removed) {
+      throw new Error("Suppression IndexedDB de l'action impossible.");
+    }
   });
 }
 
@@ -370,11 +460,27 @@ function persistAll() {
     writeLegacyStorage(queueEntries);
     return;
   }
+  const epoch = storageEpoch;
   void queuePersist(async () => {
+    if (epoch !== storageEpoch) {
+      return;
+    }
     await hydrateOfflineQueue();
-    await idbClear(OFFLINE_STORES.queue);
+    if (epoch !== storageEpoch) {
+      return;
+    }
+    const cleared = await idbClear(OFFLINE_STORES.queue);
+    if (epoch !== storageEpoch) {
+      return;
+    }
+    if (!cleared) {
+      throw new Error("Nettoyage IndexedDB de la file impossible.");
+    }
     for (const entry of queueEntries) {
-      await writeEntryToIdb(entry);
+      if (epoch !== storageEpoch) {
+        return;
+      }
+      await writeEntryToIdb(entry, epoch);
     }
   });
 }
@@ -469,6 +575,8 @@ export function clearOfflineQueue() {
   if (!canUseBrowserStorage()) {
     return;
   }
+  storageEpoch += 1;
+  hydration = null;
   queueEntries = [];
   loaded = true;
   emit();
@@ -514,14 +622,30 @@ async function sendEntry(entry: OfflineQueueEntry): Promise<OfflineSyncResult> {
     });
 
     if (!response.ok) {
+      // 401 = session expirée : l'action doit rester en attente et sera
+      // rejouée après reconnexion, contrairement à un refus métier (400/403).
       const retryable =
-        response.status === 408 || response.status === 429 || response.status >= 500;
+        response.status === 401 ||
+        response.status === 408 ||
+        response.status === 429 ||
+        response.status >= 500;
+      let serverError: string | null = null;
+      try {
+        const body = (await response.json()) as { error?: unknown } | null;
+        if (body && typeof body.error === "string") {
+          serverError = body.error;
+        }
+      } catch {
+        serverError = null;
+      }
       return {
         ok: false,
         retryable,
-        error: retryable
-          ? `Serveur momentanément indisponible (${response.status}).`
-          : `Enregistrement refusé (${response.status}).`,
+        error:
+          serverError ??
+          (retryable
+            ? `Serveur momentanément indisponible (${response.status}).`
+            : `Enregistrement refusé (${response.status}).`),
       };
     }
 
@@ -551,6 +675,7 @@ async function performFlush(force: boolean): Promise<OfflineSyncSummary> {
     errors: [],
     results,
   };
+  const epoch = storageEpoch;
 
   if (!canUseBrowserStorage() || isEffectivelyOffline()) {
     summary.pending = loadOfflineQueue().length;
@@ -559,13 +684,25 @@ async function performFlush(force: boolean): Promise<OfflineSyncSummary> {
 
   if (idbMode()) {
     await hydrateOfflineQueue();
+    if (epoch !== storageEpoch) {
+      summary.pending = loadOfflineQueue().length;
+      return summary;
+    }
     await Promise.all(persistWrites);
+    if (epoch !== storageEpoch) {
+      summary.pending = loadOfflineQueue().length;
+      return summary;
+    }
   }
 
   const now = Date.now();
   const pending = loadOfflineQueue().sort((a, b) => a.createdAt - b.createdAt);
 
   for (const entry of pending) {
+    if (epoch !== storageEpoch) {
+      summary.pending = loadOfflineQueue().length;
+      return summary;
+    }
     if (!isEntryEligibleForScope(entry)) {
       continue;
     }
@@ -575,6 +712,10 @@ async function performFlush(force: boolean): Promise<OfflineSyncSummary> {
 
     updateOfflineQueueEntry(entry.id, { status: "syncing" });
     const result = await sendEntry(entry);
+    if (epoch !== storageEpoch) {
+      summary.pending = loadOfflineQueue().length;
+      return summary;
+    }
     results[entry.id] = result;
 
     if (result.ok || result.retryable === false) {
@@ -645,20 +786,22 @@ export function getOfflineQueueOperationLabel(entry: OfflineQueueEntry): string 
 }
 
 export async function wipeOfflineQueueStorage(): Promise<void> {
+  storageEpoch += 1;
+  hydration = null;
   queueEntries = [];
   loaded = true;
   emit();
-  if (!idbMode()) {
-    if (typeof window !== "undefined") {
-      try {
-        window.localStorage.removeItem(LEGACY_STORAGE_KEY);
-      } catch {
-        // ignore
-      }
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.removeItem(LEGACY_STORAGE_KEY);
+    } catch {
+      // ignore
     }
+  }
+  if (!idbMode()) {
     return;
   }
-  await queuePersist(async () => {
+  if (typeof indexedDB !== "undefined") {
     await idbClear(OFFLINE_STORES.queue);
-  });
+  }
 }
