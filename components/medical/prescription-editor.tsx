@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useRef, useState } from "react";
 import { Plus, Save, Send, Trash2 } from "lucide-react";
 import { useFormStatus } from "react-dom";
 
+import { DraftConflictPanel } from "@/components/medical/conflict-panel";
 import { OfflineForm } from "@/components/shared/offline-form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,6 +15,16 @@ import {
   issuePrescriptionFormAction,
   savePrescriptionDraftFormAction,
 } from "@/lib/actions/prescriptions";
+import { useIsClient } from "@/lib/client/use-is-client";
+import {
+  clearDraftSnapshot,
+  readDraftSnapshot,
+  saveDraftSnapshot,
+  type StoredDraftSnapshot,
+} from "@/lib/medical/draft-snapshot";
+import type { VersionConflict } from "@/lib/medical/versioning";
+import { isOfflineOperation, type OfflineOperation } from "@/lib/offline/operations";
+import { discardBlockedOfflineEntries } from "@/lib/offline/queue";
 import type { MedicationCatalogRow } from "@/types/database";
 
 export type PrescriptionItemDraft = {
@@ -42,6 +54,82 @@ function emptyItem(): PrescriptionItemDraft {
     instructions: "",
   };
 }
+
+type LocalPrescriptionDraft = {
+  generalInstructions: string;
+  items: PrescriptionItemDraft[];
+};
+
+function stringValue(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function parseLocalDraft(snapshot: StoredDraftSnapshot | null): LocalPrescriptionDraft | null {
+  if (!snapshot) {
+    return null;
+  }
+  const payloadEntry = snapshot.entries.find(([key]) => key === "payload");
+  if (!payloadEntry) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(payloadEntry[1]) as {
+      generalInstructions?: unknown;
+      items?: unknown;
+    };
+    const items = Array.isArray(parsed.items)
+      ? parsed.items.map((raw) => {
+          const item = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+          return {
+            catalogMedicationId: stringValue(item.catalogMedicationId),
+            medicationName: stringValue(item.medicationName),
+            presentation: stringValue(item.presentation),
+            dosage: stringValue(item.dosage),
+            form: stringValue(item.form),
+            route: stringValue(item.route),
+            frequency: stringValue(item.frequency),
+            duration: stringValue(item.duration),
+            quantity: stringValue(item.quantity),
+            instructions: stringValue(item.instructions),
+          };
+        })
+      : [];
+    return {
+      generalInstructions: stringValue(parsed.generalInstructions),
+      items: items.length > 0 ? items : [emptyItem()],
+    };
+  } catch {
+    return null;
+  }
+}
+
+function summarizeItems(items: PrescriptionItemDraft[]): string {
+  return items
+    .filter((item) =>
+      Object.values(item).some((value) => typeof value === "string" && value.trim() !== ""),
+    )
+    .map((item, index) => {
+      const details = [
+        item.presentation,
+        item.dosage,
+        item.frequency,
+        item.duration,
+        item.quantity ? `Qté : ${item.quantity}` : "",
+        item.form,
+        item.route,
+        item.instructions,
+      ].filter(Boolean);
+      return `${index + 1}. ${item.medicationName || "(médicament non renseigné)"}${
+        details.length > 0 ? ` — ${details.join(" · ")}` : ""
+      }`;
+    })
+    .join("\n");
+}
+
+const PRESCRIPTION_CONFLICT_OPERATIONS: OfflineOperation[] = [
+  "save_prescription_draft",
+  "issue_prescription",
+];
 
 function SubmitButtons({ canIssue }: { canIssue: boolean }) {
   const { pending } = useFormStatus();
@@ -79,6 +167,8 @@ export function PrescriptionEditor({
   initialItems,
   catalog,
   redirectTo,
+  version,
+  conflict,
 }: {
   consultationId: string;
   prescriptionId?: string | null;
@@ -86,13 +176,87 @@ export function PrescriptionEditor({
   initialItems?: PrescriptionItemDraft[];
   catalog: MedicationCatalogRow[];
   redirectTo: string;
+  version?: number | null;
+  conflict?: VersionConflict | null;
 }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const resubmitRef = useRef<HTMLButtonElement>(null);
+  const serverItems =
+    initialItems && initialItems.length > 0 ? initialItems : [emptyItem()];
   const [generalInstructions, setGeneralInstructions] = useState(
     initialGeneralInstructions ?? "",
   );
-  const [items, setItems] = useState<PrescriptionItemDraft[]>(
-    initialItems && initialItems.length > 0 ? initialItems : [emptyItem()],
-  );
+  const [items, setItems] = useState<PrescriptionItemDraft[]>(serverItems);
+  const [currentVersion, setCurrentVersion] = useState<number | null>(version ?? null);
+  const [resubmitting, setResubmitting] = useState(false);
+  const isClient = useIsClient();
+
+  const relevantConflict =
+    conflict &&
+    prescriptionId &&
+    conflict.entity === "prescription" &&
+    conflict.id === prescriptionId &&
+    (conflict.operation === undefined ||
+      PRESCRIPTION_CONFLICT_OPERATIONS.includes(conflict.operation as OfflineOperation))
+      ? conflict
+      : null;
+  const snapshot: StoredDraftSnapshot | null =
+    isClient && relevantConflict && prescriptionId
+      ? readDraftSnapshot("prescription", prescriptionId)
+      : null;
+
+  const localDraft = parseLocalDraft(snapshot);
+  const serverVersion = version ?? relevantConflict?.currentVersion ?? null;
+
+  function handleBeforeSubmit(formData: FormData, chosenOperation: OfflineOperation) {
+    if (!prescriptionId) {
+      return;
+    }
+    const entries: [string, string][] = [];
+    formData.forEach((value, key) => {
+      if (typeof value === "string") {
+        entries.push([key, value]);
+      }
+    });
+    saveDraftSnapshot("prescription", prescriptionId, chosenOperation, entries);
+  }
+
+  function handleKeepMine() {
+    if (!localDraft || !prescriptionId || serverVersion === null || resubmitting) {
+      return;
+    }
+    setResubmitting(true);
+    discardBlockedOfflineEntries({
+      operations: PRESCRIPTION_CONFLICT_OPERATIONS,
+      recordId: prescriptionId,
+    });
+    setGeneralInstructions(localDraft.generalInstructions);
+    setItems(localDraft.items);
+    setCurrentVersion(serverVersion);
+    window.setTimeout(() => {
+      resubmitRef.current?.click();
+      setResubmitting(false);
+    }, 120);
+  }
+
+  function handleUseServer() {
+    if (!prescriptionId) {
+      return;
+    }
+    discardBlockedOfflineEntries({
+      operations: PRESCRIPTION_CONFLICT_OPERATIONS,
+      recordId: prescriptionId,
+    });
+    clearDraftSnapshot("prescription", prescriptionId);
+    setGeneralInstructions(initialGeneralInstructions ?? "");
+    setItems(serverItems);
+    setCurrentVersion(serverVersion);
+    const target = new URL(window.location.href);
+    target.search = "";
+    router.replace(`${pathname}${target.search}`);
+    router.refresh();
+  }
 
   function updateItem(index: number, patch: Partial<PrescriptionItemDraft>) {
     setItems((current) =>
@@ -133,14 +297,64 @@ export function PrescriptionEditor({
   const payload = JSON.stringify({
     prescriptionId: prescriptionId ?? "",
     consultationId,
+    ...(currentVersion !== null ? { expectedVersion: currentVersion } : {}),
     generalInstructions,
     items,
   });
 
   return (
-      <OfflineForm operation="issue_prescription" className="grid gap-4">
+    <OfflineForm
+      operation="issue_prescription"
+      className="grid gap-4"
+      onBeforeSubmit={handleBeforeSubmit}
+    >
       <input type="hidden" name="payload" value={payload} />
       <input type="hidden" name="redirectTo" value={redirectTo} />
+      {currentVersion !== null ? (
+        <input type="hidden" name="expectedVersion" value={String(currentVersion)} />
+      ) : null}
+
+      {relevantConflict ? (
+        <DraftConflictPanel
+          entityLabel="ordonnance"
+          message={relevantConflict.message}
+          localVersion={relevantConflict.expectedVersion}
+          serverVersion={serverVersion ?? relevantConflict.currentVersion}
+          fields={[
+            {
+              key: "generalInstructions",
+              label: "Instructions générales",
+              local: localDraft?.generalInstructions ?? "",
+              server: initialGeneralInstructions ?? "",
+            },
+            {
+              key: "items",
+              label: "Médicaments",
+              local: localDraft ? summarizeItems(localDraft.items) : "",
+              server: summarizeItems(serverItems),
+            },
+          ]}
+          actions={
+            <>
+              <Button
+                type="button"
+                onClick={handleKeepMine}
+                disabled={!localDraft || serverVersion === null || resubmitting}
+                title={
+                  localDraft
+                    ? undefined
+                    : "Aucune saisie locale disponible dans cet onglet : utilisez la version serveur."
+                }
+              >
+                {resubmitting ? "Nouvelle tentative…" : "Conserver ma saisie"}
+              </Button>
+              <Button type="button" variant="outline" onClick={handleUseServer}>
+                Utiliser la version serveur
+              </Button>
+            </>
+          }
+        />
+      ) : null}
 
       <div className="grid gap-1">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -334,7 +548,23 @@ export function PrescriptionEditor({
         le dosage, la fréquence et la durée.
       </p>
 
-        <SubmitButtons canIssue />
-      </OfflineForm>
+      <SubmitButtons canIssue />
+
+      {relevantConflict ? (
+        <button
+          ref={resubmitRef}
+          type="button"
+          data-offline-op={
+            snapshot && isOfflineOperation(snapshot.operation)
+              ? snapshot.operation
+              : "issue_prescription"
+          }
+          data-offline-label="Ordonnance (ma version)"
+          className="hidden"
+          aria-hidden="true"
+          tabIndex={-1}
+        />
+      ) : null}
+    </OfflineForm>
   );
 }

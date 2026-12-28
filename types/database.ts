@@ -426,6 +426,7 @@ export type MedicalConsultationRow = {
   status: ConsultationStatus;
   finalized_at: string | null;
   finalized_by: string | null;
+  version: number;
   created_at: string;
   updated_at: string;
 };
@@ -490,8 +491,21 @@ export type PrescriptionRow = {
   cancelled_at: string | null;
   cancelled_by: string | null;
   cancel_reason: string | null;
+  version: number;
   created_at: string;
   updated_at: string;
+};
+
+export type MedicalDraftHistoryRow = {
+  id: string;
+  clinic_id: string;
+  entity_type: "consultation" | "prescription";
+  entity_id: string;
+  version: number;
+  change_kind: "created" | "updated";
+  changed_by: string | null;
+  changed_at: string;
+  snapshot: Json;
 };
 
 export type PrescriptionItemRow = {
@@ -1241,6 +1255,7 @@ export type Database = {
           status?: ConsultationStatus;
           finalized_at?: string | null;
           finalized_by?: string | null;
+          version?: number;
           created_at?: string;
           updated_at?: string;
         },
@@ -1258,6 +1273,21 @@ export type Database = {
           created_at?: string;
         },
         Partial<Omit<ConsultationAmendmentRow, "id" | "created_at">>
+      >;
+      medical_draft_history: Table<
+        MedicalDraftHistoryRow,
+        {
+          id?: string;
+          clinic_id: string;
+          entity_type: "consultation" | "prescription";
+          entity_id: string;
+          version: number;
+          change_kind: "created" | "updated";
+          changed_by?: string | null;
+          changed_at?: string;
+          snapshot: Json;
+        },
+        Partial<Omit<MedicalDraftHistoryRow, "id" | "changed_at">>
       >;
       medical_notes: Table<
         MedicalNoteRow,
@@ -1320,6 +1350,7 @@ export type Database = {
           cancelled_at?: string | null;
           cancelled_by?: string | null;
           cancel_reason?: string | null;
+          version?: number;
           created_at?: string;
           updated_at?: string;
         },
@@ -1927,15 +1958,16 @@ export type Database = {
           p_treatment_plan: string;
           p_recommendations: string;
           p_follow_up_date: string | null;
+          p_expected_version: number;
         };
         Returns: MedicalConsultationRow;
       };
       finalize_consultation: {
-        Args: { p_consultation_id: string };
+        Args: { p_consultation_id: string; p_expected_version: number };
         Returns: MedicalConsultationRow;
       };
       amend_consultation: {
-        Args: { p_consultation_id: string; p_reason: string };
+        Args: { p_consultation_id: string; p_reason: string; p_expected_version: number };
         Returns: MedicalConsultationRow;
       };
       create_prescription: {
@@ -1948,11 +1980,12 @@ export type Database = {
           p_consultation_id: string;
           p_items: Json;
           p_general_instructions?: string | null;
+          p_expected_version?: number | null;
         };
         Returns: PrescriptionRow;
       };
       issue_prescription: {
-        Args: { p_prescription_id: string };
+        Args: { p_prescription_id: string; p_expected_version: number };
         Returns: PrescriptionRow;
       };
       cancel_prescription: {

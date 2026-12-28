@@ -15,6 +15,7 @@ describe("saveConsultationSchema", () => {
   it("accepte un compte rendu minimal", () => {
     const result = saveConsultationSchema.safeParse({
       consultationId: uuid,
+      expectedVersion: "3",
       chiefComplaint: "Fièvre",
       symptoms: "",
       observations: "",
@@ -39,23 +40,50 @@ describe("saveConsultationSchema", () => {
   it("rejette une date de suivi mal formée", () => {
     const result = saveConsultationSchema.safeParse({
       consultationId: uuid,
+      expectedVersion: 1,
       followUpDate: "2026/01/01",
     });
     expect(result.success).toBe(false);
+  });
+
+  it("exige la version attendue du brouillon", () => {
+    for (const expectedVersion of [undefined, "", 0, -1, "abc", 1.5]) {
+      expect(
+        saveConsultationSchema.safeParse({
+          consultationId: uuid,
+          expectedVersion,
+          chiefComplaint: "Fièvre",
+        }).success,
+      ).toBe(false);
+    }
   });
 });
 
 describe("amendConsultationSchema", () => {
   it("exige un motif suffisamment explicite", () => {
     expect(
-      amendConsultationSchema.safeParse({ consultationId: uuid, reason: "ok" }).success,
+      amendConsultationSchema.safeParse({
+        consultationId: uuid,
+        expectedVersion: 2,
+        reason: "ok",
+      }).success,
     ).toBe(false);
+    expect(
+      amendConsultationSchema.safeParse({
+        consultationId: uuid,
+        expectedVersion: "2",
+        reason: "Correction du dosage",
+      }).success,
+    ).toBe(true);
+  });
+
+  it("exige la version attendue pour amender", () => {
     expect(
       amendConsultationSchema.safeParse({
         consultationId: uuid,
         reason: "Correction du dosage",
       }).success,
-    ).toBe(true);
+    ).toBe(false);
   });
 });
 
@@ -117,6 +145,25 @@ describe("blockedSlotSchema", () => {
 describe("prescriptionSchema", () => {
   it("exige au moins un médicament", () => {
     expect(prescriptionSchema.safeParse({ consultationId: uuid, items: [] }).success).toBe(false);
+  });
+
+  it("accepte une version de brouillon optionnelle mais la valide si fournie", () => {
+    const base = {
+      prescriptionId: uuid,
+      consultationId: uuid,
+      items: [
+        {
+          medicationName: "Paracétamol",
+          dosage: "500 mg",
+          frequency: "3 fois par jour",
+          duration: "5 jours",
+          instructions: "",
+        },
+      ],
+    };
+    expect(prescriptionSchema.safeParse({ ...base, expectedVersion: "" }).success).toBe(true);
+    expect(prescriptionSchema.safeParse({ ...base, expectedVersion: "4" }).success).toBe(true);
+    expect(prescriptionSchema.safeParse({ ...base, expectedVersion: 0 }).success).toBe(false);
   });
 
   it("accepte une ligne complète", () => {

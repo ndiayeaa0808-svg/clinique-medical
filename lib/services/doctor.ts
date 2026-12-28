@@ -19,6 +19,7 @@ import type {
   LabRequestHistoryRow,
   LabRequestRow,
   MedicalConsultationRow,
+  MedicalDraftHistoryRow,
   MedicalNoteRow,
   PatientMedicalRecordRow,
   PatientRow,
@@ -621,6 +622,22 @@ export async function getDoctorLabRequests(
     ...row,
     patient: patientById.get(row.patient_id) ?? null,
   }));
+}
+
+export async function getMedicalDraftHistory(
+  entityType: "consultation" | "prescription",
+  entityId: string,
+  limit = 10,
+): Promise<MedicalDraftHistoryRow[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("medical_draft_history")
+    .select("*")
+    .eq("entity_type", entityType)
+    .eq("entity_id", entityId)
+    .order("version", { ascending: false })
+    .limit(limit);
+  return data ?? [];
 }
 
 export async function getPrescriptionDetail(

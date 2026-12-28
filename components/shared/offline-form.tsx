@@ -35,6 +35,12 @@ type OfflineFormProps = Omit<FormHTMLAttributes<HTMLFormElement>, "action" | "on
   children: ReactNode;
   onQueued?: () => void;
   /**
+   * Appelé avant la mise en file (synchronisation ou hors ligne) avec les
+   * données du formulaire. Permet de mémoriser un brouillon local pour la
+   * résolution des conflits de version.
+   */
+  onBeforeSubmit?: (formData: FormData, operation: OfflineOperation) => void;
+  /**
    * Construit le brouillon d'un ticket provisoire lorsqu'une action est mise en
    * file hors ligne (ou en attente de synchronisation), afin de l'imprimer tout de suite.
    */
@@ -67,6 +73,7 @@ export function OfflineForm({
   label,
   children,
   onQueued,
+  onBeforeSubmit,
   buildOfflineTicket,
   onOfflineTicket,
   buildOfflineReceipt,
@@ -117,6 +124,11 @@ export function OfflineForm({
     chosenLabel?: string,
   ) {
     const resolvedLabel = chosenLabel ?? label ?? OFFLINE_OPERATION_LABELS[chosenOperation];
+    try {
+      onBeforeSubmit?.(formData, chosenOperation);
+    } catch (error) {
+      console.error("Brouillon local non mémorisé", error);
+    }
     const entry = enqueueOfflineReceptionAction({
       operation: chosenOperation,
       entries: formDataToEntries(formData),

@@ -19,10 +19,16 @@ import {
   PRESCRIPTION_STATUS_CLASS,
   PRESCRIPTION_STATUS_LABEL,
 } from "@/lib/consultations/status";
-import { getCurrentDoctor, getPrescriptionDetail } from "@/lib/services/doctor";
+import {
+  getCurrentDoctor,
+  getMedicalDraftHistory,
+  getPrescriptionDetail,
+} from "@/lib/services/doctor";
 import { getActiveMedicationCatalog } from "@/lib/services/medical-catalog";
 import { getClinicSettings } from "@/lib/services/public";
+import { readConflictFromSearch } from "@/lib/medical/versioning";
 import { cn } from "@/lib/utils";
+import { formatDate } from "@/lib/utils/format";
 
 export const metadata: Metadata = {
   title: "Ordonnance",
@@ -34,6 +40,12 @@ type SearchParams = {
   emise?: string;
   annulee?: string;
   imprimer?: string;
+  conflit?: string;
+  entite?: string;
+  id?: string;
+  versionAttendue?: string;
+  versionServeur?: string;
+  action?: string;
 };
 
 export default async function PrescriptionPage({
@@ -46,11 +58,12 @@ export default async function PrescriptionPage({
   const session = await requirePermission("prescriptions.view");
   const { id } = await params;
   const query = await searchParams;
-  const [detail, clinic, doctor, catalog] = await Promise.all([
+  const [detail, clinic, doctor, catalog, draftHistory] = await Promise.all([
     getPrescriptionDetail(id),
     getClinicSettings(),
     getCurrentDoctor(),
     getActiveMedicationCatalog(),
+    getMedicalDraftHistory("prescription", id, 8),
   ]);
 
   if (!detail) {
@@ -66,6 +79,7 @@ export default async function PrescriptionPage({
     session.permissions.includes("prescriptions.create") && (isPrescriber || canOverride);
   const isDraft = prescription.status === "draft";
   const redirectTo = `/medecin/ordonnances/${prescription.id}`;
+  const conflict = readConflictFromSearch(query);
 
   const initialItems: PrescriptionItemDraft[] = items.map((item) => ({
     catalogMedicationId: item.catalog_medication_id ?? "",
@@ -134,7 +148,7 @@ export default async function PrescriptionPage({
         </div>
       </div>
 
-      {query.erreur ? <FormAlert variant="error" message={query.erreur} /> : null}
+      {query.erreur && !conflict ? <FormAlert variant="error" message={query.erreur} /> : null}
       {query.brouillon ? (
         <FormAlert variant="success" message="Le brouillon de l'ordonnance a été enregistré." />
       ) : null}
@@ -167,6 +181,8 @@ export default async function PrescriptionPage({
                 initialGeneralInstructions={prescription.general_instructions}
                 catalog={catalog}
                 redirectTo={redirectTo}
+                version={prescription.version}
+                conflict={conflict}
               />
             ) : (
               <p className="text-muted-foreground text-sm">
@@ -226,6 +242,33 @@ export default async function PrescriptionPage({
           ) : null}
         </>
       )}
+
+      {draftHistory.length > 0 ? (
+        <Card className="print:hidden">
+          <CardHeader>
+            <CardTitle className="text-base">Historique des versions</CardTitle>
+            <CardDescription>
+              Chaque modification du brouillon conserve la version précédente sur le serveur.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul className="grid gap-2 text-sm">
+              {draftHistory.map((entry) => (
+                <li
+                  key={entry.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-xs"
+                >
+                  <span className="font-medium">
+                    Version {entry.version} ·{" "}
+                    {entry.change_kind === "created" ? "créée" : "remplacée"}
+                  </span>
+                  <span className="text-muted-foreground">{formatDate(entry.changed_at)}</span>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      ) : null}
     </div>
   );
 }

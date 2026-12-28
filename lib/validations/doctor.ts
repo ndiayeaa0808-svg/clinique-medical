@@ -14,8 +14,29 @@ const optionalText = (max: number, message: string) =>
     .optional()
     .or(z.literal(""));
 
+const requiredVersion = z.preprocess(
+  (value) => (typeof value === "string" && value.trim() !== "" ? Number(value) : value),
+  z
+    .number({ message: "Version de la consultation manquante. Rechargez la page." })
+    .int("Version invalide")
+    .min(1, "Version de la consultation manquante. Rechargez la page."),
+);
+
+const optionalVersion = z.preprocess(
+  (value) =>
+    typeof value === "string"
+      ? value.trim() === ""
+        ? undefined
+        : Number(value)
+      : value === null
+        ? undefined
+        : value,
+  z.number().int("Version invalide").min(1, "Version invalide").optional(),
+);
+
 export const saveConsultationSchema = z.object({
   consultationId: uuidField,
+  expectedVersion: requiredVersion,
   chiefComplaint: optionalText(2000, "Motif trop long"),
   symptoms: optionalText(4000, "Symptômes trop longs"),
   observations: optionalText(8000, "Observations trop longues"),
@@ -36,6 +57,7 @@ export const saveConsultationSchema = z.object({
 
 export const amendConsultationSchema = z.object({
   consultationId: uuidField,
+  expectedVersion: requiredVersion,
   reason: z
     .string()
     .trim()
@@ -83,6 +105,7 @@ export const prescriptionItemSchema = z.object({
 export const prescriptionSchema = z.object({
   prescriptionId: uuidField.optional().or(z.literal("")),
   consultationId: uuidField,
+  expectedVersion: optionalVersion,
   generalInstructions: optionalText(4000, "Instructions générales trop longues"),
   items: z
     .array(prescriptionItemSchema)

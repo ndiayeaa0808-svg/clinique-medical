@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  discardBlockedOfflineEntries,
   enqueueOfflineReceptionAction,
   flushOfflineQueue,
   flushOfflineQueueEntry,
+  getBlockedOfflineQueueEntries,
   getPendingOfflineQueueCount,
+  loadOfflineQueue,
   refreshOfflineQueueFromStorage,
 } from "@/lib/offline/queue";
 
@@ -18,6 +21,7 @@ function setOnline(value: boolean) {
 type MockFetchResponse = {
   ok: boolean;
   status: number;
+  headers?: { get: (name: string) => string | null };
   json: () => Promise<unknown>;
 };
 type MockFetch = (
@@ -266,5 +270,86 @@ describe("file hors connexion de la réception", () => {
     expect(getPendingOfflineQueueCount()).toBe(1);
     refreshOfflineQueueFromStorage();
     expect(getPendingOfflineQueueCount()).toBe(1);
+  });
+
+  it("met une action en conflit de version en statut bloqué sans la supprimer ni la rejouer", async () => {
+    setOnline(false);
+    const blocked = enqueueOfflineReceptionAction({
+      operation: "save_consultation",
+      entries: [
+        ["consultationId", "c1"],
+        ["expectedVersion", "2"],
+      ],
+    });
+    const other = enqueueOfflineReceptionAction({
+      operation: "save_consultation",
+      entries: [
+        ["consultationId", "c2"],
+        ["expectedVersion", "1"],
+      ],
+    });
+    setOnline(true);
+    const fetchMock = mockFetchResponse(200, {
+      ok: false,
+      retryable: false,
+      blocked: true,
+      error: "Conflit de version : une modification plus récente existe.",
+      redirectTo:
+        "/medecin/consultations/c1?conflit=1&entite=consultation&id=c1&versionAttendue=2&versionServeur=3&action=save_consultation",
+    });
+
+    const first = await flushOfflineQueueEntry(blocked.id);
+    expect(first.ok).toBe(false);
+    expect(first.blocked).toBe(true);
+    expect(first.retryable).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(getPendingOfflineQueueCount()).toBe(2);
+    expect(getBlockedOfflineQueueEntries().map((entry) => entry.id).sort()).toEqual(
+      [blocked.id, other.id].sort(),
+    );
+
+    refreshOfflineQueueFromStorage();
+    expect(getBlockedOfflineQueueEntries()).toHaveLength(2);
+    expect(getBlockedOfflineQueueEntries().every((entry) => entry.status === "blocked")).toBe(true);
+
+    // Un balayage ultérieur ne rejoue jamais les actions bloquées.
+    await flushOfflineQueue({ force: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // La résolution ne retire que le conflit de la fiche concernée.
+    expect(
+      discardBlockedOfflineEntries({
+        operations: ["save_consultation"],
+        recordId: "c1",
+      }),
+    ).toBe(1);
+    expect(loadOfflineQueue().map((entry) => entry.id)).toEqual([other.id]);
+  });
+
+  it("respecte Retry-After lors d'une réponse HTTP 429", async () => {
+    setOnline(false);
+    const entry = enqueueOfflineReceptionAction({
+      operation: "quick_pay",
+      entries: [["patientId", "patient-retry"]],
+    });
+    setOnline(true);
+    const fetchMock = vi.fn<MockFetch>(async () => ({
+      ok: false,
+      status: 429,
+      headers: { get: (name: string) => (name.toLowerCase() === "retry-after" ? "120" : null) },
+      json: async () => ({ error: "Trop de requêtes" }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const before = Date.now();
+    const result = await flushOfflineQueueEntry(entry.id);
+    expect(result.ok).toBe(false);
+    expect(result.retryable).toBe(true);
+    const stored = loadOfflineQueue().find((candidate) => candidate.id === entry.id);
+    expect(stored?.nextAttemptAt).toBeGreaterThanOrEqual(before + 119_000);
+    expect(getPendingOfflineQueueCount()).toBe(1);
+
+    await flushOfflineQueue();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

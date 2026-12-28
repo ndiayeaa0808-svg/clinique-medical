@@ -162,7 +162,13 @@ const OPERATION_HANDLERS: Record<OfflineOperation, FormAction> = {
 
 export type OfflineOperationResult =
   | { ok: true; redirectTo?: string }
-  | { ok: false; retryable: boolean; error: string; redirectTo?: string };
+  | {
+      ok: false;
+      retryable: boolean;
+      error: string;
+      redirectTo?: string;
+      blocked?: boolean;
+    };
 
 const TRANSIENT_ERROR_PATTERN =
   /(fetch failed|failed to fetch|networkerror|econnrefused|econnreset|etimedout|eai_again|enotfound|socket hang up|temporarily unavailable|service unavailable|too many requests|trop de requêtes|timeout)/i;
@@ -214,6 +220,17 @@ export async function executeOfflineOperation(
     if (redirectTo) {
       const target = new URL(redirectTo, "http://localhost");
       const message = target.searchParams.get("erreur");
+      if (target.searchParams.get("conflit") === "1") {
+        // Conflit de version : l'action est conservée de côté pour résolution
+        // explicite. Elle n'est ni rejouée automatiquement ni supprimée.
+        return {
+          ok: false,
+          retryable: false,
+          blocked: true,
+          error: message ?? "Conflit de version : une modification plus récente existe.",
+          redirectTo,
+        };
+      }
       if (message) {
         return { ok: false, retryable: isTransientError(message), error: message, redirectTo };
       }

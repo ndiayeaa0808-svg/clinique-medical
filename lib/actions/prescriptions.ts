@@ -5,6 +5,11 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { getSessionContext } from "@/lib/auth/session";
+import {
+  buildConflictSearchParams,
+  extractVersionConflict,
+  parseExpectedVersion,
+} from "@/lib/medical/versioning";
 import { createClient } from "@/lib/supabase/server";
 import {
   cancelPrescriptionSchema,
@@ -31,6 +36,27 @@ function redirectWithSuccess(path: string, key: string): never {
   const target = new URL(path, "http://localhost");
   target.searchParams.set(key, "1");
   redirect(`${target.pathname}${target.search}`);
+}
+
+function handlePrescriptionRpcError(
+  error: { code?: string | null; message?: string; details?: string | null } | null,
+  path: string,
+  fallback: { id: string; expectedVersion: number; operation?: string },
+): never {
+  const conflict = extractVersionConflict(error, {
+    entity: "prescription",
+    id: fallback.id,
+    expectedVersion: fallback.expectedVersion,
+    operation: fallback.operation,
+  });
+  if (conflict) {
+    const target = new URL(path, "http://localhost");
+    for (const [key, value] of buildConflictSearchParams(conflict)) {
+      target.searchParams.set(key, value);
+    }
+    redirect(`${target.pathname}${target.search}`);
+  }
+  redirectWithError(path, error?.message ?? "Enregistrement impossible.");
 }
 
 function safeMedicalPath(value: string, fallback: string): string {
@@ -99,15 +125,30 @@ async function savePrescriptionDraft(
   input: z.infer<typeof prescriptionSchema>,
 ) {
   await requirePermissionOrError("prescriptions.create", redirectTo);
+  if (input.prescriptionId && !input.expectedVersion) {
+    redirectWithError(redirectTo, "Version de l'ordonnance manquante. Rechargez la page.");
+  }
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("save_prescription_draft", {
     p_prescription_id: input.prescriptionId ? input.prescriptionId : null,
     p_consultation_id: input.consultationId,
     p_general_instructions: input.generalInstructions ? input.generalInstructions : null,
     p_items: toPrescriptionItemPayload(input.items),
+    p_expected_version: input.expectedVersion ?? null,
   });
 
   if (error || !data) {
+    if (error && input.prescriptionId && input.expectedVersion) {
+      handlePrescriptionRpcError(
+        error,
+        `/medecin/ordonnances/${input.prescriptionId}`,
+        {
+          id: input.prescriptionId,
+          expectedVersion: input.expectedVersion,
+          operation: "save_prescription_draft",
+        },
+      );
+    }
     redirectWithError(redirectTo, error?.message ?? "Impossible d'enregistrer le brouillon.");
   }
   return data;
@@ -152,6 +193,7 @@ export async function issuePrescriptionFormAction(formData: FormData): Promise<v
   );
 
   let targetId = prescriptionIdField;
+  let expectedVersion = parseExpectedVersion(read(formData, "expectedVersion"));
 
   if (payload) {
     const parsed = prescriptionSchema.safeParse(payload);
@@ -160,20 +202,33 @@ export async function issuePrescriptionFormAction(formData: FormData): Promise<v
     }
     const saved = await savePrescriptionDraft(redirectTo, parsed.data);
     targetId = saved.id;
+    expectedVersion = saved.version;
   }
 
   if (!targetId) {
     redirectWithError(redirectTo, "Ordonnance introuvable.");
   }
 
+  if (!expectedVersion) {
+    redirectWithError(
+      `/medecin/ordonnances/${targetId}`,
+      "Version de l'ordonnance manquante. Rechargez la page.",
+    );
+  }
+
   await requirePermissionOrError("prescriptions.create", redirectTo);
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("issue_prescription", {
     p_prescription_id: targetId,
+    p_expected_version: expectedVersion,
   });
 
   if (error || !data) {
-    redirectWithError(redirectTo, error?.message ?? "Impossible d'émettre l'ordonnance.");
+    handlePrescriptionRpcError(error, `/medecin/ordonnances/${targetId}`, {
+      id: targetId,
+      expectedVersion,
+      operation: "issue_prescription",
+    });
   }
 
   revalidateMedicalPaths([`/medecin/ordonnances/${targetId}`]);

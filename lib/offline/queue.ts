@@ -22,7 +22,7 @@ const MAX_QUEUE_ENTRIES = 500;
 const BASE_RETRY_BACKOFF_MS = 4000;
 const MAX_RETRY_BACKOFF_MS = 5 * 60 * 1000;
 
-export type OfflineQueueEntryStatus = "pending" | "syncing";
+export type OfflineQueueEntryStatus = "pending" | "syncing" | "blocked";
 
 export type OfflineQueueEntry = {
   id: string;
@@ -40,6 +40,8 @@ export type OfflineQueueEntry = {
 export type OfflineSyncResult = {
   ok: boolean;
   retryable?: boolean;
+  blocked?: boolean;
+  retryAfterMs?: number;
   error?: string;
   redirectTo?: string;
 };
@@ -124,7 +126,8 @@ function normalizeEntry(entry: OfflineQueueEntry): OfflineQueueEntry {
       typeof entry.label === "string" ? entry.label : OFFLINE_OPERATION_LABELS[entry.operation],
     attempts: typeof entry.attempts === "number" ? entry.attempts : 0,
     lastError: typeof entry.lastError === "string" ? entry.lastError : null,
-    status: entry.status === "syncing" ? "syncing" : "pending",
+    status:
+      entry.status === "blocked" ? "blocked" : entry.status === "syncing" ? "syncing" : "pending",
     nextAttemptAt: typeof entry.nextAttemptAt === "number" ? entry.nextAttemptAt : null,
     scope: typeof entry.scope === "string" ? entry.scope : null,
   };
@@ -201,7 +204,8 @@ async function writeEntryToIdb(entry: OfflineQueueEntry, epoch = storageEpoch): 
     createdAt: entry.createdAt,
     attempts: entry.attempts,
     lastError: entry.lastError,
-    status: entry.status === "syncing" ? "syncing" : "pending",
+    status:
+      entry.status === "blocked" ? "blocked" : entry.status === "syncing" ? "syncing" : "pending",
     nextAttemptAt: entry.nextAttemptAt ?? null,
     scope,
     payload,
@@ -278,7 +282,7 @@ async function loadIdbRecords(epoch?: number): Promise<OfflineQueueEntry[]> {
         createdAt: record.createdAt,
         attempts: record.attempts,
         lastError: record.lastError,
-        status: record.status === "syncing" ? "pending" : "pending",
+        status: record.status === "blocked" ? "blocked" : "pending",
         nextAttemptAt: record.nextAttemptAt,
         scope:
           record.scope === null || record.scope === "default"
@@ -319,6 +323,7 @@ export function hydrateOfflineQueue(): Promise<void> {
       return;
     }
     // Les entrées restées "syncing" après une coupure sont rejouables.
+    // Les entrées "blocked" (conflit de version) restent en attente explicite.
     await Promise.all(
       queueEntries
         .filter((entry) => entry.status === "syncing")
@@ -567,8 +572,71 @@ export function getPendingOfflineQueueCount(): number {
   return loadOfflineQueue().length;
 }
 
+/**
+ * Retire les actions bloquées (conflit de version) après une décision explicite
+ * de l'utilisateur : conserver sa version (nouvelle soumission) ou utiliser
+ * la version serveur.
+ */
+export function discardBlockedOfflineEntries(filter?: {
+  operations?: OfflineOperation[];
+  recordId?: string;
+}): number {
+  const current = loadOfflineQueue();
+  const blocked = current.filter((entry) => {
+    if (entry.status !== "blocked") {
+      return false;
+    }
+    if (filter?.operations && !filter.operations.includes(entry.operation)) {
+      return false;
+    }
+    if (filter?.recordId && !entryReferencesRecord(entry, filter.recordId)) {
+      return false;
+    }
+    return true;
+  });
+  if (blocked.length === 0) {
+    return 0;
+  }
+  const blockedIds = new Set(blocked.map((entry) => entry.id));
+  const next = current.filter((entry) => !blockedIds.has(entry.id));
+  persistEntries(next);
+  for (const id of blockedIds) {
+    persistRemoval(id);
+  }
+  return blocked.length;
+}
+
 export function getOfflineQueueErrors(): OfflineQueueEntry[] {
   return loadOfflineQueue().filter((entry) => Boolean(entry.lastError));
+}
+
+export function getBlockedOfflineQueueEntries(): OfflineQueueEntry[] {
+  return loadOfflineQueue().filter((entry) => entry.status === "blocked");
+}
+
+function entryReferencesRecord(entry: OfflineQueueEntry, recordId: string): boolean {
+  for (const [key, value] of entry.entries) {
+    if (
+      (key === "consultationId" || key === "prescriptionId" || key === "id") &&
+      value === recordId
+    ) {
+      return true;
+    }
+    if (key === "payload") {
+      try {
+        const parsed = JSON.parse(value) as {
+          prescriptionId?: unknown;
+          consultationId?: unknown;
+        };
+        if (parsed.prescriptionId === recordId || parsed.consultationId === recordId) {
+          return true;
+        }
+      } catch {
+        // payload non JSON : ignorer
+      }
+    }
+  }
+  return false;
 }
 
 export function clearOfflineQueue() {
@@ -601,6 +669,21 @@ function isEntryEligibleForScope(entry: OfflineQueueEntry): boolean {
     return true;
   }
   return entry.scope === currentScope;
+}
+
+function parseRetryAfterMs(value: string | null): number | undefined {
+  if (!value) {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  if (/^\d+$/.test(trimmed)) {
+    return Number.parseInt(trimmed, 10) * 1000;
+  }
+  const timestamp = Date.parse(trimmed);
+  if (Number.isFinite(timestamp)) {
+    return Math.max(0, timestamp - Date.now());
+  }
+  return undefined;
 }
 
 async function sendEntry(entry: OfflineQueueEntry): Promise<OfflineSyncResult> {
@@ -641,6 +724,10 @@ async function sendEntry(entry: OfflineQueueEntry): Promise<OfflineSyncResult> {
       return {
         ok: false,
         retryable,
+        retryAfterMs:
+          response.status === 429 || response.status === 503
+            ? parseRetryAfterMs(response.headers?.get?.("retry-after") ?? null)
+            : undefined,
         error:
           serverError ??
           (retryable
@@ -706,6 +793,11 @@ async function performFlush(force: boolean): Promise<OfflineSyncSummary> {
     if (!isEntryEligibleForScope(entry)) {
       continue;
     }
+    if (entry.status === "blocked") {
+      // Conflit de version / action bloquée : jamais rejouée automatiquement,
+      // conservée jusqu'à une décision explicite de l'utilisateur.
+      continue;
+    }
     if (!force && entry.nextAttemptAt && entry.nextAttemptAt > now) {
       continue;
     }
@@ -718,15 +810,32 @@ async function performFlush(force: boolean): Promise<OfflineSyncSummary> {
     }
     results[entry.id] = result;
 
-    if (result.ok || result.retryable === false) {
+    if (result.ok) {
       removeOfflineQueueEntry(entry.id);
-      if (result.ok) {
-        summary.synced += 1;
-      } else {
-        summary.failed += 1;
-        if (result.error) {
-          summary.errors.push(`${entry.label} : ${result.error}`);
-        }
+      summary.synced += 1;
+      continue;
+    }
+
+    if (result.retryable === false && result.blocked) {
+      const attempts = entry.attempts + 1;
+      updateOfflineQueueEntry(entry.id, {
+        status: "blocked",
+        attempts,
+        lastError: result.error ?? "Conflit de version : résolution requise.",
+        nextAttemptAt: null,
+      });
+      summary.failed += 1;
+      if (result.error) {
+        summary.errors.push(`${entry.label} : ${result.error}`);
+      }
+      continue;
+    }
+
+    if (result.retryable === false) {
+      removeOfflineQueueEntry(entry.id);
+      summary.failed += 1;
+      if (result.error) {
+        summary.errors.push(`${entry.label} : ${result.error}`);
       }
       continue;
     }
@@ -734,11 +843,13 @@ async function performFlush(force: boolean): Promise<OfflineSyncSummary> {
     // Une action en échec temporaire ne doit pas bloquer les suivantes :
     // la file est rejouée chronologiquement mais chaque entrée reste isolée.
     const attempts = entry.attempts + 1;
+    const backoff = computeBackoffMs(attempts);
+    const retryAfter = result.retryAfterMs && result.retryAfterMs > 0 ? result.retryAfterMs : 0;
     updateOfflineQueueEntry(entry.id, {
       status: "pending",
       attempts,
       lastError: result.error ?? "Connexion indisponible.",
-      nextAttemptAt: Date.now() + computeBackoffMs(attempts),
+      nextAttemptAt: Date.now() + Math.max(backoff, retryAfter),
     });
     if (result.error) {
       summary.errors.push(`${entry.label} : ${result.error}`);
@@ -774,6 +885,14 @@ export async function flushOfflineQueueEntry(id: string): Promise<OfflineSyncRes
     }
   }
   const entry = loadOfflineQueue().find((candidate) => candidate.id === id);
+  if (entry?.status === "blocked") {
+    return {
+      ok: false,
+      retryable: false,
+      blocked: true,
+      error: entry.lastError ?? "Conflit de version : résolution requise.",
+    };
+  }
   return {
     ok: false,
     retryable: true,

@@ -5,6 +5,13 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { getSessionContext } from "@/lib/auth/session";
+import {
+  buildConflictSearchParams,
+  extractVersionConflict,
+  parseExpectedVersion,
+  type MedicaDraftEntity,
+  type VersionConflict,
+} from "@/lib/medical/versioning";
 import { getCurrentDoctor } from "@/lib/services/doctor";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -29,6 +36,31 @@ function redirectWithError(path: string, message: string): never {
   const target = new URL(path, "http://localhost");
   target.searchParams.set("erreur", message);
   redirect(`${target.pathname}${target.search}`);
+}
+
+function redirectWithConflict(path: string, conflict: VersionConflict): never {
+  const target = new URL(path, "http://localhost");
+  for (const [key, value] of buildConflictSearchParams(conflict)) {
+    target.searchParams.set(key, value);
+  }
+  redirect(`${target.pathname}${target.search}`);
+}
+
+function handleMedicalRpcError(
+  error: { code?: string | null; message?: string; details?: string | null } | null,
+  path: string,
+  fallback: {
+    entity: MedicaDraftEntity;
+    id: string;
+    expectedVersion: number;
+    operation?: string;
+  },
+): never {
+  const conflict = extractVersionConflict(error, fallback);
+  if (conflict) {
+    redirectWithConflict(path, conflict);
+  }
+  redirectWithError(path, error?.message ?? "Enregistrement impossible.");
 }
 
 function toFieldErrors(error: z.ZodError): Record<string, string[]> {
@@ -225,6 +257,7 @@ export async function saveConsultationFormAction(formData: FormData): Promise<vo
 
   const parsed = saveConsultationSchema.safeParse({
     consultationId,
+    expectedVersion: read(formData, "expectedVersion"),
     chiefComplaint: read(formData, "chiefComplaint"),
     symptoms: read(formData, "symptoms"),
     observations: read(formData, "observations"),
@@ -267,10 +300,16 @@ export async function saveConsultationFormAction(formData: FormData): Promise<vo
     p_treatment_plan: parsed.data.treatmentPlan ?? "",
     p_recommendations: parsed.data.recommendations ?? "",
     p_follow_up_date: parsed.data.followUpDate ? parsed.data.followUpDate : null,
+    p_expected_version: parsed.data.expectedVersion,
   });
 
   if (error) {
-    redirectWithError(redirectTo, error.message);
+    handleMedicalRpcError(error, redirectTo, {
+      entity: "consultation",
+      id: parsed.data.consultationId,
+      expectedVersion: parsed.data.expectedVersion,
+      operation: "save_consultation",
+    });
   }
 
   revalidateDoctor([redirectTo]);
@@ -280,15 +319,25 @@ export async function saveConsultationFormAction(formData: FormData): Promise<vo
 export async function finalizeConsultationFormAction(formData: FormData): Promise<void> {
   const consultationId = read(formData, "consultationId");
   const redirectTo = `/medecin/consultations/${consultationId}`;
+  const expectedVersion = parseExpectedVersion(read(formData, "expectedVersion"));
+  if (!expectedVersion) {
+    redirectWithError(redirectTo, "Version de la consultation manquante. Rechargez la page.");
+  }
   await requireDoctorOrError(redirectTo);
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("finalize_consultation", {
     p_consultation_id: consultationId,
+    p_expected_version: expectedVersion,
   });
 
   if (error) {
-    redirectWithError(redirectTo, error.message);
+    handleMedicalRpcError(error, redirectTo, {
+      entity: "consultation",
+      id: consultationId,
+      expectedVersion,
+      operation: "finalize_consultation",
+    });
   }
 
   revalidateDoctor([redirectTo]);
@@ -301,6 +350,7 @@ export async function amendConsultationFormAction(formData: FormData): Promise<v
 
   const parsed = amendConsultationSchema.safeParse({
     consultationId,
+    expectedVersion: read(formData, "expectedVersion"),
     reason: read(formData, "reason"),
   });
 
@@ -314,10 +364,16 @@ export async function amendConsultationFormAction(formData: FormData): Promise<v
   const { error } = await supabase.rpc("amend_consultation", {
     p_consultation_id: parsed.data.consultationId,
     p_reason: parsed.data.reason,
+    p_expected_version: parsed.data.expectedVersion,
   });
 
   if (error) {
-    redirectWithError(redirectTo, error.message);
+    handleMedicalRpcError(error, redirectTo, {
+      entity: "consultation",
+      id: parsed.data.consultationId,
+      expectedVersion: parsed.data.expectedVersion,
+      operation: "amend_consultation",
+    });
   }
 
   revalidateDoctor([redirectTo]);

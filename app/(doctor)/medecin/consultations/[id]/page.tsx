@@ -15,6 +15,7 @@ import {
 import { FormAlert } from "@/components/auth/form-alert";
 import { LabRequestEditor } from "@/components/medical/lab-request-editor";
 import { PrescriptionEditor } from "@/components/medical/prescription-editor";
+import { VersionedOfflineForm } from "@/components/medical/versioned-offline-form";
 import { OfflineForm } from "@/components/shared/offline-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -30,11 +31,17 @@ import {
   PRESCRIPTION_STATUS_CLASS,
   PRESCRIPTION_STATUS_LABEL,
 } from "@/lib/consultations/status";
-import { getConsultationDetail, getCurrentDoctor, parseLabExams } from "@/lib/services/doctor";
+import {
+  getConsultationDetail,
+  getCurrentDoctor,
+  getMedicalDraftHistory,
+  parseLabExams,
+} from "@/lib/services/doctor";
 import {
   getActiveLabExamCatalog,
   getActiveMedicationCatalog,
 } from "@/lib/services/medical-catalog";
+import { readConflictFromSearch } from "@/lib/medical/versioning";
 import { cn } from "@/lib/utils";
 import { calculateAge, formatDate, formatSlotTime } from "@/lib/utils/format";
 import type { Json, LabRequestStatus } from "@/types/database";
@@ -48,6 +55,12 @@ type ConsultationSearchParams = {
   enregistre?: string;
   finalise?: string;
   amendement?: string;
+  conflit?: string;
+  entite?: string;
+  id?: string;
+  versionAttendue?: string;
+  versionServeur?: string;
+  action?: string;
 };
 
 function vitalValue(value: Json | null, key: string): string {
@@ -68,11 +81,12 @@ export default async function ConsultationPage({
   const session = await requirePermission("consultations.view");
   const { id } = await params;
   const query = await searchParams;
-  const [detail, doctor, medicationCatalog, labExamCatalog] = await Promise.all([
+  const [detail, doctor, medicationCatalog, labExamCatalog, draftHistory] = await Promise.all([
     getConsultationDetail(id),
     getCurrentDoctor(),
     getActiveMedicationCatalog(),
     getActiveLabExamCatalog(),
+    getMedicalDraftHistory("consultation", id, 8),
   ]);
 
   if (!detail || !doctor) {
@@ -101,6 +115,41 @@ export default async function ConsultationPage({
     canModify &&
     (consultation.status === "finalized" || consultation.status === "amended");
   const patientAge = calculateAge(patient?.date_of_birth);
+  const conflict = readConflictFromSearch(query);
+  const consultationServerFields = [
+    { name: "chiefComplaint", label: "Motif de consultation", value: consultation.chief_complaint ?? "" },
+    { name: "symptoms", label: "Symptômes", value: consultation.symptoms ?? "" },
+    { name: "observations", label: "Observations cliniques", value: consultation.observations ?? "" },
+    {
+      name: "bloodPressure",
+      label: "Tension artérielle",
+      value: vitalValue(consultation.vital_signs, "blood_pressure"),
+    },
+    {
+      name: "temperature",
+      label: "Température (°C)",
+      value: vitalValue(consultation.vital_signs, "temperature"),
+    },
+    { name: "weight", label: "Poids (kg)", value: vitalValue(consultation.vital_signs, "weight") },
+    { name: "height", label: "Taille (cm)", value: vitalValue(consultation.vital_signs, "height") },
+    { name: "pulse", label: "Pouls (bpm)", value: vitalValue(consultation.vital_signs, "pulse") },
+    {
+      name: "diagnosisSummary",
+      label: "Synthèse diagnostique",
+      value: consultation.diagnosis_summary ?? "",
+    },
+    { name: "treatmentPlan", label: "Plan de traitement", value: consultation.treatment_plan ?? "" },
+    {
+      name: "recommendations",
+      label: "Recommandations",
+      value: consultation.recommendations ?? "",
+    },
+    {
+      name: "followUpDate",
+      label: "Prochaine visite",
+      value: consultation.follow_up_date ?? "",
+    },
+  ];
 
   return (
     <div className="grid gap-6">
@@ -144,7 +193,7 @@ export default async function ConsultationPage({
         </div>
       </div>
 
-      {query.erreur ? <FormAlert variant="error" message={query.erreur} /> : null}
+      {query.erreur && !conflict ? <FormAlert variant="error" message={query.erreur} /> : null}
       {query.enregistre ? (
         <FormAlert variant="success" message="Le brouillon a été enregistré." />
       ) : null}
@@ -369,9 +418,15 @@ export default async function ConsultationPage({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <OfflineForm
+            <VersionedOfflineForm
               operation="amend_consultation"
-              className="flex flex-wrap items-end gap-3"
+              recordId={consultation.id}
+              expectedVersion={consultation.version}
+              serverVersion={consultation.version}
+              serverFields={[]}
+              conflict={conflict}
+              keepMine={false}
+              className="grid gap-3"
             >
               <input type="hidden" name="consultationId" value={consultation.id} />
               <div className="grid flex-1 gap-2">
@@ -385,10 +440,12 @@ export default async function ConsultationPage({
                   placeholder="Ex. : correction du dosage prescrit."
                 />
               </div>
-              <Button type="submit" variant="outline">
-                Créer l&apos;amendement
-              </Button>
-            </OfflineForm>
+              <div>
+                <Button type="submit" variant="outline">
+                  Créer l&apos;amendement
+                </Button>
+              </div>
+            </VersionedOfflineForm>
           </CardContent>
         </Card>
       ) : null}
@@ -404,7 +461,15 @@ export default async function ConsultationPage({
         </CardHeader>
         <CardContent>
           {editable ? (
-            <OfflineForm operation="save_consultation" className="grid gap-5">
+            <VersionedOfflineForm
+              operation="save_consultation"
+              recordId={consultation.id}
+              expectedVersion={consultation.version}
+              serverVersion={consultation.version}
+              serverFields={consultationServerFields}
+              conflict={conflict}
+              className="grid gap-5"
+            >
               <input type="hidden" name="consultationId" value={consultation.id} />
 
               <div className="grid gap-2">
@@ -537,7 +602,7 @@ export default async function ConsultationPage({
                   Utilisez ensuite « Finaliser » ci-dessous pour figer le compte rendu.
                 </p>
               </div>
-            </OfflineForm>
+            </VersionedOfflineForm>
           ) : (
             <div className="grid gap-4 text-sm">
               <ReadOnlyBlock label="Motif" value={consultation.chief_complaint} />
@@ -566,10 +631,18 @@ export default async function ConsultationPage({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <OfflineForm operation="finalize_consultation">
+            <VersionedOfflineForm
+              operation="finalize_consultation"
+              recordId={consultation.id}
+              expectedVersion={consultation.version}
+              serverVersion={consultation.version}
+              serverFields={[]}
+              conflict={conflict}
+              keepMine={false}
+            >
               <input type="hidden" name="consultationId" value={consultation.id} />
               <Button type="submit">Finaliser la consultation</Button>
-            </OfflineForm>
+            </VersionedOfflineForm>
           </CardContent>
         </Card>
       ) : null}
@@ -806,6 +879,33 @@ export default async function ConsultationPage({
                     {formatDate(amendment.created_at)}
                   </span>
                   <p>{amendment.reason}</p>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {draftHistory.length > 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Historique des versions</CardTitle>
+            <CardDescription>
+              Chaque modification du brouillon conserve la version précédente sur le serveur.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul className="grid gap-2 text-sm">
+              {draftHistory.map((entry) => (
+                <li
+                  key={entry.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-xs"
+                >
+                  <span className="font-medium">
+                    Version {entry.version} ·{" "}
+                    {entry.change_kind === "created" ? "créée" : "remplacée"}
+                  </span>
+                  <span className="text-muted-foreground">{formatDate(entry.changed_at)}</span>
                 </li>
               ))}
             </ul>

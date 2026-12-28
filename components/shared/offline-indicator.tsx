@@ -76,6 +76,7 @@ export function OfflineIndicator() {
     getSyncJournalServerSnapshot,
   );
 
+  const blockedEntries = queuedEntries.filter((entry) => entry.status === "blocked");
   const pendingCount = nextPendingCount + queuedEntries.length + queuedUploads.length;
   const waitingForNetwork =
     nextPendingCount === 0 &&
@@ -146,6 +147,21 @@ export function OfflineIndicator() {
               } localement)`
             : ""}
           . La synchronisation se fera automatiquement au retour du réseau.
+        </span>
+      </div>
+    );
+  }
+
+  if (blockedEntries.length > 0) {
+    return (
+      <div
+        role="alert"
+        aria-live="assertive"
+        className="fixed inset-x-0 top-0 z-[100] flex items-center justify-center gap-2 bg-rose-700 px-4 py-2 text-center text-xs font-medium text-white shadow-md sm:text-sm"
+      >
+        <span>
+          Conflit de version : {blockedEntries[0]?.label} en attente de votre décision. Ouvrez la
+          fiche concernée pour comparer et choisir explicitement la version à conserver.
         </span>
       </div>
     );
