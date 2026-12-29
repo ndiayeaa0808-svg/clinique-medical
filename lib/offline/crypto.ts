@@ -51,12 +51,15 @@ function canEncrypt(): boolean {
   return subtleAvailable() && isIndexedDbAvailable();
 }
 
+const BASE64_CHUNK_SIZE = 0x8000;
+
 function bytesToBase64(bytes: Uint8Array): string {
-  let binary = "";
-  for (let index = 0; index < bytes.length; index += 1) {
-    binary += String.fromCharCode(bytes[index] ?? 0);
+  const chunks: string[] = [];
+  for (let offset = 0; offset < bytes.length; offset += BASE64_CHUNK_SIZE) {
+    const slice = bytes.subarray(offset, offset + BASE64_CHUNK_SIZE);
+    chunks.push(String.fromCharCode(...slice));
   }
-  return btoa(binary);
+  return btoa(chunks.join(""));
 }
 
 function base64ToBytes(value: string): Uint8Array {
@@ -69,6 +72,7 @@ function base64ToBytes(value: string): Uint8Array {
 }
 
 const keyCache = new Map<string, CryptoKey>();
+const keyLoads = new Map<string, Promise<CryptoKey | null>>();
 let cryptoGeneration = 0;
 const scopeGenerations = new Map<string, number>();
 
@@ -77,43 +81,57 @@ function keyGeneration(scope: string): string {
 }
 
 async function getKey(scope: string, create: boolean): Promise<CryptoKey | null> {
-  const generation = keyGeneration(scope);
-  const isStale = () => generation !== keyGeneration(scope);
   const cached = keyCache.get(scope);
   if (cached) {
     return cached;
   }
-  const record = await idbGet<StoredKeyRecord>(OFFLINE_STORES.keys, scope);
-  if (isStale()) {
-    return null;
+  const inFlight = keyLoads.get(scope);
+  if (inFlight) {
+    return inFlight;
   }
-  if (record?.key) {
-    keyCache.set(scope, record.key);
-    return record.key;
+  const generation = keyGeneration(scope);
+  const isStale = () => generation !== keyGeneration(scope);
+  const load = (async () => {
+    const record = await idbGet<StoredKeyRecord>(OFFLINE_STORES.keys, scope);
+    if (isStale()) {
+      return null;
+    }
+    if (record?.key) {
+      keyCache.set(scope, record.key);
+      return record.key;
+    }
+    if (!create) {
+      return null;
+    }
+    const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, [
+      "encrypt",
+      "decrypt",
+    ]);
+    if (isStale()) {
+      return null;
+    }
+    const saved = await idbPut<StoredKeyRecord>(OFFLINE_STORES.keys, {
+      scope,
+      key,
+      createdAt: Date.now(),
+    });
+    if (isStale()) {
+      return null;
+    }
+    if (!saved) {
+      throw new Error("Impossible de conserver la clé de chiffrement locale.");
+    }
+    keyCache.set(scope, key);
+    return key;
+  })();
+  keyLoads.set(scope, load);
+  try {
+    return await load;
+  } finally {
+    if (keyLoads.get(scope) === load) {
+      keyLoads.delete(scope);
+    }
   }
-  if (!create) {
-    return null;
-  }
-  const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, [
-    "encrypt",
-    "decrypt",
-  ]);
-  if (isStale()) {
-    return null;
-  }
-  const saved = await idbPut<StoredKeyRecord>(OFFLINE_STORES.keys, {
-    scope,
-    key,
-    createdAt: Date.now(),
-  });
-  if (isStale()) {
-    return null;
-  }
-  if (!saved) {
-    throw new Error("Impossible de conserver la clé de chiffrement locale.");
-  }
-  keyCache.set(scope, key);
-  return key;
 }
 
 export async function encryptJson(scope: string, value: unknown): Promise<Envelope> {

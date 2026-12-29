@@ -96,31 +96,30 @@ export async function getInvoiceDetail(id: string): Promise<InvoiceDetail | null
     return null;
   }
 
-  const [{ data: items }, { data: payments }, { data: patient }] = await Promise.all([
-    supabase
-      .from("invoice_items")
-      .select("*")
-      .eq("invoice_id", invoice.id)
-      .order("description", { ascending: true }),
-    supabase
-      .from("payments")
-      .select("*")
-      .eq("invoice_id", invoice.id)
-      .order("paid_at", { ascending: false }),
-    supabase.from("patients").select("*").eq("id", invoice.patient_id).maybeSingle(),
-  ]);
+  const [{ data: items }, { data: payments }, { data: patient }, doctorResult] =
+    await Promise.all([
+      supabase
+        .from("invoice_items")
+        .select("*")
+        .eq("invoice_id", invoice.id)
+        .order("description", { ascending: true }),
+      supabase
+        .from("payments")
+        .select("*")
+        .eq("invoice_id", invoice.id)
+        .order("paid_at", { ascending: false }),
+      supabase.from("patients").select("*").eq("id", invoice.patient_id).maybeSingle(),
+      invoice.doctor_id
+        ? supabase
+            .from("v_public_doctors")
+            .select("first_name, last_name")
+            .eq("id", invoice.doctor_id)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+    ]);
 
-  let doctorName: string | null = null;
-  if (invoice.doctor_id) {
-    const { data: doctor } = await supabase
-      .from("v_public_doctors")
-      .select("first_name, last_name")
-      .eq("id", invoice.doctor_id)
-      .maybeSingle();
-    if (doctor) {
-      doctorName = `Dr ${doctor.first_name} ${doctor.last_name}`;
-    }
-  }
+  const doctor = doctorResult.data;
+  const doctorName = doctor ? `Dr ${doctor.first_name} ${doctor.last_name}` : null;
 
   return {
     invoice,

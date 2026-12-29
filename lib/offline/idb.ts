@@ -1,18 +1,33 @@
 export const OFFLINE_DB_NAME = "clinique-medicale-offline";
-export const OFFLINE_DB_VERSION = 1;
+export const OFFLINE_DB_VERSION = 2;
 
 export const OFFLINE_STORES = {
   queue: "queue",
   uploads: "uploads",
+  uploadFiles: "uploadFiles",
   keys: "keys",
   meta: "meta",
 } as const;
 
 export type OfflineStoreName = (typeof OFFLINE_STORES)[keyof typeof OFFLINE_STORES];
 
-const STORE_DEFINITIONS: { name: OfflineStoreName; keyPath: string; indexes?: { name: string; keyPath: string }[] }[] = [
+export type IdbWriteOperation =
+  | { store: OfflineStoreName; op: "put"; value: unknown }
+  | { store: OfflineStoreName; op: "delete"; key: IDBValidKey }
+  | { store: OfflineStoreName; op: "clear" };
+
+const STORE_DEFINITIONS: {
+  name: OfflineStoreName;
+  keyPath: string;
+  indexes?: { name: string; keyPath: string }[];
+}[] = [
   { name: OFFLINE_STORES.queue, keyPath: "id", indexes: [{ name: "createdAt", keyPath: "createdAt" }] },
-  { name: OFFLINE_STORES.uploads, keyPath: "id", indexes: [{ name: "createdAt", keyPath: "createdAt" }] },
+  {
+    name: OFFLINE_STORES.uploads,
+    keyPath: "id",
+    indexes: [{ name: "createdAt", keyPath: "createdAt" }],
+  },
+  { name: OFFLINE_STORES.uploadFiles, keyPath: "id" },
   { name: OFFLINE_STORES.keys, keyPath: "scope" },
   { name: OFFLINE_STORES.meta, keyPath: "key" },
 ];
@@ -42,6 +57,45 @@ function transactionDone(transaction: IDBTransaction): Promise<void> {
   });
 }
 
+function migrateInlineUploadFiles(transaction: IDBTransaction) {
+  if (
+    !transaction.objectStoreNames.contains(OFFLINE_STORES.uploads) ||
+    !transaction.objectStoreNames.contains(OFFLINE_STORES.uploadFiles)
+  ) {
+    return;
+  }
+  const uploadsStore = transaction.objectStore(OFFLINE_STORES.uploads);
+  const filesStore = transaction.objectStore(OFFLINE_STORES.uploadFiles);
+  const cursorRequest = uploadsStore.openCursor();
+  cursorRequest.onsuccess = () => {
+    const cursor = cursorRequest.result;
+    if (!cursor) {
+      return;
+    }
+    const value = cursor.value as Record<string, unknown> | null;
+    if (
+      value &&
+      typeof value === "object" &&
+      typeof value.id === "string" &&
+      (value.fileCipher !== undefined || value.fileRaw !== undefined || value.fileIv !== undefined)
+    ) {
+      filesStore.put({
+        id: value.id,
+        scope: typeof value.scope === "string" ? value.scope : "default",
+        fileIv: value.fileIv,
+        fileCipher: value.fileCipher,
+        fileRaw: value.fileRaw,
+      });
+      const metadata: Record<string, unknown> = { ...value };
+      delete metadata.fileIv;
+      delete metadata.fileCipher;
+      delete metadata.fileRaw;
+      cursor.update(metadata);
+    }
+    cursor.continue();
+  };
+}
+
 export function openOfflineDb(): Promise<IDBDatabase | null> {
   if (!isIndexedDbAvailable()) {
     return Promise.resolve(null);
@@ -49,10 +103,25 @@ export function openOfflineDb(): Promise<IDBDatabase | null> {
   if (dbPromise) {
     return dbPromise;
   }
-  dbPromise = new Promise<IDBDatabase | null>((resolve) => {
+  let promise: Promise<IDBDatabase | null> | null = null;
+  promise = new Promise<IDBDatabase | null>((resolve) => {
+    let settled = false;
+    const finish = (db: IDBDatabase | null) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      resolve(db);
+    };
+    const release = (db: IDBDatabase | null) => {
+      if (dbPromise === promise) {
+        dbPromise = null;
+      }
+      finish(db);
+    };
     try {
       const request = indexedDB.open(OFFLINE_DB_NAME, OFFLINE_DB_VERSION);
-      request.onupgradeneeded = () => {
+      request.onupgradeneeded = (event) => {
         const db = request.result;
         for (const definition of STORE_DEFINITIONS) {
           if (!db.objectStoreNames.contains(definition.name)) {
@@ -62,19 +131,33 @@ export function openOfflineDb(): Promise<IDBDatabase | null> {
             }
           }
         }
+        const transaction = request.transaction;
+        if (transaction && event.oldVersion > 0 && event.oldVersion < 2) {
+          migrateInlineUploadFiles(transaction);
+        }
       };
       request.onsuccess = () => {
         const db = request.result;
-        db.onversionchange = () => db.close();
-        resolve(db);
+        const handleClose = () => {
+          if (dbPromise === promise) {
+            dbPromise = null;
+          }
+        };
+        db.onversionchange = () => {
+          db.close();
+          handleClose();
+        };
+        db.onclose = handleClose;
+        finish(db);
       };
-      request.onerror = () => resolve(null);
-      request.onblocked = () => resolve(null);
+      request.onerror = () => release(null);
+      request.onblocked = () => release(null);
     } catch {
-      resolve(null);
+      release(null);
     }
   });
-  return dbPromise;
+  dbPromise = promise;
+  return promise;
 }
 
 export async function idbGetAll<T>(store: OfflineStoreName): Promise<T[]> {
@@ -145,6 +228,38 @@ export async function idbClear(store: OfflineStoreName): Promise<boolean> {
   try {
     const transaction = db.transaction(store, "readwrite");
     transaction.objectStore(store).clear();
+    await transactionDone(transaction);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Exécute plusieurs écritures (éventuellement sur plusieurs stores) dans une
+ * seule transaction : un seul commit disque pour toute l'opération.
+ */
+export async function idbWriteBatch(writes: IdbWriteOperation[]): Promise<boolean> {
+  if (writes.length === 0) {
+    return true;
+  }
+  const db = await openOfflineDb();
+  if (!db) {
+    return false;
+  }
+  try {
+    const stores = [...new Set(writes.map((write) => write.store))];
+    const transaction = db.transaction(stores, "readwrite");
+    for (const write of writes) {
+      const store = transaction.objectStore(write.store);
+      if (write.op === "put") {
+        store.put(write.value);
+      } else if (write.op === "delete") {
+        store.delete(write.key);
+      } else {
+        store.clear();
+      }
+    }
     await transactionDone(transaction);
     return true;
   } catch {

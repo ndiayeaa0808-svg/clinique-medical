@@ -102,6 +102,13 @@ export async function getPatientMedicalDossier(
   const consultations = consultationsResult.data ?? [];
   const prescriptions = prescriptionsResult.data ?? [];
   const labRequests = labRequestsResult.data ?? [];
+  const doctorIds = [
+    ...new Set([
+      ...consultations.map((consultation) => consultation.doctor_id),
+      ...prescriptions.map((prescription) => prescription.doctor_id),
+      ...labRequests.map((request) => request.doctor_id),
+    ]),
+  ];
 
   const [diagnosesResult, itemsResult, doctorsResult] = await Promise.all([
     consultations.length > 0
@@ -124,23 +131,17 @@ export async function getPatientMedicalDossier(
           )
           .order("sort_order", { ascending: true })
       : Promise.resolve({ data: [] as PrescriptionItemRow[] }),
-    Promise.resolve({ data: [] as { id: string; first_name: string; last_name: string }[] }),
+    doctorIds.length > 0
+      ? supabase
+          .from("v_public_doctors")
+          .select("id, first_name, last_name")
+          .in("id", doctorIds)
+      : Promise.resolve({
+          data: [] as { id: string; first_name: string; last_name: string }[],
+        }),
   ]);
 
-  const doctorIds = [
-    ...new Set([
-      ...consultations.map((consultation) => consultation.doctor_id),
-      ...prescriptions.map((prescription) => prescription.doctor_id),
-      ...labRequests.map((request) => request.doctor_id),
-    ]),
-  ];
-
-  const doctors = doctorIds.length
-    ? await supabase
-        .from("v_public_doctors")
-        .select("id, first_name, last_name")
-        .in("id", doctorIds)
-    : doctorsResult;
+  const doctors = doctorsResult;
 
   const doctorById = new Map(
     (doctors.data ?? []).map((doctor) => [

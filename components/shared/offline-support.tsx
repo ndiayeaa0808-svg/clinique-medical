@@ -22,14 +22,20 @@ const AUTH_PATHS = new Set([
   "/mot-de-passe-oublie",
   "/reinitialiser-mot-de-passe",
 ]);
-const WARM_DELAY_MS = 2500;
-const WARM_REFRESH_MS = 3 * 60 * 1000;
+const WARM_DELAY_MS = 3500;
+const WARM_REFRESH_MS = 8 * 60 * 1000;
+const DATA_REFRESH_THROTTLE_MS = 60 * 1000;
 const MAX_WARM_ROUTES = 72;
 const MAX_DYNAMIC_LINKS = 12;
 const RECONNECT_SETTLE_MS = 5000;
 
 function isOffline(): boolean {
   return document.documentElement.dataset.offline === "1" || navigator.onLine === false;
+}
+
+function prefersReducedData(): boolean {
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  return connection?.saveData === true;
 }
 
 /**
@@ -43,6 +49,8 @@ function isOffline(): boolean {
 export function OfflineSupport() {
   const pathname = usePathname();
   const lastWarmSignatureRef = useRef("");
+  const lastWarmAtRef = useRef(0);
+  const lastDataRefreshAtRef = useRef(0);
 
   useEffect(() => {
     // Une simple expiration de session (redirection vers /connexion) ne doit
@@ -188,14 +196,42 @@ export function OfflineSupport() {
     let timer: number | undefined;
     let cancelled = false;
 
-    function warm(force = false) {
-      if (cancelled || !navigator.onLine || document.documentElement.dataset.offline === "1") {
+    function canWarm(): boolean {
+      return (
+        !cancelled &&
+        navigator.onLine &&
+        document.documentElement.dataset.offline !== "1" &&
+        document.visibilityState === "visible" &&
+        !prefersReducedData()
+      );
+    }
+
+    function postWarm(urls: string[], force: boolean, signature: string) {
+      navigator.serviceWorker.ready
+        .then((registration) => {
+          if (!registration.active) {
+            return;
+          }
+          registration.active.postMessage({ type: "WARM_ROUTES", urls, force });
+          lastWarmSignatureRef.current = signature;
+          lastWarmAtRef.current = Date.now();
+        })
+        .catch(() => undefined);
+    }
+
+    function warm(force = false, currentOnly = false) {
+      if (!canWarm()) {
         return;
       }
-      const urls = new Set<string>([
-        `${window.location.pathname}${window.location.search}`,
-        "/hors-ligne",
-      ]);
+      const current = `${window.location.pathname}${window.location.search}`;
+      if (currentOnly) {
+        postWarm([current], true, current);
+        return;
+      }
+      if (AUTH_PATHS.has(window.location.pathname)) {
+        return;
+      }
+      const urls = new Set<string>([current, "/hors-ligne"]);
       const addUrl = (href: string, onSite: string = window.location.href) => {
         const url = new URL(href, onSite);
         if (url.origin !== window.location.origin) {
@@ -233,15 +269,7 @@ export function OfflineSupport() {
       if (!force && signature === lastWarmSignatureRef.current) {
         return;
       }
-      navigator.serviceWorker.ready
-        .then((registration) => {
-          if (!registration.active) {
-            return;
-          }
-          registration.active.postMessage({ type: "WARM_ROUTES", urls: list, force });
-          lastWarmSignatureRef.current = signature;
-        })
-        .catch(() => undefined);
+      postWarm(list, force, signature);
     }
 
     function schedule(force = false) {
@@ -251,6 +279,9 @@ export function OfflineSupport() {
 
     function retryWarm(force = false) {
       if (document.visibilityState === "hidden") {
+        return;
+      }
+      if (Date.now() - lastWarmAtRef.current < WARM_REFRESH_MS) {
         return;
       }
       lastWarmSignatureRef.current = "";
@@ -266,18 +297,25 @@ export function OfflineSupport() {
     }
 
     function onDataRefreshed() {
-      retryWarm(true);
+      // Les données ont changé : on rafraîchit uniquement l'écran courant, pas
+      // tout le parc de pages, et au plus une fois par minute.
+      if (Date.now() - lastDataRefreshAtRef.current < DATA_REFRESH_THROTTLE_MS) {
+        return;
+      }
+      lastDataRefreshAtRef.current = Date.now();
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => warm(true, true), 1200);
     }
 
     schedule();
-    window.addEventListener("online", onOnlineWarm);
-    document.addEventListener("visibilitychange", onVisibilityWarm);
-    window.addEventListener(OFFLINE_DATA_REFRESHED_EVENT, onDataRefreshed);
     const refreshInterval = window.setInterval(() => {
-      if (document.visibilityState === "visible" && navigator.onLine) {
+      if (canWarm()) {
         warm(true);
       }
     }, WARM_REFRESH_MS);
+    window.addEventListener("online", onOnlineWarm);
+    document.addEventListener("visibilitychange", onVisibilityWarm);
+    window.addEventListener(OFFLINE_DATA_REFRESHED_EVENT, onDataRefreshed);
 
     return () => {
       cancelled = true;

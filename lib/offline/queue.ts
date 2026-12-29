@@ -1,5 +1,6 @@
 import { isEffectivelyOffline } from "@/lib/offline/connectivity";
 import { decryptJson, encryptJson, type Envelope } from "@/lib/offline/crypto";
+import { notifyOfflinePendingChanged } from "@/lib/offline/events";
 import { setSyncError } from "@/lib/offline/journal";
 import {
   idbClear,
@@ -81,6 +82,7 @@ const listeners = new Set<() => void>();
 
 let hydration: Promise<void> | null = null;
 const persistWrites: Promise<unknown>[] = [];
+const envelopeCache = new Map<string, Envelope>();
 let storageEpoch = 0;
 
 class StaleStorageOperationError extends Error {
@@ -186,17 +188,25 @@ function queuePersist(task: () => Promise<void>): Promise<void> {
   return guarded;
 }
 
-async function writeEntryToIdb(entry: OfflineQueueEntry, epoch = storageEpoch): Promise<void> {
+async function writeEntryToIdb(
+  entry: OfflineQueueEntry,
+  epoch = storageEpoch,
+  options: { reusePayload?: boolean } = {},
+): Promise<void> {
   if (epoch !== storageEpoch) {
     throw new StaleStorageOperationError();
   }
   const scope = encryptionScope(entry);
-  const payload = await encryptJson(scope, {
-    label: entry.label,
-    entries: entry.entries,
-  } satisfies StoredQueuePayload);
-  if (epoch !== storageEpoch) {
-    throw new StaleStorageOperationError();
+  let payload = options.reusePayload ? envelopeCache.get(entry.id) : undefined;
+  if (!payload) {
+    payload = await encryptJson(scope, {
+      label: entry.label,
+      entries: entry.entries,
+    } satisfies StoredQueuePayload);
+    if (epoch !== storageEpoch) {
+      throw new StaleStorageOperationError();
+    }
+    envelopeCache.set(entry.id, payload);
   }
   const record: StoredQueueRecord = {
     id: entry.id,
@@ -256,22 +266,31 @@ async function loadIdbRecords(epoch?: number): Promise<OfflineQueueEntry[]> {
   }
   const entries: OfflineQueueEntry[] = [];
   const currentScope = getOfflineScopeKey();
-  for (const record of records) {
-    if (epoch !== undefined && epoch !== storageEpoch) {
-      return [];
-    }
-    // Une entrée créée avant l'initialisation du périmètre a été chiffrée avec
-    // la clé "default" : il faut la relire avec cette même clé (et non avec le
-    // périmètre courant, ce qui la rendrait illisible puis la supprimerait).
-    const scope = record.scope ?? "default";
-    const payload = await decryptJson<StoredQueuePayload>(scope, record.payload);
+  // Chaque enveloppe est déchiffrée indépendamment : un déchiffrement WebCrypto
+  // ne bloque pas les suivants, ce qui réduit fortement l'hydratation d'une
+  // file volumineuse.
+  const decrypted = await Promise.all(
+    records.map(async (record) => {
+      // Une entrée créée avant l'initialisation du périmètre a été chiffrée avec
+      // la clé "default" : il faut la relire avec cette même clé (et non avec le
+      // périmètre courant, ce qui la rendrait illisible puis la supprimerait).
+      const scope = record.scope ?? "default";
+      const payload = await decryptJson<StoredQueuePayload>(scope, record.payload);
+      return { record, payload };
+    }),
+  );
+  if (epoch !== undefined && epoch !== storageEpoch) {
+    return [];
+  }
+  const unreadableIds: string[] = [];
+  for (const { record, payload } of decrypted) {
     if (!payload || !Array.isArray(payload.entries)) {
       // Charge illisible (clé absente après purge) : on retire l'enregistrement.
-      if (epoch !== undefined && epoch !== storageEpoch) {
-        return [];
-      }
-      await idbDelete(OFFLINE_STORES.queue, record.id);
+      unreadableIds.push(record.id);
       continue;
+    }
+    if (record.payload) {
+      envelopeCache.set(record.id, record.payload);
     }
     entries.push(
       normalizeEntry({
@@ -288,6 +307,14 @@ async function loadIdbRecords(epoch?: number): Promise<OfflineQueueEntry[]> {
           record.scope === null || record.scope === "default"
             ? (currentScope ?? record.scope)
             : record.scope,
+      }),
+    );
+  }
+  if (unreadableIds.length > 0) {
+    await Promise.all(
+      unreadableIds.map(async (id) => {
+        envelopeCache.delete(id);
+        await idbDelete(OFFLINE_STORES.queue, id);
       }),
     );
   }
@@ -332,7 +359,9 @@ export function hydrateOfflineQueue(): Promise<void> {
             if (epoch !== storageEpoch) {
               return;
             }
-            await writeEntryToIdb({ ...entry, status: "pending" }, epoch);
+            await writeEntryToIdb({ ...entry, status: "pending" }, epoch, {
+              reusePayload: true,
+            });
           }),
         ),
     );
@@ -418,7 +447,7 @@ export function subscribeOfflineQueue(listener: () => void): () => void {
   };
 }
 
-function persistEntry(entry: OfflineQueueEntry) {
+function persistEntry(entry: OfflineQueueEntry, options: { reusePayload?: boolean } = {}) {
   if (!idbMode()) {
     writeLegacyStorage(queueEntries);
     return;
@@ -432,11 +461,12 @@ function persistEntry(entry: OfflineQueueEntry) {
     if (epoch !== storageEpoch) {
       return;
     }
-    await writeEntryToIdb(entry, epoch);
+    await writeEntryToIdb(entry, epoch, options);
   });
 }
 
 function persistRemoval(id: string) {
+  envelopeCache.delete(id);
   if (!idbMode()) {
     writeLegacyStorage(queueEntries);
     return;
@@ -451,6 +481,7 @@ function persistRemoval(id: string) {
       return;
     }
     const removed = await idbDelete(OFFLINE_STORES.queue, id);
+    envelopeCache.delete(id);
     if (epoch !== storageEpoch) {
       return;
     }
@@ -461,16 +492,13 @@ function persistRemoval(id: string) {
 }
 
 function persistAll() {
+  envelopeCache.clear();
   if (!idbMode()) {
     writeLegacyStorage(queueEntries);
     return;
   }
   const epoch = storageEpoch;
   void queuePersist(async () => {
-    if (epoch !== storageEpoch) {
-      return;
-    }
-    await hydrateOfflineQueue();
     if (epoch !== storageEpoch) {
       return;
     }
@@ -536,6 +564,7 @@ export function enqueueOfflineReceptionAction(input: {
   loaded = true;
   emit();
   persistEntry(entry);
+  notifyOfflinePendingChanged();
   return entry;
 }
 
@@ -550,7 +579,11 @@ export function removeOfflineQueueEntry(id: string) {
   }
 }
 
-function updateOfflineQueueEntry(id: string, patch: Partial<OfflineQueueEntry>) {
+function updateOfflineQueueEntry(
+  id: string,
+  patch: Partial<OfflineQueueEntry>,
+  options: { persist?: boolean; reusePayload?: boolean } = {},
+) {
   const current = loadOfflineQueue();
   let changed = false;
   let updated: OfflineQueueEntry | null = null;
@@ -564,7 +597,9 @@ function updateOfflineQueueEntry(id: string, patch: Partial<OfflineQueueEntry>) 
   });
   if (changed && updated) {
     persistEntries(next);
-    persistEntry(updated);
+    if (options.persist !== false) {
+      persistEntry(updated, { reusePayload: options.reusePayload === true });
+    }
   }
 }
 
@@ -645,6 +680,7 @@ export function clearOfflineQueue() {
   }
   storageEpoch += 1;
   hydration = null;
+  envelopeCache.clear();
   queueEntries = [];
   loaded = true;
   emit();
@@ -802,7 +838,7 @@ async function performFlush(force: boolean): Promise<OfflineSyncSummary> {
       continue;
     }
 
-    updateOfflineQueueEntry(entry.id, { status: "syncing" });
+    updateOfflineQueueEntry(entry.id, { status: "syncing" }, { persist: false });
     const result = await sendEntry(entry);
     if (epoch !== storageEpoch) {
       summary.pending = loadOfflineQueue().length;
@@ -818,12 +854,16 @@ async function performFlush(force: boolean): Promise<OfflineSyncSummary> {
 
     if (result.retryable === false && result.blocked) {
       const attempts = entry.attempts + 1;
-      updateOfflineQueueEntry(entry.id, {
-        status: "blocked",
-        attempts,
-        lastError: result.error ?? "Conflit de version : résolution requise.",
-        nextAttemptAt: null,
-      });
+      updateOfflineQueueEntry(
+        entry.id,
+        {
+          status: "blocked",
+          attempts,
+          lastError: result.error ?? "Conflit de version : résolution requise.",
+          nextAttemptAt: null,
+        },
+        { reusePayload: true },
+      );
       summary.failed += 1;
       if (result.error) {
         summary.errors.push(`${entry.label} : ${result.error}`);
@@ -845,12 +885,16 @@ async function performFlush(force: boolean): Promise<OfflineSyncSummary> {
     const attempts = entry.attempts + 1;
     const backoff = computeBackoffMs(attempts);
     const retryAfter = result.retryAfterMs && result.retryAfterMs > 0 ? result.retryAfterMs : 0;
-    updateOfflineQueueEntry(entry.id, {
-      status: "pending",
-      attempts,
-      lastError: result.error ?? "Connexion indisponible.",
-      nextAttemptAt: Date.now() + Math.max(backoff, retryAfter),
-    });
+    updateOfflineQueueEntry(
+      entry.id,
+      {
+        status: "pending",
+        attempts,
+        lastError: result.error ?? "Connexion indisponible.",
+        nextAttemptAt: Date.now() + Math.max(backoff, retryAfter),
+      },
+      { reusePayload: true },
+    );
     if (result.error) {
       summary.errors.push(`${entry.label} : ${result.error}`);
     }
@@ -907,6 +951,7 @@ export function getOfflineQueueOperationLabel(entry: OfflineQueueEntry): string 
 export async function wipeOfflineQueueStorage(): Promise<void> {
   storageEpoch += 1;
   hydration = null;
+  envelopeCache.clear();
   queueEntries = [];
   loaded = true;
   emit();

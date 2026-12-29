@@ -24,7 +24,9 @@ import {
   subscribeOfflineQueue,
 } from "@/lib/offline/queue";
 
-const CONNECTIVITY_PROBE_INTERVAL_MS = 20000;
+const BASE_PROBE_INTERVAL_MS = 15000;
+const MAX_PROBE_INTERVAL_MS = 2 * 60 * 1000;
+const VISIBILITY_PROBE_MIN_GAP_MS = 15000;
 
 function subscribeToConnectionChange(callback: () => void): () => void {
   window.addEventListener("online", callback);
@@ -85,36 +87,86 @@ export function OfflineIndicator() {
   const lastError = journal.lastError ?? queuedEntries.find((entry) => entry.lastError)?.lastError ?? queuedUploads.find((entry) => entry.lastError)?.lastError ?? null;
 
   useEffect(() => {
-    function probe() {
-      if (document.visibilityState === "hidden") {
+    let cancelled = false;
+    let timer: number | undefined;
+    let delay = BASE_PROBE_INTERVAL_MS;
+    let lastProbeAt = 0;
+
+    function schedule() {
+      window.clearTimeout(timer);
+      if (cancelled) {
         return;
       }
-      void probeServerConnectivity();
+      timer = window.setTimeout(() => {
+        void runProbe();
+      }, delay);
+    }
+
+    async function runProbe() {
+      if (cancelled) {
+        return;
+      }
+      if (document.visibilityState === "hidden") {
+        // Onglet masqué : inutile d'interroger le serveur, on réessaiera à la
+        // prochaine visite ou au prochain réveil planifié.
+        schedule();
+        return;
+      }
+      lastProbeAt = Date.now();
+      if (navigator.onLine === false) {
+        setServerReachable(false);
+        delay = BASE_PROBE_INTERVAL_MS;
+        schedule();
+        return;
+      }
+      const reachable = await probeServerConnectivity();
+      if (cancelled) {
+        return;
+      }
+      // Intervalle progressif quand tout va bien (30 s → 2 min) et retour
+      // rapide (15 s) dès que le serveur redevient injoignable.
+      delay = reachable
+        ? Math.min(MAX_PROBE_INTERVAL_MS, Math.round(delay * 1.5))
+        : BASE_PROBE_INTERVAL_MS;
+      schedule();
+    }
+
+    function triggerProbe() {
+      delay = BASE_PROBE_INTERVAL_MS;
+      lastProbeAt = 0;
+      window.clearTimeout(timer);
+      void runProbe();
     }
 
     function handleOffline() {
       setServerReachable(false);
+      delay = BASE_PROBE_INTERVAL_MS;
+      schedule();
     }
 
     function handleVisibility() {
-      if (document.visibilityState === "visible") {
-        probe();
+      if (
+        document.visibilityState === "visible" &&
+        Date.now() - lastProbeAt >= VISIBILITY_PROBE_MIN_GAP_MS
+      ) {
+        triggerProbe();
       }
     }
 
     if (navigator.onLine === false) {
       setServerReachable(false);
+      schedule();
     } else {
-      void probeServerConnectivity();
+      triggerProbe();
     }
 
-    const interval = window.setInterval(probe, CONNECTIVITY_PROBE_INTERVAL_MS);
-    window.addEventListener("online", probe);
+    window.addEventListener("online", triggerProbe);
     window.addEventListener("offline", handleOffline);
     document.addEventListener("visibilitychange", handleVisibility);
     return () => {
-      window.clearInterval(interval);
-      window.removeEventListener("online", probe);
+      cancelled = true;
+      window.clearTimeout(timer);
+      window.removeEventListener("online", triggerProbe);
       window.removeEventListener("offline", handleOffline);
       document.removeEventListener("visibilitychange", handleVisibility);
     };

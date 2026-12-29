@@ -1,10 +1,11 @@
 import { isEffectivelyOffline } from "@/lib/offline/connectivity";
 import { decryptBytes, decryptJson, encryptBytes, encryptJson, type Envelope } from "@/lib/offline/crypto";
+import { notifyOfflinePendingChanged } from "@/lib/offline/events";
 import {
-  idbClear,
-  idbDelete,
+  idbGet,
   idbGetAll,
   idbPut,
+  idbWriteBatch,
   isIndexedDbAvailable,
   OFFLINE_STORES,
 } from "@/lib/offline/idb";
@@ -36,9 +37,10 @@ export type OfflineFileUpload = {
 };
 
 /**
- * Format chiffré actuel : les métadonnées (patient, libellé, champs) sont dans
- * `payload` et le contenu du fichier dans `fileCipher`. Les champs historiques
- * en clair restent lus pour migrer les enregistrements existants.
+ * Format chiffré v2 : les métadonnées (patient, libellé, champs) sont dans
+ * `payload` du store `uploads` et le contenu chiffré du fichier vit dans le
+ * store séparé `uploadFiles`. Les champs historiques en clair / fichiers
+ * inclus restent lus pour migrer les enregistrements existants.
  */
 type StoredUploadRecord = {
   id: string;
@@ -60,10 +62,28 @@ type StoredUploadRecord = {
   nextAttemptAt?: number | null;
 };
 
-type UploadPayload = {
-  entry: OfflineFileUpload;
-  file: Blob;
+type StoredUploadFileRecord = {
+  id: string;
+  scope: string;
+  fileIv?: number[];
+  fileCipher?: ArrayBuffer;
+  fileRaw?: ArrayBuffer;
 };
+
+type ParsedUpload =
+  | {
+      kind: "ready";
+      entry: OfflineFileUpload;
+      scope: string;
+      adoptScope: boolean;
+    }
+  | {
+      kind: "legacy-plaintext";
+      entry: OfflineFileUpload;
+      scope: string;
+      record: StoredUploadRecord;
+    }
+  | { kind: "invalid" };
 
 let uploads: OfflineFileUpload[] = [];
 const payloads = new Map<string, Blob>();
@@ -115,18 +135,29 @@ function encryptionScope(entry: Pick<OfflineFileUpload, "scope">): string {
   return entry.scope || getOfflineScopeKey() || "default";
 }
 
-async function buildStoredRecord(entry: OfflineFileUpload, buffer: ArrayBuffer): Promise<StoredUploadRecord> {
+async function buildMetadataRecord(entry: OfflineFileUpload): Promise<StoredUploadRecord> {
   const scope = encryptionScope(entry);
   const payload = await encryptJson(scope, entry);
-  const encrypted = await encryptBytes(scope, buffer);
-  if (!encrypted) {
-    throw new Error("Chiffrement local indisponible : le fichier ne peut pas être enregistré.");
-  }
   return {
     id: entry.id,
     createdAt: entry.createdAt,
     scope,
     payload,
+  };
+}
+
+async function buildFileRecord(
+  id: string,
+  scope: string,
+  buffer: ArrayBuffer,
+): Promise<StoredUploadFileRecord> {
+  const encrypted = await encryptBytes(scope, buffer);
+  if (!encrypted) {
+    throw new Error("Chiffrement local indisponible : le fichier ne peut pas être enregistré.");
+  }
+  return {
+    id,
+    scope,
     fileIv: encrypted.iv,
     fileCipher: encrypted.data,
   };
@@ -154,11 +185,19 @@ async function storeUpload(
   if (epoch !== storageEpoch) {
     throw new StaleStorageOperationError();
   }
-  const record = await buildStoredRecord(entry, buffer);
+  const scope = encryptionScope(entry);
+  const metadata = await buildMetadataRecord(entry);
   if (epoch !== storageEpoch) {
     throw new StaleStorageOperationError();
   }
-  const saved = await idbPut(OFFLINE_STORES.uploads, record);
+  const fileRecord = await buildFileRecord(entry.id, scope, buffer);
+  if (epoch !== storageEpoch) {
+    throw new StaleStorageOperationError();
+  }
+  const saved = await idbWriteBatch([
+    { store: OFFLINE_STORES.uploads, op: "put", value: metadata },
+    { store: OFFLINE_STORES.uploadFiles, op: "put", value: fileRecord },
+  ]);
   if (epoch !== storageEpoch) {
     throw new StaleStorageOperationError();
   }
@@ -167,56 +206,59 @@ async function storeUpload(
   }
 }
 
+async function storeUploadMetadata(
+  entry: OfflineFileUpload,
+  epoch = storageEpoch,
+): Promise<void> {
+  if (!idbMode()) {
+    return;
+  }
+  if (epoch !== storageEpoch) {
+    throw new StaleStorageOperationError();
+  }
+  const metadata = await buildMetadataRecord(entry);
+  if (epoch !== storageEpoch) {
+    throw new StaleStorageOperationError();
+  }
+  const saved = await idbPut(OFFLINE_STORES.uploads, metadata);
+  if (epoch !== storageEpoch) {
+    throw new StaleStorageOperationError();
+  }
+  if (!saved) {
+    throw new Error("Écriture IndexedDB des métadonnées du fichier impossible.");
+  }
+}
+
 async function deleteStoredUpload(id: string): Promise<boolean> {
   if (!idbMode()) {
     return true;
   }
-  return idbDelete(OFFLINE_STORES.uploads, id);
+  return idbWriteBatch([
+    { store: OFFLINE_STORES.uploads, op: "delete", key: id },
+    { store: OFFLINE_STORES.uploadFiles, op: "delete", key: id },
+  ]);
 }
 
-async function readLegacyBuffer(record: StoredUploadRecord): Promise<ArrayBuffer | null> {
-  if (record.fileCipher && record.fileIv) {
-    const scope = record.scope || getOfflineScopeKey() || "default";
-    return decryptBytes(scope, record.fileIv, record.fileCipher);
-  }
-  return record.fileRaw ?? null;
-}
-
-async function readStoredUploads(epoch: number): Promise<UploadPayload[]> {
-  const records = await idbGetAll<StoredUploadRecord>(OFFLINE_STORES.uploads);
-  if (epoch !== storageEpoch) {
-    return [];
-  }
-  const result: UploadPayload[] = [];
-  const currentScope = getOfflineScopeKey();
-
-  for (const record of records) {
-    if (epoch !== storageEpoch) {
-      return [];
-    }
-    let entry: OfflineFileUpload | null = null;
-    let buffer: ArrayBuffer | null = null;
-    let decryptedScope: string | null = null;
-    let legacyPlaintext = false;
-
+function parseStoredRecord(
+  record: StoredUploadRecord,
+  currentScope: string | null,
+): Promise<ParsedUpload> {
+  return (async () => {
     if (record.payload) {
-      decryptedScope = record.scope ?? "default";
-      const decoded = await decryptJson<OfflineFileUpload>(decryptedScope, record.payload);
+      const scope = record.scope ?? "default";
+      const decoded = await decryptJson<OfflineFileUpload>(scope, record.payload);
       if (!decoded || typeof decoded !== "object" || typeof decoded.id !== "string") {
-        if (epoch !== storageEpoch) {
-          return [];
-        }
-        await idbDelete(OFFLINE_STORES.uploads, record.id);
-        continue;
+        return { kind: "invalid" };
       }
-      entry = normalizeUpload(decoded);
-      if (record.fileCipher && record.fileIv) {
-        buffer = await decryptBytes(decryptedScope, record.fileIv, record.fileCipher);
-      }
-    } else if (typeof record.fileName === "string") {
-      legacyPlaintext = true;
-      decryptedScope = record.scope ?? (currentScope || "default");
-      entry = normalizeUpload({
+      const entry = normalizeUpload(decoded);
+      const adoptScope =
+        Boolean(currentScope) &&
+        (scope === "default" || entry.scope === null || entry.scope === "default");
+      return { kind: "ready", entry, scope, adoptScope };
+    }
+    if (typeof record.fileName === "string") {
+      const scope = record.scope ?? (currentScope || "default");
+      const entry = normalizeUpload({
         id: record.id,
         label: record.label ?? "Fichier hors ligne",
         endpoint: record.endpoint ?? "",
@@ -231,39 +273,121 @@ async function readStoredUploads(epoch: number): Promise<UploadPayload[]> {
         nextAttemptAt: record.nextAttemptAt ?? null,
         scope: record.scope ?? currentScope,
       });
-      buffer = await readLegacyBuffer(record);
+      return { kind: "legacy-plaintext", entry, scope, record };
     }
+    return { kind: "invalid" };
+  })();
+}
 
-    if (epoch !== storageEpoch) {
-      return [];
+async function readLegacyBuffer(
+  record: StoredUploadRecord,
+  fallbackScope: string,
+): Promise<ArrayBuffer | null> {
+  if (record.fileCipher && record.fileIv) {
+    return decryptBytes(record.scope || fallbackScope, record.fileIv, record.fileCipher);
+  }
+  if (record.fileRaw) {
+    return record.fileRaw;
+  }
+  if (idbMode()) {
+    const stored = await idbGet<StoredUploadFileRecord>(OFFLINE_STORES.uploadFiles, record.id);
+    if (stored?.fileCipher && stored.fileIv) {
+      return decryptBytes(stored.scope || fallbackScope, stored.fileIv, stored.fileCipher);
     }
-    if (!entry || !buffer) {
-      await idbDelete(OFFLINE_STORES.uploads, record.id);
+    if (stored?.fileRaw) {
+      return stored.fileRaw;
+    }
+  }
+  return null;
+}
+
+/**
+ * Charge uniquement les métadonnées : le contenu des fichiers reste chiffré
+ * dans IndexedDB et n'est déchiffré qu'au moment de l'envoi. Les anciens
+ * enregistrements en clair sont migrés vers le format chiffré v2.
+ */
+async function readStoredUploadEntries(epoch: number): Promise<OfflineFileUpload[]> {
+  const records = await idbGetAll<StoredUploadRecord>(OFFLINE_STORES.uploads);
+  if (epoch !== storageEpoch) {
+    return [];
+  }
+  const currentScope = getOfflineScopeKey();
+  const parsed = await Promise.all(
+    records.map((record) => parseStoredRecord(record, currentScope)),
+  );
+  if (epoch !== storageEpoch) {
+    return [];
+  }
+
+  const entries: OfflineFileUpload[] = [];
+  const invalidIds: string[] = [];
+  for (let index = 0; index < records.length; index += 1) {
+    const record = records[index];
+    const result = parsed[index];
+    if (!record || !result) {
+      continue;
+    }
+    if (result.kind === "invalid") {
+      invalidIds.push(record.id);
+      continue;
+    }
+    if (result.kind === "legacy-plaintext") {
+      const buffer = await readLegacyBuffer(result.record, result.scope);
+      if (epoch !== storageEpoch) {
+        return [];
+      }
+      if (!buffer) {
+        invalidIds.push(record.id);
+        continue;
+      }
+      try {
+        const blob = new Blob([buffer], {
+          type: result.entry.fileType || "application/octet-stream",
+        });
+        await storeUpload(result.entry, blob, epoch);
+        if (epoch !== storageEpoch) {
+          return [];
+        }
+        entries.push(result.entry);
+      } catch (error) {
+        if (epoch !== storageEpoch || error instanceof StaleStorageOperationError) {
+          return [];
+        }
+        if (
+          error instanceof Error &&
+          (error.message.startsWith("Chiffrement") ||
+            error.message.includes("stockage local indisponible"))
+        ) {
+          // Appareil sans WebCrypto/IndexedDB exploitable : on garde l'entrée
+          // en mémoire sans écraser l'enregistrement existant.
+          entries.push(result.entry);
+        } else {
+          reportStorageFailure(error);
+        }
+      }
       continue;
     }
 
-    const shouldAdoptScope =
-      Boolean(currentScope) &&
-      (decryptedScope === "default" || entry.scope === null || entry.scope === "default");
-    const targetEntry = shouldAdoptScope ? { ...entry, scope: currentScope } : entry;
-
-    // Chiffre les anciens enregistrements en clair et rattache au périmètre
-    // courant les éléments créés avant l'initialisation de la session.
-    if (legacyPlaintext || shouldAdoptScope) {
+    let entry = result.entry;
+    if (result.adoptScope && currentScope) {
+      const buffer = await readStoredEntryBuffer(entry, result.scope);
+      if (epoch !== storageEpoch) {
+        return [];
+      }
+      if (!buffer) {
+        invalidIds.push(record.id);
+        continue;
+      }
+      const targetEntry = { ...entry, scope: currentScope };
       try {
-        const migrated = await buildStoredRecord(targetEntry, buffer);
+        const blob = new Blob([buffer], {
+          type: entry.fileType || "application/octet-stream",
+        });
+        await storeUpload(targetEntry, blob, epoch);
         if (epoch !== storageEpoch) {
           return [];
         }
-        const saved = await idbPut(OFFLINE_STORES.uploads, migrated);
-        if (epoch !== storageEpoch) {
-          return [];
-        }
-        if (saved) {
-          entry = targetEntry;
-        } else {
-          reportStorageFailure(new Error("Migration IndexedDB refusée."));
-        }
+        entry = targetEntry;
       } catch (error) {
         if (epoch !== storageEpoch || error instanceof StaleStorageOperationError) {
           return [];
@@ -271,13 +395,47 @@ async function readStoredUploads(epoch: number): Promise<UploadPayload[]> {
         reportStorageFailure(error);
       }
     }
-
-    result.push({
-      entry,
-      file: new Blob([buffer], { type: entry.fileType || "application/octet-stream" }),
-    });
+    entries.push(entry);
   }
-  return result.sort((a, b) => a.entry.createdAt - b.entry.createdAt);
+
+  if (invalidIds.length > 0 && idbMode()) {
+    await idbWriteBatch(
+      invalidIds.flatMap((id) => [
+        { store: OFFLINE_STORES.uploads, op: "delete" as const, key: id },
+        { store: OFFLINE_STORES.uploadFiles, op: "delete" as const, key: id },
+      ]),
+    );
+  }
+  if (epoch !== storageEpoch) {
+    return [];
+  }
+  return entries;
+}
+
+async function readStoredEntryBuffer(
+  entry: OfflineFileUpload,
+  scopeHint: string,
+): Promise<ArrayBuffer | null> {
+  if (!idbMode()) {
+    return null;
+  }
+  const stored = await idbGet<StoredUploadFileRecord>(OFFLINE_STORES.uploadFiles, entry.id);
+  if (stored) {
+    if (stored.fileCipher && stored.fileIv) {
+      const buffer = await decryptBytes(stored.scope || scopeHint, stored.fileIv, stored.fileCipher);
+      if (buffer) {
+        return buffer;
+      }
+    }
+    if (stored.fileRaw) {
+      return stored.fileRaw;
+    }
+  }
+  const record = await idbGet<StoredUploadRecord>(OFFLINE_STORES.uploads, entry.id);
+  if (!record) {
+    return null;
+  }
+  return readLegacyBuffer(record, scopeHint);
 }
 
 export function hydrateOfflineUploads(): Promise<void> {
@@ -291,18 +449,13 @@ export function hydrateOfflineUploads(): Promise<void> {
   }
   const epoch = storageEpoch;
   hydration = (async () => {
-    const stored = await readStoredUploads(epoch);
+    const stored = await readStoredUploadEntries(epoch);
     if (epoch !== storageEpoch) {
       return;
     }
-    const storedIds = new Set(stored.map((item) => item.entry.id));
+    const storedIds = new Set(stored.map((entry) => entry.id));
     const memoryOnly = uploads.filter((entry) => !storedIds.has(entry.id) && payloads.has(entry.id));
-    uploads = [...stored.map((item) => item.entry), ...memoryOnly].sort(
-      (a, b) => a.createdAt - b.createdAt,
-    );
-    for (const item of stored) {
-      payloads.set(item.entry.id, item.file);
-    }
+    uploads = [...stored, ...memoryOnly].sort((a, b) => a.createdAt - b.createdAt);
     hydrated = true;
     emit();
   })().catch((error) => {
@@ -315,6 +468,29 @@ export function hydrateOfflineUploads(): Promise<void> {
     }
   });
   return hydration;
+}
+
+async function getUploadBlob(
+  entry: OfflineFileUpload,
+  epoch: number,
+): Promise<Blob | null> {
+  const cached = payloads.get(entry.id);
+  if (cached) {
+    return cached;
+  }
+  if (!idbMode()) {
+    return null;
+  }
+  const buffer = await readStoredEntryBuffer(entry, encryptionScope(entry));
+  if (epoch !== storageEpoch) {
+    return null;
+  }
+  if (!buffer) {
+    return null;
+  }
+  const blob = new Blob([buffer], { type: entry.fileType || "application/octet-stream" });
+  payloads.set(entry.id, blob);
+  return blob;
 }
 
 export function getOfflineUploadsSnapshot(): OfflineFileUpload[] {
@@ -401,10 +577,19 @@ export async function enqueueOfflineFileUpload(input: {
     }
   }
 
-  uploads = [...uploads, entry].sort((a, b) => a.createdAt - b.createdAt).slice(-MAX_UPLOADS);
+  const combined = [...uploads, entry].sort((a, b) => a.createdAt - b.createdAt);
+  const dropped = combined.slice(0, Math.max(0, combined.length - MAX_UPLOADS));
+  uploads = combined.slice(-MAX_UPLOADS);
+  for (const old of dropped) {
+    payloads.delete(old.id);
+    if (idbMode()) {
+      void deleteStoredUpload(old.id).catch(() => undefined);
+    }
+  }
   payloads.set(entry.id, input.file);
   hydrated = true;
   emit();
+  notifyOfflinePendingChanged();
   return entry;
 }
 
@@ -476,7 +661,7 @@ async function postUpload(entry: OfflineFileUpload, file: Blob): Promise<{ ok: b
         payload?.message ??
         (response.status === 401
           ? "Session expirée. Reconnectez-vous pour synchroniser les fichiers en attente."
-          : `Envoi refus? (${response.status}).`),
+          : `Envoi refusé (${response.status}).`),
     };
   } catch (error) {
     const aborted = error instanceof DOMException && error.name === "AbortError";
@@ -522,7 +707,11 @@ async function performFlushUploads(force: boolean): Promise<OfflineUploadSyncSum
     if (!force && entry.nextAttemptAt && entry.nextAttemptAt > now) {
       continue;
     }
-    const blob = payloads.get(entry.id);
+    const blob = await getUploadBlob(entry, epoch);
+    if (epoch !== storageEpoch) {
+      summary.pending = uploads.length;
+      return summary;
+    }
     if (!blob) {
       await removeUpload(entry.id);
       summary.failed += 1;
@@ -567,8 +756,10 @@ async function performFlushUploads(force: boolean): Promise<OfflineUploadSyncSum
       summary.errors.push(`${entry.label} : ${result.error}`);
     }
     if (idbMode()) {
+      // Seules les métadonnées changent : le fichier chiffré n'est pas réécrit.
+      payloads.delete(entry.id);
       try {
-        await storeUpload(updated, blob, epoch);
+        await storeUploadMetadata(updated, epoch);
       } catch (error) {
         if (epoch !== storageEpoch || error instanceof StaleStorageOperationError) {
           summary.pending = uploads.length;
@@ -600,6 +791,9 @@ export async function wipeOfflineUploads(): Promise<void> {
   hydrated = true;
   emit();
   if (idbMode()) {
-    await idbClear(OFFLINE_STORES.uploads);
+    await idbWriteBatch([
+      { store: OFFLINE_STORES.uploads, op: "clear" },
+      { store: OFFLINE_STORES.uploadFiles, op: "clear" },
+    ]);
   }
 }

@@ -59,10 +59,18 @@ export function ServiceWorkerRegister() {
       window.location.reload();
     }
 
+    let lastUpdateCheckAt = 0;
+    const UPDATE_CHECK_MIN_INTERVAL_MS = 15 * 60 * 1000;
+
     function checkForUpdate(registration: ServiceWorkerRegistration) {
-      if (document.visibilityState === "visible" && navigator.onLine) {
-        registration.update().catch(() => undefined);
+      if (document.visibilityState !== "visible" || !navigator.onLine) {
+        return;
       }
+      if (Date.now() - lastUpdateCheckAt < UPDATE_CHECK_MIN_INTERVAL_MS) {
+        return;
+      }
+      lastUpdateCheckAt = Date.now();
+      registration.update().catch(() => undefined);
     }
 
     navigator.serviceWorker.addEventListener("controllerchange", handleControllerChange);

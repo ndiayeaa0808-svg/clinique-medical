@@ -4,8 +4,10 @@ const PAGES_CACHE = `${VERSION}-pages`;
 const MAX_PAGE_ENTRIES = 120;
 const MAX_WARM_ROUTES = 80;
 const MAX_WARM_ASSETS = 400;
-const NETWORK_TIMEOUT_MS = 5000;
-const WARM_MIN_REFRESH_MS = 60000;
+const NETWORK_TIMEOUT_MS = 3500;
+const WARM_MIN_REFRESH_MS = 5 * 60 * 1000;
+const WARM_BUDGET_MS = 25000;
+const WARM_CONCURRENCY = 6;
 const LAST_PAGE_KEY = `${self.location.origin}/__offline-last-page__`;
 
 const PRECACHE_URLS = [
@@ -73,7 +75,7 @@ self.addEventListener("message", (event) => {
     return;
   }
   if (data.type === "WARM_ROUTES") {
-    event.waitUntil(warmRoutes(data.urls, { force: data.force === true }));
+    event.waitUntil(enqueueWarm(data.urls, { force: data.force === true }));
     return;
   }
   if (data.type === "CLEAR_PAGES") {
@@ -185,11 +187,12 @@ async function networkFirstPage(request) {
   const url = new URL(request.url);
   const cache = await caches.open(PAGES_CACHE);
   const key = pageKey(url);
+  const background = { promise: Promise.resolve() };
 
   try {
     const response = await fetchWithTimeout(request);
     if (response.redirected) {
-      return Response.redirect(response.url, 302);
+      return { response: Response.redirect(response.url, 302), background: background.promise };
     }
     const contentType = response.headers.get("content-type") || "";
     if (
@@ -198,36 +201,41 @@ async function networkFirstPage(request) {
       !response.redirected &&
       contentType.includes("text/html")
     ) {
-      await cache.put(key, response.clone());
-      await trimPages(cache);
-      await rememberLastPage(key.slice(url.origin.length));
+      // La réponse est renvoyée immédiatement : l'écriture en cache et le
+      // nettoyage des entrées anciennes se font en arrière-plan.
+      const copy = response.clone();
+      background.promise = (async () => {
+        await cache.put(key, copy);
+        await trimPages(cache);
+        await rememberLastPage(key.slice(url.origin.length));
+      })().catch(() => undefined);
     } else if (response.status >= 500) {
       const cached = await cache.match(key);
       if (cached) {
-        return cached;
+        return { response: cached, background: background.promise };
       }
     }
-    return response;
+    return { response, background: background.promise };
   } catch {
-    return offlinePageFallback(url);
+    return { response: await offlinePageFallback(url), background: background.promise };
   }
 }
 
 async function handleAuthNavigation(request) {
   if (self.navigator.onLine === false) {
-    return offlinePageFallback(new URL(request.url));
+    return { response: await offlinePageFallback(new URL(request.url)), background: Promise.resolve() };
   }
   try {
     const response = await fetchWithTimeout(request);
     // Une page d'authentification consultée invalide les pages protégées
-    // (déconnexion / changement de compte).
-    await clearPages();
+    // (déconnexion / changement de compte) sans retarder l'affichage.
+    const background = clearPages().catch(() => undefined);
     if (response.redirected) {
-      return Response.redirect(response.url, 302);
+      return { response: Response.redirect(response.url, 302), background };
     }
-    return response;
+    return { response, background };
   } catch {
-    return offlinePageFallback(new URL(request.url));
+    return { response: await offlinePageFallback(new URL(request.url)), background: Promise.resolve() };
   }
 }
 
@@ -240,7 +248,7 @@ async function cacheFirst(request) {
 
   const response = await fetch(request);
   if (response.ok && response.type === "basic") {
-    cache.put(request, response.clone());
+    cache.put(request, response.clone()).catch(() => undefined);
   }
   return response;
 }
@@ -284,13 +292,12 @@ async function warmRoute(pages, path, force) {
   }
 }
 
-const WARM_CONCURRENCY = 4;
-
 async function warmRoutes(rawUrls, options = {}) {
   if (!Array.isArray(rawUrls) || self.navigator.onLine === false) {
     return;
   }
   const force = Boolean(options && options.force);
+  const deadline = Date.now() + WARM_BUDGET_MS;
 
   const pages = await caches.open(PAGES_CACHE);
   const assets = await caches.open(STATIC_CACHE);
@@ -320,22 +327,26 @@ async function warmRoutes(rawUrls, options = {}) {
 
   const assetPaths = new Set();
   let warmed = 0;
+  let cursor = 0;
 
-  for (let index = 0; index < paths.length; index += WARM_CONCURRENCY) {
-    if (self.navigator.onLine === false) {
-      break;
-    }
-    const results = await Promise.all(
-      paths
-        .slice(index, index + WARM_CONCURRENCY)
-        .map((path) => warmRoute(pages, path, force)),
-    );
-    for (const result of results) {
+  async function pageWorker() {
+    while (cursor < paths.length) {
+      if (self.navigator.onLine === false || Date.now() > deadline) {
+        return;
+      }
+      const path = paths[cursor];
+      cursor += 1;
+      const result = await warmRoute(pages, path, force);
       warmed += result.warmed;
       for (const assetPath of result.assetPaths) {
         assetPaths.add(assetPath);
       }
     }
+  }
+
+  const pageWorkers = Math.min(WARM_CONCURRENCY, paths.length);
+  if (pageWorkers > 0) {
+    await Promise.all(Array.from({ length: pageWorkers }, () => pageWorker()));
   }
 
   if (warmed > 0) {
@@ -352,24 +363,34 @@ async function warmRoutes(rawUrls, options = {}) {
     }),
   );
 
+  const missingAssets = [...assetPaths]
+    .filter((assetPath) => !existingAssets.has(assetPath))
+    .slice(0, MAX_WARM_ASSETS);
   let fetchedAssets = 0;
-  for (const assetPath of assetPaths) {
-    if (self.navigator.onLine === false || fetchedAssets >= MAX_WARM_ASSETS) {
-      break;
-    }
-    if (existingAssets.has(assetPath)) {
-      continue;
-    }
-    existingAssets.add(assetPath);
-    try {
-      const response = await fetch(assetPath, { credentials: "same-origin" });
-      if (response.ok) {
-        await assets.put(`${self.location.origin}${assetPath}`, response.clone());
-        fetchedAssets += 1;
+  let assetCursor = 0;
+
+  async function assetWorker() {
+    while (assetCursor < missingAssets.length) {
+      if (self.navigator.onLine === false || Date.now() > deadline) {
+        return;
       }
-    } catch {
-      // Ressource retentée plus tard.
+      const assetPath = missingAssets[assetCursor];
+      assetCursor += 1;
+      try {
+        const response = await fetch(assetPath, { credentials: "same-origin" });
+        if (response.ok) {
+          await assets.put(`${self.location.origin}${assetPath}`, response.clone());
+          fetchedAssets += 1;
+        }
+      } catch {
+        // Ressource retentée plus tard.
+      }
     }
+  }
+
+  const assetWorkers = Math.min(WARM_CONCURRENCY, missingAssets.length);
+  if (assetWorkers > 0) {
+    await Promise.all(Array.from({ length: assetWorkers }, () => assetWorker()));
   }
 
   if (warmed > 0 || fetchedAssets > 0) {
@@ -378,6 +399,17 @@ async function warmRoutes(rawUrls, options = {}) {
       client.postMessage({ type: "OFFLINE_WARM_DONE", warmed, assets: fetchedAssets }),
     );
   }
+}
+
+let warmQueue = Promise.resolve();
+
+function enqueueWarm(urls, options) {
+  const run = warmQueue.then(
+    () => warmRoutes(urls, options),
+    () => warmRoutes(urls, options),
+  );
+  warmQueue = run.catch(() => undefined);
+  return run;
 }
 
 self.addEventListener("fetch", (event) => {
@@ -396,7 +428,9 @@ self.addEventListener("fetch", (event) => {
 
   if (AUTH_PATHS.includes(url.pathname)) {
     if (request.mode === "navigate") {
-      event.respondWith(handleAuthNavigation(request));
+      const pending = handleAuthNavigation(request);
+      event.respondWith(pending.then((result) => result.response));
+      event.waitUntil(pending.then((result) => result.background).catch(() => undefined));
     } else if (
       request.headers.get("RSC") === "1" &&
       !request.headers.get("Next-Router-Prefetch")
@@ -411,7 +445,9 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (request.mode === "navigate") {
-    event.respondWith(networkFirstPage(request));
+    const pending = networkFirstPage(request);
+    event.respondWith(pending.then((result) => result.response));
+    event.waitUntil(pending.then((result) => result.background).catch(() => undefined));
     return;
   }
 
