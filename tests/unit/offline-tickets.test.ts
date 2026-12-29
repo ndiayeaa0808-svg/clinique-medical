@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createOfflineTicket, listOfflineTickets } from "@/lib/offline/tickets";
+import {
+  clearOfflineTickets,
+  createOfflineTicket,
+  filterPendingOfflineTickets,
+  getOfflineTicketsSnapshot,
+  listOfflineTickets,
+  subscribeOfflineTickets,
+} from "@/lib/offline/tickets";
 
 describe("tickets provisoires hors ligne", () => {
   beforeEach(() => {
@@ -55,5 +62,37 @@ describe("tickets provisoires hors ligne", () => {
     expect(ticket.patientName).toBe("Fatou Sow");
     expect(ticket.services).toEqual(["Échographie"]);
     expect(ticket.notes).toBe("Contrôle");
+  });
+
+  it("n'expose que les tickets dont l'action locale est encore en attente", () => {
+    const pending = createOfflineTicket(
+      { patientName: "Awa Diop", services: [] },
+      "queue-entry-1",
+    );
+    createOfflineTicket({ patientName: "Moussa Ndiaye", services: [] }, "queue-entry-2");
+    createOfflineTicket({ patientName: "Sans file", services: [] });
+
+    const visible = filterPendingOfflineTickets(listOfflineTickets(), [
+      { id: "queue-entry-1" },
+      { id: "autre-action" },
+    ]);
+
+    expect(visible.map((ticket) => ticket.id)).toEqual([pending.id]);
+    expect(filterPendingOfflineTickets(listOfflineTickets(), [])).toEqual([]);
+  });
+
+  it("notifie les abonnés et purge l'historique local", () => {
+    const listener = vi.fn();
+    const unsubscribe = subscribeOfflineTickets(listener);
+
+    createOfflineTicket({ patientName: "Awa Diop", services: [] });
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(getOfflineTicketsSnapshot()).toHaveLength(1);
+
+    clearOfflineTickets();
+    expect(listOfflineTickets()).toEqual([]);
+    expect(getOfflineTicketsSnapshot()).toEqual([]);
+
+    unsubscribe();
   });
 });

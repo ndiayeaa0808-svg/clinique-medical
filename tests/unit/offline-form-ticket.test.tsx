@@ -1,13 +1,18 @@
 import { useState } from "react";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GuichetRegisterForm } from "@/components/reception/guichet-register-form";
+import { LiveCompactQueueList } from "@/components/reception/live-queue-tickets";
 import { OfflineTicketDialog } from "@/components/reception/offline-ticket-dialog";
 import { QueueTicketForm } from "@/components/reception/queue-ticket-form";
 import { OfflineForm } from "@/components/shared/offline-form";
-import { getOfflineQueueSnapshot, refreshOfflineQueueFromStorage } from "@/lib/offline/queue";
+import {
+  getOfflineQueueSnapshot,
+  refreshOfflineQueueFromStorage,
+  removeOfflineQueueEntry,
+} from "@/lib/offline/queue";
 import type { OfflineTicket } from "@/lib/offline/tickets";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
@@ -271,5 +276,54 @@ describe("ticket provisoire hors ligne", () => {
 
     expect(getOfflineQueueSnapshot()).toHaveLength(1);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("affiche le ticket provisoire dans la file tant que l'action reste en attente", async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <OfflineForm
+          operation="guichet_check_in"
+          label="Enregistrement de l'arrivant"
+          buildOfflineTicket={() => ({
+            patientName: "Awa Diop",
+            services: ["Consultation générale"],
+            doctorName: "Dr Fall",
+          })}
+        >
+          <button type="submit">Enregistrer</button>
+        </OfflineForm>
+        <LiveCompactQueueList
+          tickets={[]}
+          secondaryField="service"
+          emptyVariant="text"
+          emptyTitle="Aucun patient en attente."
+        />
+      </>,
+    );
+
+    expect(screen.getByText("Aucun patient en attente.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Enregistrer" }));
+    await screen.findByRole("dialog", { name: /Ticket provisoire H-001/ });
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    expect(screen.getByText("H-001")).toBeInTheDocument();
+    expect(screen.getByText("Awa Diop")).toBeInTheDocument();
+    expect(screen.getByText("Hors ligne")).toBeInTheDocument();
+
+    const entry = getOfflineQueueSnapshot()[0];
+    expect(entry).toBeDefined();
+    act(() => {
+      removeOfflineQueueEntry(entry.id);
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText("H-001")).not.toBeInTheDocument();
+    });
+    expect(screen.getByText("Aucun patient en attente.")).toBeInTheDocument();
   });
 });

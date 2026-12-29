@@ -1,19 +1,17 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { ShieldCheck, Stethoscope, UserCheck, Users } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { ActivityIndicatorsCard } from "@/components/shared/activity-indicators";
+import { ActivityPeriodControls } from "@/components/shared/activity-period-controls";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { APPOINTMENT_STATUS_LABEL } from "@/lib/appointments/status";
 import { requirePermission } from "@/lib/auth/session";
 import { PAYMENT_METHOD_LABEL } from "@/lib/billing/status";
 import { getAdminDoctorStats } from "@/lib/services/admin-doctors";
 import {
-  type ActivityPeriod,
   getAdminStatistics,
   getPeriodActivity,
+  resolveActivityPeriod,
 } from "@/lib/services/admin-stats";
 import { getAdminUserStats } from "@/lib/services/admin-users";
 import { formatXof, isValidIsoDate, todayInDakar } from "@/lib/utils/format";
@@ -22,17 +20,6 @@ export const metadata: Metadata = {
   title: "Administration",
 };
 
-const PERIOD_OPTIONS: { value: ActivityPeriod; label: string; param: string }[] = [
-  { value: "day", label: "Jour", param: "jour" },
-  { value: "week", label: "Semaine", param: "semaine" },
-  { value: "month", label: "Mois", param: "mois" },
-];
-
-function resolvePeriod(value: string | undefined): ActivityPeriod {
-  const match = PERIOD_OPTIONS.find((option) => option.param === value);
-  return match?.value ?? "day";
-}
-
 export default async function AdminDashboardPage({
   searchParams,
 }: {
@@ -40,7 +27,7 @@ export default async function AdminDashboardPage({
 }) {
   const { profile } = await requirePermission("dashboard.view");
   const query = await searchParams;
-  const period = resolvePeriod(query.periode);
+  const period = resolveActivityPeriod(query.periode);
   const selectedDate = query.date && isValidIsoDate(query.date) ? query.date : todayInDakar();
   const [stats, doctorStats, activity, current] = await Promise.all([
     getAdminUserStats(),
@@ -59,38 +46,11 @@ export default async function AdminDashboardPage({
             Activité de la clinique et accès aux outils d&apos;administration.
           </p>
         </div>
-        <div className="flex flex-wrap items-end gap-2">
-          <div className="flex flex-wrap items-center gap-1">
-            {PERIOD_OPTIONS.map((option) => (
-              <Button
-                key={option.value}
-                asChild
-                size="sm"
-                variant={period === option.value ? "default" : "outline"}
-              >
-                <Link href={`/admin?periode=${option.param}&date=${selectedDate}`}>
-                  {option.label}
-                </Link>
-              </Button>
-            ))}
-          </div>
-          <form method="get" className="flex flex-wrap items-end gap-2">
-            <input
-              type="hidden"
-              name="periode"
-              value={PERIOD_OPTIONS.find((o) => o.value === period)?.param}
-            />
-            <div className="grid gap-1">
-              <Label htmlFor="date" className="text-xs">
-                Date
-              </Label>
-              <Input id="date" type="date" name="date" defaultValue={selectedDate} />
-            </div>
-            <Button type="submit" variant="outline" size="sm">
-              Filtrer
-            </Button>
-          </form>
-        </div>
+        <ActivityPeriodControls
+          period={period}
+          selectedDate={selectedDate}
+          basePath="/admin"
+        />
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -141,62 +101,11 @@ export default async function AdminDashboardPage({
         </Card>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Activité · {current.label}</CardTitle>
-          <CardDescription>
-            Indicateurs consolidés sur la période sélectionnée (jour, semaine ou mois).
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="bg-muted/40 grid gap-0.5 rounded-lg border p-3">
-            <p className="text-muted-foreground text-xs">Nouveaux patients</p>
-            <p className="text-2xl font-semibold">{current.newPatients}</p>
-          </div>
-          <div className="bg-muted/40 grid gap-0.5 rounded-lg border p-3">
-            <p className="text-muted-foreground text-xs">Rendez-vous</p>
-            <p className="text-2xl font-semibold">{current.appointments}</p>
-            <p className="text-muted-foreground text-xs">
-              {current.completedAppointments} terminé
-              {current.completedAppointments > 1 ? "s" : ""}
-            </p>
-          </div>
-          <div className="bg-muted/40 grid gap-0.5 rounded-lg border p-3">
-            <p className="text-muted-foreground text-xs">Consultations finalisées</p>
-            <p className="text-2xl font-semibold">{current.consultations}</p>
-          </div>
-          <div className="bg-muted/40 grid gap-0.5 rounded-lg border p-3">
-            <p className="text-muted-foreground text-xs">Encaissé</p>
-            <p className="text-xl font-semibold">{formatXof(current.revenue)}</p>
-            <p className="text-muted-foreground text-xs">
-              {current.paymentsCount} paiement{current.paymentsCount > 1 ? "s" : ""}
-            </p>
-          </div>
-          <div className="bg-muted/40 grid gap-0.5 rounded-lg border p-3">
-            <p className="text-muted-foreground text-xs">Dépenses</p>
-            <p className="text-xl font-semibold">{formatXof(current.expenses)}</p>
-          </div>
-          <div className="bg-muted/40 grid gap-0.5 rounded-lg border p-3">
-            <p className="text-muted-foreground text-xs">Résultat de la période</p>
-            <p className="text-xl font-semibold">{formatXof(current.net)}</p>
-          </div>
-          <div className="bg-muted/40 grid gap-0.5 rounded-lg border p-3">
-            <p className="text-muted-foreground text-xs">En attente à l&apos;accueil</p>
-            <p className="text-2xl font-semibold">{current.queue.waiting}</p>
-            <p className="text-muted-foreground text-xs">
-              {current.queue.total} ticket{current.queue.total > 1 ? "s" : ""} sur la période
-            </p>
-          </div>
-          <div className="bg-muted/40 grid gap-0.5 rounded-lg border p-3">
-            <p className="text-muted-foreground text-xs">Solde à recouvrer</p>
-            <p className="text-xl font-semibold">{formatXof(activity.outstandingTotal)}</p>
-            <p className="text-muted-foreground text-xs">
-              {activity.openInvoices} facture{activity.openInvoices > 1 ? "s" : ""} ouverte
-              {activity.openInvoices > 1 ? "s" : ""}
-            </p>
-          </div>
-        </CardContent>
-      </Card>
+      <ActivityIndicatorsCard
+        current={current}
+        outstandingTotal={activity.outstandingTotal}
+        openInvoices={activity.openInvoices}
+      />
 
       <div className="grid gap-3 lg:grid-cols-2">
         <Card>

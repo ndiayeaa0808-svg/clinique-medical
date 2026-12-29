@@ -27,6 +27,8 @@ import {
 const BASE_PROBE_INTERVAL_MS = 15000;
 const MAX_PROBE_INTERVAL_MS = 2 * 60 * 1000;
 const VISIBILITY_PROBE_MIN_GAP_MS = 15000;
+const BANNER_CLASS =
+  "notice-auto-dismiss fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-[100] mx-auto flex max-w-3xl items-center justify-center gap-2 rounded-lg px-4 py-2 text-center text-xs font-medium text-white shadow-lg sm:text-sm";
 
 function subscribeToConnectionChange(callback: () => void): () => void {
   window.addEventListener("online", callback);
@@ -85,6 +87,14 @@ export function OfflineIndicator() {
     (queuedEntries.some((entry) => entry.lastError) || queuedUploads.some((entry) => entry.lastError));
   const offline = !navigatorOnline || !serverReachable || nextOffline;
   const lastError = journal.lastError ?? queuedEntries.find((entry) => entry.lastError)?.lastError ?? queuedUploads.find((entry) => entry.lastError)?.lastError ?? null;
+  // La clé remonte l'élément (et donc son animation CSS) dès que l'état change.
+  const noticeKey = offline
+    ? `offline:${pendingCount}`
+    : pendingCount > 0
+      ? `${journal.syncing ? "syncing" : "pending"}:${pendingCount}`
+      : lastError
+        ? `error:${lastError}`
+        : "idle";
 
   useEffect(() => {
     let cancelled = false;
@@ -186,9 +196,10 @@ export function OfflineIndicator() {
   if (offline) {
     return (
       <div
+        key={noticeKey}
         role="status"
         aria-live="polite"
-        className="fixed inset-x-0 top-0 z-[100] flex items-center justify-center gap-2 bg-amber-600 px-4 py-2 text-center text-xs font-medium text-white shadow-md sm:text-sm"
+        className={`${BANNER_CLASS} bg-amber-600`}
       >
         <WifiOff className="size-4 shrink-0" aria-hidden="true" />
         <span>
@@ -209,7 +220,7 @@ export function OfflineIndicator() {
       <div
         role="alert"
         aria-live="assertive"
-        className="fixed inset-x-0 top-0 z-[100] flex items-center justify-center gap-2 bg-rose-700 px-4 py-2 text-center text-xs font-medium text-white shadow-md sm:text-sm"
+        className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-[100] mx-auto flex max-w-3xl items-center justify-center gap-2 rounded-lg bg-rose-700 px-4 py-2 text-center text-xs font-medium text-white shadow-lg sm:text-sm"
       >
         <span>
           Conflit de version : {blockedEntries[0]?.label} en attente de votre décision. Ouvrez la
@@ -223,11 +234,10 @@ export function OfflineIndicator() {
     const isWaiting = waitingForNetwork && !journal.syncing;
     return (
       <div
+        key={noticeKey}
         role="status"
         aria-live="polite"
-        className={`fixed inset-x-0 top-0 z-[100] flex items-center justify-center gap-2 px-4 py-2 text-center text-xs font-medium text-white shadow-md sm:text-sm ${
-          isWaiting ? "bg-amber-600" : "bg-sky-600"
-        }`}
+        className={`${BANNER_CLASS} ${isWaiting ? "bg-amber-600" : "bg-sky-600"}`}
       >
         {isWaiting ? (
           <>
@@ -254,9 +264,10 @@ export function OfflineIndicator() {
   if (lastError) {
     return (
       <div
+        key={noticeKey}
         role="status"
         aria-live="polite"
-        className="fixed inset-x-0 top-0 z-[100] flex items-center justify-center gap-2 bg-rose-600 px-4 py-2 text-center text-xs font-medium text-white shadow-md sm:text-sm"
+        className={`${BANNER_CLASS} bg-rose-600`}
       >
         <span>Synchronisation partielle : {lastError}</span>
       </div>

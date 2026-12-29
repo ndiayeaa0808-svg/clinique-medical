@@ -4,6 +4,7 @@ import { resetSyncJournal } from "@/lib/offline/journal";
 import { resetOfflinePending } from "@/lib/offline/pending";
 import { clearOfflineQueue, wipeOfflineQueueStorage } from "@/lib/offline/queue";
 import { clearOfflineScope } from "@/lib/offline/scope";
+import { clearOfflineTickets } from "@/lib/offline/tickets";
 
 /**
  * Supprime toutes les données locales hors ligne : file d'actions, fichiers en
@@ -17,6 +18,7 @@ export async function purgeOfflineLocalData(options: { keepScope?: boolean } = {
   await purgeAllCrypto();
   resetSyncJournal();
   resetOfflinePending();
+  clearOfflineTickets();
   if (!options.keepScope) {
     clearOfflineScope();
   }

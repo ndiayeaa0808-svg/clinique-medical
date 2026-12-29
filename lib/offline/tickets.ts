@@ -5,6 +5,7 @@ const TICKETS_KEY = "clinique-medicale:offline-tickets:v1";
 const MAX_STORED_TICKETS = 100;
 
 export const OFFLINE_TICKET_PREFIX = "H";
+export const EMPTY_OFFLINE_TICKETS: OfflineTicket[] = [];
 
 export type OfflineTicketDraft = {
   patientName: string;
@@ -32,6 +33,14 @@ export type OfflineTicket = {
 type Counter = { date: string; count: number };
 
 let memoryCounter: Counter = { date: "", count: 0 };
+let snapshot: OfflineTicket[] | null = null;
+let storageListenerAttached = false;
+const listeners = new Set<() => void>();
+
+function emitTicketsChange() {
+  snapshot = null;
+  listeners.forEach((listener) => listener());
+}
 
 function canUseStorage(): boolean {
   return typeof window !== "undefined";
@@ -113,6 +122,62 @@ function storeOfflineTicket(ticket: OfflineTicket) {
   } catch {
     // Le ticket reste imprimable même si l'historique local est saturé.
   }
+  emitTicketsChange();
+}
+
+export function getOfflineTicketsSnapshot(): OfflineTicket[] {
+  if (snapshot === null) {
+    snapshot = listOfflineTickets();
+  }
+  return snapshot;
+}
+
+export function getOfflineTicketsServerSnapshot(): OfflineTicket[] {
+  return EMPTY_OFFLINE_TICKETS;
+}
+
+export function subscribeOfflineTickets(listener: () => void): () => void {
+  listeners.add(listener);
+  if (!storageListenerAttached && canUseStorage()) {
+    storageListenerAttached = true;
+    window.addEventListener("storage", (event) => {
+      if (event.key === TICKETS_KEY || event.key === null) {
+        emitTicketsChange();
+      }
+    });
+  }
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/**
+ * Ne conserve que les tickets provisoires dont l'action locale est encore en
+ * attente de synchronisation. Dès que l'action est synchronisée, le ticket
+ * définitif prend le relais.
+ */
+export function filterPendingOfflineTickets(
+  tickets: readonly OfflineTicket[],
+  queueEntries: readonly { id: string }[],
+): OfflineTicket[] {
+  const pendingIds = new Set(queueEntries.map((entry) => entry.id));
+  return tickets.filter(
+    (ticket) => ticket.queueEntryId !== null && pendingIds.has(ticket.queueEntryId),
+  );
+}
+
+export function clearOfflineTickets() {
+  if (!canUseStorage()) {
+    return;
+  }
+  try {
+    window.localStorage.removeItem(TICKETS_KEY);
+    window.localStorage.removeItem(COUNTER_KEY);
+  } catch {
+    // Stockage indisponible : on réinitialise au moins la mémoire.
+  }
+  memoryCounter = { date: "", count: 0 };
+  emitTicketsChange();
 }
 
 export function createOfflineTicket(

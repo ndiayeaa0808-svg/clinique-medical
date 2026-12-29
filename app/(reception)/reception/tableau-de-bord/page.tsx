@@ -12,10 +12,24 @@ import {
 } from "lucide-react";
 
 import { AppointmentStatusBadge } from "@/components/patient/appointment-status-badge";
-import { QueueStatusBadge } from "@/components/reception/queue-status-badge";
+import {
+  LiveActivityWaitingDetail,
+  LiveActivityWaitingValue,
+  LiveQueueCardDescription,
+  LiveQueueCount,
+} from "@/components/reception/live-queue-summary";
+import { LiveCompactQueueList } from "@/components/reception/live-queue-tickets";
+import { ActivityIndicatorsCard } from "@/components/shared/activity-indicators";
+import { ActivityPeriodControls } from "@/components/shared/activity-period-controls";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requirePermission } from "@/lib/auth/session";
+import {
+  getOutstandingInvoicesSummary,
+  getPeriodActivity,
+  getRestrictedActivityTotals,
+  resolveActivityPeriod,
+} from "@/lib/services/admin-stats";
 import { getPendingInvoices } from "@/lib/services/billing";
 import { getQueueBoard } from "@/lib/services/queue";
 import { getReceptionDay } from "@/lib/services/reception";
@@ -24,6 +38,7 @@ import {
   formatIsoDateLong,
   formatSlotTime,
   formatXof,
+  isValidIsoDate,
   todayInDakar,
 } from "@/lib/utils/format";
 
@@ -33,21 +48,47 @@ export const metadata: Metadata = {
 
 const ACTIVE_QUEUE_STATUSES = new Set(["waiting", "called", "in_consultation"]);
 
-export default async function ReceptionDashboardPage() {
+export default async function ReceptionDashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ periode?: string; date?: string }>;
+}) {
   const session = await requirePermission("dashboard.view");
   const { profile, permissions } = session;
+  const query = await searchParams;
   const greeting = profile.first_name ? `Bonjour ${profile.first_name}` : "Bienvenue";
+  const period = resolveActivityPeriod(query.periode);
+  const selectedDate = query.date && isValidIsoDate(query.date) ? query.date : todayInDakar();
 
   const today = todayInDakar();
   const canQueue = permissions.includes("queue.view");
   const canAppointments = permissions.includes("appointments.view");
   const canInvoices = permissions.includes("invoices.view");
 
-  const [queue, dayAppointments, pendingInvoices] = await Promise.all([
+  const [
+    queue,
+    dayAppointments,
+    pendingInvoices,
+    activityBase,
+    restrictedActivity,
+    outstanding,
+  ] = await Promise.all([
     canQueue ? getQueueBoard(today) : Promise.resolve(null),
     canAppointments ? getReceptionDay(today) : Promise.resolve([]),
     canInvoices ? getPendingInvoices(50) : Promise.resolve([]),
+    getPeriodActivity(period, selectedDate),
+    profile.clinic_id
+      ? getRestrictedActivityTotals(period, selectedDate, profile.clinic_id)
+      : Promise.resolve({ consultations: 0, expenses: 0 }),
+    getOutstandingInvoicesSummary(),
   ]);
+
+  const activity = {
+    ...activityBase,
+    consultations: restrictedActivity.consultations,
+    expenses: restrictedActivity.expenses,
+    net: activityBase.revenue - restrictedActivity.expenses,
+  };
 
   const activeDay = dayAppointments.filter(
     (appointment) => appointment.status !== "cancelled" && appointment.status !== "no_show",
@@ -60,7 +101,7 @@ export default async function ReceptionDashboardPage() {
   const stats = [
     {
       label: "Patients dans le circuit",
-      value: queue?.active ?? 0,
+      value: canQueue ? <LiveQueueCount base={queue?.active ?? 0} /> : 0,
       icon: Users,
     },
     {
@@ -127,6 +168,34 @@ export default async function ReceptionDashboardPage() {
         })}
       </div>
 
+      <div className="flex justify-end">
+        <ActivityPeriodControls
+          period={period}
+          selectedDate={selectedDate}
+          basePath="/reception/tableau-de-bord"
+        />
+      </div>
+
+      <ActivityIndicatorsCard
+        current={activity}
+        outstandingTotal={outstanding.total}
+        openInvoices={outstanding.openInvoices}
+        waitingValue={
+          <LiveActivityWaitingValue
+            base={activity.queue.waiting}
+            startDate={activity.startDate}
+            endDate={activity.endDate}
+          />
+        }
+        waitingDetail={
+          <LiveActivityWaitingDetail
+            base={activity.queue.total}
+            startDate={activity.startDate}
+            endDate={activity.endDate}
+          />
+        }
+      />
+
       <div className="grid gap-6 lg:grid-cols-2">
         {canQueue ? (
           <Card>
@@ -136,46 +205,17 @@ export default async function ReceptionDashboardPage() {
                 File d&apos;attente du jour
               </CardTitle>
               <CardDescription>
-                {activeTickets.length} patient{activeTickets.length > 1 ? "s" : ""} en attente ou en
-                consultation.
+                <LiveQueueCardDescription base={activeTickets.length} mode="dashboard" />
               </CardDescription>
             </CardHeader>
             <CardContent>
-              {activeTickets.length === 0 ? (
-                <div className="bg-muted/40 rounded-lg border border-dashed p-6 text-center">
-                  <p className="text-sm font-medium">Aucun patient dans le circuit.</p>
-                  <p className="text-muted-foreground mt-1 text-xs">
-                    Les patients enregistrés au guichet apparaîtront ici.
-                  </p>
-                </div>
-              ) : (
-                <ul className="divide-y">
-                  {activeTickets.slice(0, 6).map((ticket) => (
-                    <li
-                      key={ticket.id}
-                      className="flex flex-wrap items-center justify-between gap-2 py-3 first:pt-0 last:pb-0"
-                    >
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <span className="bg-primary/10 text-primary w-14 rounded-md py-0.5 text-center text-xs font-semibold tabular-nums">
-                          {ticket.ticket_number}
-                        </span>
-                        <div className="grid min-w-0 gap-0.5">
-                          <span className="truncate text-sm font-medium">
-                            {ticket.patient
-                              ? `${ticket.patient.first_name} ${ticket.patient.last_name}`
-                              : "Patient"}
-                          </span>
-                          <span className="text-muted-foreground truncate text-xs">
-                            {ticket.doctorName ?? "Praticien non assigné"} ·{" "}
-                            {formatSlotTime(ticket.issued_at)}
-                          </span>
-                        </div>
-                      </div>
-                      <QueueStatusBadge status={ticket.status} />
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <LiveCompactQueueList
+                tickets={activeTickets}
+                secondaryField="doctor"
+                emptyVariant="card"
+                emptyTitle="Aucun patient dans le circuit."
+                emptyDescription="Les patients enregistrés au guichet apparaîtront ici."
+              />
               <Button asChild size="sm" variant="outline" className="mt-3">
                 <Link href="/reception/file-attente">
                   Voir toute la file

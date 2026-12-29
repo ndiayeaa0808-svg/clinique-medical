@@ -411,6 +411,7 @@ export type PatientMedicalRecordRow = {
 
 export type MedicalConsultationRow = {
   id: string;
+  clinic_id?: string | null;
   patient_id: string;
   doctor_id: string;
   appointment_id: string | null;
@@ -806,6 +807,7 @@ export type CashReceiptRow = {
 
 export type ExpenseRow = {
   id: string;
+  clinic_id?: string | null;
   label: string;
   category: string | null;
   amount_xof: number;

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import {
   addDaysToIsoDate,
@@ -318,6 +319,17 @@ export async function getAdminStatistics(): Promise<AdminStatistics> {
 
 export type ActivityPeriod = "day" | "week" | "month";
 
+export const ACTIVITY_PERIOD_OPTIONS: { value: ActivityPeriod; label: string; param: string }[] = [
+  { value: "day", label: "Jour", param: "jour" },
+  { value: "week", label: "Semaine", param: "semaine" },
+  { value: "month", label: "Mois", param: "mois" },
+];
+
+export function resolveActivityPeriod(value: string | undefined): ActivityPeriod {
+  const match = ACTIVITY_PERIOD_OPTIONS.find((option) => option.param === value);
+  return match?.value ?? "day";
+}
+
 export type DailyActivity = {
   date: string;
   label: string;
@@ -564,5 +576,60 @@ export async function getPeriodActivity(
       count: methodMap.get(method)?.count ?? 0,
     })),
     daily,
+  };
+}
+
+/**
+ * Agrégats « consultations finalisées » et « dépenses » pour les rôles qui
+ * n'ont pas accès aux lignes détaillées (ex. réception). Le client
+ * administrateur contourne la RLS : le filtre `clinic_id` est donc
+ * obligatoire pour préserver l'isolation entre cliniques.
+ */
+export async function getRestrictedActivityTotals(
+  period: ActivityPeriod,
+  referenceDate: string | undefined,
+  clinicId: string,
+): Promise<{ consultations: number; expenses: number }> {
+  const reference = referenceDate && isValidIsoDate(referenceDate) ? referenceDate : todayInDakar();
+  const { startDate, endDate } = periodRange(period, reference);
+  const startIso = `${startDate}T00:00:00.000Z`;
+  const endIso = `${endDate}T00:00:00.000Z`;
+  const supabase = createAdminClient();
+
+  const [consultationsResult, expensesResult] = await Promise.all([
+    supabase
+      .from("medical_consultations")
+      .select("id", { count: "exact", head: true })
+      .eq("clinic_id", clinicId)
+      .gte("finalized_at", startIso)
+      .lt("finalized_at", endIso),
+    supabase
+      .from("expenses")
+      .select("amount_xof")
+      .eq("clinic_id", clinicId)
+      .gte("spent_at", startDate)
+      .lt("spent_at", endDate),
+  ]);
+
+  return {
+    consultations: consultationsResult.count ?? 0,
+    expenses: (expensesResult.data ?? []).reduce((sum, expense) => sum + expense.amount_xof, 0),
+  };
+}
+
+export async function getOutstandingInvoicesSummary(): Promise<{
+  total: number;
+  openInvoices: number;
+}> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("invoices")
+    .select("balance_xof")
+    .in("status", ["unpaid", "partially_paid"])
+    .gt("balance_xof", 0);
+  const rows = data ?? [];
+  return {
+    total: rows.reduce((sum, invoice) => sum + invoice.balance_xof, 0),
+    openInvoices: rows.length,
   };
 }

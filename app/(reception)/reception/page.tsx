@@ -15,8 +15,12 @@ import {
 
 import { FormAlert } from "@/components/auth/form-alert";
 import { GuichetRegisterForm } from "@/components/reception/guichet-register-form";
+import { LiveCompactQueueList } from "@/components/reception/live-queue-tickets";
+import {
+  LiveQueueCardDescription,
+  LiveQueueCount,
+} from "@/components/reception/live-queue-summary";
 import { OfflineReceiptForm } from "@/components/reception/offline-receipt-form";
-import { QueueStatusBadge } from "@/components/reception/queue-status-badge";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -36,7 +40,6 @@ import { cn } from "@/lib/utils";
 import {
   formatDateTime,
   formatIsoDateLong,
-  formatSlotTime,
   formatXof,
   todayInDakar,
 } from "@/lib/utils/format";
@@ -158,7 +161,9 @@ export default async function ReceptionHomePage({
               <Users className="size-4" />
             </span>
             <div className="grid">
-              <span className="text-2xl leading-none font-semibold">{activeTickets.length}</span>
+              <span className="text-2xl leading-none font-semibold">
+                <LiveQueueCount base={activeTickets.length} />
+              </span>
               <span className="text-muted-foreground text-xs">Patients dans le circuit</span>
             </div>
           </CardContent>
@@ -292,42 +297,16 @@ export default async function ReceptionHomePage({
                 Patients en attente
               </CardTitle>
               <CardDescription>
-                {activeTickets.length} patient{activeTickets.length > 1 ? "s" : ""} dans le circuit.
+                <LiveQueueCardDescription base={activeTickets.length} mode="home" />
               </CardDescription>
             </CardHeader>
             <CardContent>
-              {activeTickets.length === 0 ? (
-                <p className="text-muted-foreground text-sm">
-                  Aucun patient en attente pour le moment.
-                </p>
-              ) : (
-                <ul className="divide-y">
-                  {activeTickets.slice(0, 6).map((ticket) => (
-                    <li
-                      key={ticket.id}
-                      className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0"
-                    >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span className="bg-primary/10 text-primary w-14 rounded-md py-0.5 text-center text-xs font-semibold tabular-nums">
-                          {ticket.ticket_number}
-                        </span>
-                        <div className="grid min-w-0 gap-0.5">
-                          <span className="truncate text-sm font-medium">
-                            {ticket.patient
-                              ? `${ticket.patient.first_name} ${ticket.patient.last_name}`
-                              : "Patient"}
-                          </span>
-                          <span className="text-muted-foreground truncate text-xs">
-                            {ticket.serviceName ?? "Service non précisé"} ·{" "}
-                            {formatSlotTime(ticket.issued_at)}
-                          </span>
-                        </div>
-                      </div>
-                      <QueueStatusBadge status={ticket.status} />
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <LiveCompactQueueList
+                tickets={activeTickets}
+                secondaryField="service"
+                emptyVariant="text"
+                emptyTitle="Aucun patient en attente pour le moment."
+              />
               <Button asChild size="sm" variant="outline" className="mt-3">
                 <Link href="/reception/file-attente">
                   <Clock className="size-4" />
