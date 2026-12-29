@@ -131,7 +131,13 @@ export async function recordHospitalizationFormAction(formData: FormData): Promi
   }
 
   const session = await getSessionContext();
-  if (!session || !session.permissions.includes("medical_records.update")) {
+  const allowedPermissions = parsed.data.dischargedAt
+    ? ["medical_records.update", "patients.update"]
+    : ["medical_records.update", "invoices.create"];
+  if (
+    !session ||
+    !allowedPermissions.some((permission) => session.permissions.includes(permission))
+  ) {
     redirectWithError(
       redirectTo,
       "Accès refusé : enregistrement d'hospitalisation non autorisé.",
