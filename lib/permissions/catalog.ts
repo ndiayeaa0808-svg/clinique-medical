@@ -130,8 +130,8 @@ export const PERMISSION_LABELS: Record<PermissionKey, string> = {
   [PERMISSIONS.APPOINTMENTS_EXPORT]: "Exporter les rendez-vous",
   [PERMISSIONS.APPOINTMENTS_TRANSFER]: "Transférer la responsabilité d'un rendez-vous",
 
-  [PERMISSIONS.QUEUE_VIEW]: "Consulter la file d'attente",
-  [PERMISSIONS.QUEUE_MANAGE]: "Gérer la file d'attente",
+  [PERMISSIONS.QUEUE_VIEW]: "Consulter les tickets d'accueil",
+  [PERMISSIONS.QUEUE_MANAGE]: "Gérer les tickets d'accueil",
   [PERMISSIONS.QUEUE_TICKET_CREATE]: "Générer un ticket d'accueil",
 
   [PERMISSIONS.INVOICES_VIEW]: "Consulter les factures",
@@ -254,7 +254,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
   },
   {
     key: "queue",
-    label: "Accueil et file d'attente",
+    label: "Accueil et tickets",
     permissions: [
       PERMISSIONS.QUEUE_VIEW,
       PERMISSIONS.QUEUE_MANAGE,

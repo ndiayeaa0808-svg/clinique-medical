@@ -202,7 +202,7 @@ export default async function ReceptionDashboardPage({
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <Clock className="text-primary size-4" />
-                File d&apos;attente du jour
+                Patients en attente
               </CardTitle>
               <CardDescription>
                 <LiveQueueCardDescription base={activeTickets.length} mode="dashboard" />
@@ -216,12 +216,6 @@ export default async function ReceptionDashboardPage({
                 emptyTitle="Aucun patient dans le circuit."
                 emptyDescription="Les patients enregistrés au guichet apparaîtront ici."
               />
-              <Button asChild size="sm" variant="outline" className="mt-3">
-                <Link href="/reception/file-attente">
-                  Voir toute la file
-                  <ArrowRight className="size-4" />
-                </Link>
-              </Button>
             </CardContent>
           </Card>
         ) : null}

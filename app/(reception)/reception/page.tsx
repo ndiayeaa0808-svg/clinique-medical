@@ -128,12 +128,6 @@ export default async function ReceptionHomePage({
         </div>
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline" size="sm">
-            <Link href="/reception/file-attente">
-              <Clock className="size-4" />
-              File d&apos;attente
-            </Link>
-          </Button>
-          <Button asChild variant="outline" size="sm">
             <Link href="/reception/planning">Rendez-vous</Link>
           </Button>
           <Button asChild variant="outline" size="sm">
@@ -307,12 +301,6 @@ export default async function ReceptionHomePage({
                 emptyVariant="text"
                 emptyTitle="Aucun patient en attente pour le moment."
               />
-              <Button asChild size="sm" variant="outline" className="mt-3">
-                <Link href="/reception/file-attente">
-                  <Clock className="size-4" />
-                  Voir toute la file
-                </Link>
-              </Button>
             </CardContent>
           </Card>
         </div>

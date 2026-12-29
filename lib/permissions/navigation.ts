@@ -159,14 +159,6 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
       icon: "user-plus",
       permission: "queue.view",
       badge: "pendingAdmissions",
-      children: [
-        {
-          href: "/reception/file-attente",
-          label: "File d'attente",
-          permission: "queue.view",
-          badge: "queueWaiting",
-        },
-      ],
     },
     {
       href: "/reception/planning",

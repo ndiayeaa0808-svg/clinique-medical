@@ -67,9 +67,9 @@ export default async function QueueTicketPage({
     <div className="grid gap-6">
       <div data-print-hide className="flex flex-wrap items-center justify-between gap-3">
         <Button asChild variant="ghost" size="sm" className="w-fit">
-          <Link href="/reception/file-attente">
+          <Link href="/reception">
             <ChevronLeft className="size-4" />
-            File d&apos;attente
+            Accueil &amp; guichet
           </Link>
         </Button>
         <div className="flex flex-wrap items-center gap-2">

@@ -1,8 +1,6 @@
 "use client";
 
 import { usePendingOfflineTickets } from "@/components/reception/use-pending-offline-tickets";
-import { Card, CardContent } from "@/components/ui/card";
-import type { QueueTicketStatus } from "@/types/database";
 
 function usePendingCount() {
   return usePendingOfflineTickets().length;
@@ -17,15 +15,6 @@ export function LiveQueueCount({ base }: { base: number }) {
   return <>{base + pending}</>;
 }
 
-export function LiveQueueActiveTitle({ base }: { base: number }) {
-  const active = base + usePendingCount();
-  return (
-    <>
-      {active} passage{active > 1 ? "s" : ""} dans le circuit
-    </>
-  );
-}
-
 export function LiveQueueCardDescription({
   base,
   mode,
@@ -38,34 +27,6 @@ export function LiveQueueCardDescription({
     return <>{plural(total, "patient")} en attente ou en consultation.</>;
   }
   return <>{plural(total, "patient")} dans le circuit.</>;
-}
-
-export function LiveQueueCountsCards({
-  counts,
-}: {
-  counts: Record<QueueTicketStatus, number>;
-}) {
-  const pending = usePendingCount();
-  const cards = [
-    { label: "En attente", value: counts.waiting + pending },
-    { label: "Appelés", value: counts.called },
-    { label: "En consultation", value: counts.in_consultation },
-    { label: "Terminés", value: counts.completed },
-    { label: "Absents / annulés", value: counts.no_show + counts.cancelled },
-  ];
-
-  return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-      {cards.map((card) => (
-        <Card key={card.label} className="gap-2 py-4">
-          <CardContent className="px-4">
-            <p className="text-2xl font-semibold">{card.value}</p>
-            <p className="text-muted-foreground text-xs">{card.label}</p>
-          </CardContent>
-        </Card>
-      ))}
-    </div>
-  );
 }
 
 export function LiveActivityWaitingValue({
