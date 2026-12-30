@@ -15,6 +15,7 @@ import {
 
 import { FormAlert } from "@/components/auth/form-alert";
 import { GuichetRegisterForm } from "@/components/reception/guichet-register-form";
+import { LivePendingNumber } from "@/components/reception/live-offline-metrics";
 import { LiveCompactQueueList } from "@/components/reception/live-queue-tickets";
 import {
   LiveQueueCardDescription,
@@ -38,6 +39,7 @@ import { getQueueBoard } from "@/lib/services/queue";
 import { searchReceptionPatients } from "@/lib/services/reception";
 import { cn } from "@/lib/utils";
 import {
+  addDaysToIsoDate,
   formatDateTime,
   formatIsoDateLong,
   formatXof,
@@ -113,6 +115,7 @@ export default async function ReceptionHomePage({
 
   const activeTickets = queue.tickets.filter((ticket) => ACTIVE_STATUSES.has(ticket.status));
   const totalDue = pending.reduce((sum, invoice) => sum + invoice.balance_xof, 0);
+  const todayRange = { startDate: today, endDate: addDaysToIsoDate(today, 1) };
   const highlighted = query.facture;
 
   return (
@@ -168,7 +171,13 @@ export default async function ReceptionHomePage({
               <Hourglass className="size-4" />
             </span>
             <div className="grid">
-              <span className="text-2xl leading-none font-semibold">{pending.length}</span>
+              <span className="text-2xl leading-none font-semibold">
+                <LivePendingNumber
+                  base={pending.length}
+                  metric="openInvoices"
+                  range={todayRange}
+                />
+              </span>
               <span className="text-muted-foreground text-xs">Dossiers à encaisser</span>
             </div>
           </CardContent>
@@ -179,7 +188,14 @@ export default async function ReceptionHomePage({
               <Wallet className="size-4" />
             </span>
             <div className="grid">
-              <span className="text-2xl leading-none font-semibold">{formatXof(totalDue)}</span>
+              <span className="text-2xl leading-none font-semibold">
+                <LivePendingNumber
+                  base={totalDue}
+                  metric="outstanding"
+                  format="xof"
+                  range={todayRange}
+                />
+              </span>
               <span className="text-muted-foreground text-xs">Reste à encaisser</span>
             </div>
           </CardContent>

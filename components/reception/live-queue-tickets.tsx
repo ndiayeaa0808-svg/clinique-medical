@@ -1,10 +1,18 @@
 "use client";
 
-import { WifiOff } from "lucide-react";
+import { useState } from "react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  RefreshCw,
+  WifiOff,
+  type LucideIcon,
+} from "lucide-react";
 
+import { OfflineTicketDialog } from "@/components/reception/offline-ticket-dialog";
 import { QueueStatusBadge } from "@/components/reception/queue-status-badge";
-import { usePendingOfflineTickets } from "@/components/reception/use-pending-offline-tickets";
-import type { OfflineTicket } from "@/lib/offline/tickets";
+import { useOfflineTicketItems } from "@/components/reception/use-pending-offline-tickets";
+import type { OfflineTicketItem, OfflineTicketSyncStatus } from "@/lib/offline/tickets";
 import { formatSlotTime } from "@/lib/utils/format";
 import type { QueueTicketStatus } from "@/types/database";
 
@@ -25,7 +33,7 @@ export type QueueTicketView = {
 };
 
 type QueueItem =
-  | { kind: "offline"; ticket: OfflineTicket; rank: number; time: number }
+  | { kind: "offline"; item: OfflineTicketItem; rank: number; time: number }
   | { kind: "server"; ticket: QueueTicketView; rank: number; time: number };
 
 const STATUS_RANK: Record<QueueTicketStatus, number> = {
@@ -37,16 +45,47 @@ const STATUS_RANK: Record<QueueTicketStatus, number> = {
   cancelled: 5,
 };
 
+const SYNC_BADGE: Record<
+  OfflineTicketSyncStatus,
+  { label: string; title: string; className: string; Icon: LucideIcon; spin?: boolean }
+> = {
+  pending: {
+    label: "Hors ligne",
+    title: "Enregistré localement · en attente de synchronisation",
+    className: "border-amber-500/30 bg-amber-500/10 text-amber-700",
+    Icon: WifiOff,
+  },
+  syncing: {
+    label: "Synchronisation…",
+    title: "Synchronisation en cours",
+    className: "border-sky-500/30 bg-sky-500/10 text-sky-700",
+    Icon: RefreshCw,
+    spin: true,
+  },
+  synced: {
+    label: "Synchronisé",
+    title: "Synchronisé avec succès",
+    className: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700",
+    Icon: CheckCircle2,
+  },
+  failed: {
+    label: "Échec",
+    title: "Échec de synchronisation",
+    className: "border-rose-500/30 bg-rose-500/10 text-rose-700",
+    Icon: AlertTriangle,
+  },
+};
+
 function sortedItems(
   serverTickets: QueueTicketView[],
-  pendingTickets: OfflineTicket[],
+  offlineItems: OfflineTicketItem[],
 ): QueueItem[] {
   return [
-    ...pendingTickets.map<QueueItem>((ticket) => ({
+    ...offlineItems.map<QueueItem>((item) => ({
       kind: "offline",
-      ticket,
-      rank: 0,
-      time: Date.parse(ticket.createdAt) || 0,
+      item,
+      rank: item.syncState === "synced" ? 0 : -1,
+      time: Date.parse(item.ticket.createdAt) || 0,
     })),
     ...serverTickets.map<QueueItem>((ticket) => ({
       kind: "server",
@@ -76,8 +115,13 @@ export function LiveCompactQueueList({
   emptyDescription?: string;
   limit?: number;
 }) {
-  const pendingTickets = usePendingOfflineTickets();
-  const items = sortedItems(tickets, pendingTickets).slice(0, limit);
+  const offlineItems = useOfflineTicketItems(tickets.map((ticket) => ticket.id));
+  const visibleOfflineItems = offlineItems;
+  const items = sortedItems(tickets, offlineItems).slice(0, limit);
+  const [selected, setSelected] = useState<OfflineTicketItem | null>(null);
+  const selectedItem = selected
+    ? (visibleOfflineItems.find((item) => item.ticket.id === selected.ticket.id) ?? selected)
+    : null;
 
   if (items.length === 0) {
     if (emptyVariant === "text") {
@@ -94,65 +138,96 @@ export function LiveCompactQueueList({
   }
 
   return (
-    <ul className="divide-y">
-      {items.map((item) => {
-        if (item.kind === "offline") {
+    <>
+      <ul className="divide-y">
+        {items.map((item) => {
+          if (item.kind === "offline") {
+            const { ticket, syncState, error } = item.item;
+            const badge = SYNC_BADGE[syncState];
+            const badgeLabel =
+              syncState === "failed" && error ? `${badge.label} · ${error}` : badge.label;
+            const secondary =
+              secondaryField === "service"
+                ? ticket.services.length > 0
+                  ? ticket.services.join(", ")
+                  : "Service non précisé"
+                : (ticket.doctorName ?? "Praticien non assigné");
+            return (
+              <li key={`offline-${ticket.id}`}>
+                <button
+                  type="button"
+                  onClick={() => setSelected(item.item)}
+                  title={`Consulter le ticket ${ticket.number} (${badge.title})`}
+                  className="flex w-full items-center justify-between gap-3 py-2.5 text-left first:pt-0 last:pb-0"
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span
+                      className={`w-14 shrink-0 rounded-md py-0.5 text-center text-xs font-semibold tabular-nums ${
+                        syncState === "failed"
+                          ? "bg-rose-500/15 text-rose-700"
+                          : syncState === "synced"
+                            ? "bg-emerald-500/15 text-emerald-700"
+                            : "bg-amber-500/15 text-amber-700"
+                      }`}
+                    >
+                      {ticket.number}
+                    </span>
+                    <div className="grid min-w-0 gap-0.5">
+                      <span className="truncate text-sm font-medium">{ticket.patientName}</span>
+                      <span className="text-muted-foreground truncate text-xs">
+                        {secondary} · {formatSlotTime(ticket.createdAt)}
+                      </span>
+                    </div>
+                  </div>
+                  <span
+                    title={badge.title}
+                    aria-label={badgeLabel}
+                    className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium ${badge.className}`}
+                  >
+                    <badge.Icon
+                      className={`size-3 ${badge.spin ? "animate-spin" : ""}`}
+                      aria-hidden="true"
+                    />
+                    {badge.label}
+                  </span>
+                </button>
+              </li>
+            );
+          }
+
           const ticket = item.ticket;
           const secondary =
             secondaryField === "service"
-              ? ticket.services.length > 0
-                ? ticket.services.join(", ")
-                : "Service non précisé"
+              ? (ticket.serviceName ?? "Service non précisé")
               : (ticket.doctorName ?? "Praticien non assigné");
           return (
-            <li
-              key={`offline-${ticket.id}`}
-              className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
-            >
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="w-14 shrink-0 rounded-md bg-amber-500/15 py-0.5 text-center text-xs font-semibold text-amber-700 tabular-nums">
-                  {ticket.number}
-                </span>
-                <div className="grid min-w-0 gap-0.5">
-                  <span className="truncate text-sm font-medium">{ticket.patientName}</span>
-                  <span className="text-muted-foreground truncate text-xs">
-                    {secondary} · {formatSlotTime(ticket.createdAt)}
+            <li key={ticket.id}>
+              <div className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="bg-primary/10 text-primary w-14 shrink-0 rounded-md py-0.5 text-center text-xs font-semibold tabular-nums">
+                    {ticket.ticket_number}
                   </span>
+                  <div className="grid min-w-0 gap-0.5">
+                    <span className="truncate text-sm font-medium">{patientName(ticket.patient)}</span>
+                    <span className="text-muted-foreground truncate text-xs">
+                      {secondary} · {formatSlotTime(ticket.issued_at)}
+                    </span>
+                  </div>
                 </div>
+                <QueueStatusBadge status={ticket.status} />
               </div>
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-700">
-                <WifiOff className="size-3" aria-hidden="true" />
-                Hors ligne
-              </span>
             </li>
           );
-        }
-
-        const ticket = item.ticket;
-        const secondary =
-          secondaryField === "service"
-            ? (ticket.serviceName ?? "Service non précisé")
-            : (ticket.doctorName ?? "Praticien non assigné");
-        return (
-          <li
-            key={ticket.id}
-            className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0"
-          >
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="bg-primary/10 text-primary w-14 shrink-0 rounded-md py-0.5 text-center text-xs font-semibold tabular-nums">
-                {ticket.ticket_number}
-              </span>
-              <div className="grid min-w-0 gap-0.5">
-                <span className="truncate text-sm font-medium">{patientName(ticket.patient)}</span>
-                <span className="text-muted-foreground truncate text-xs">
-                  {secondary} · {formatSlotTime(ticket.issued_at)}
-                </span>
-              </div>
-            </div>
-            <QueueStatusBadge status={ticket.status} />
-          </li>
-        );
-      })}
-    </ul>
+        })}
+      </ul>
+      {selectedItem ? (
+        <OfflineTicketDialog
+          ticket={selectedItem.ticket}
+          syncState={selectedItem.syncState}
+          error={selectedItem.error}
+          onClose={() => setSelected(null)}
+        />
+      ) : null}
+    </>
   );
 }

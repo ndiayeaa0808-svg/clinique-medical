@@ -1,28 +1,47 @@
 "use client";
 
-import { usePendingOfflineTickets } from "@/components/reception/use-pending-offline-tickets";
+import { usePendingOfflineStats } from "@/components/reception/use-pending-offline-stats";
+import { addDaysToIsoDate, todayInDakar } from "@/lib/utils/format";
 
-function usePendingCount() {
-  return usePendingOfflineTickets().length;
+function todayRange() {
+  const startDate = todayInDakar();
+  return { startDate, endDate: addDaysToIsoDate(startDate, 1) };
 }
 
 function plural(count: number, singular: string, pluralLabel = `${singular}s`) {
   return `${count} ${count > 1 ? pluralLabel : singular}`;
 }
 
-export function LiveQueueCount({ base }: { base: number }) {
-  const pending = usePendingCount();
-  return <>{base + pending}</>;
+export function LiveQueueCount({
+  base,
+  startDate,
+  endDate,
+}: {
+  base: number;
+  startDate?: string;
+  endDate?: string;
+}) {
+  const range =
+    startDate && endDate ? { startDate, endDate } : todayRange();
+  const stats = usePendingOfflineStats(range);
+  return <>{base + stats.tickets}</>;
 }
 
 export function LiveQueueCardDescription({
   base,
   mode,
+  startDate,
+  endDate,
 }: {
   base: number;
   mode: "dashboard" | "home";
+  startDate?: string;
+  endDate?: string;
 }) {
-  const total = base + usePendingCount();
+  const range =
+    startDate && endDate ? { startDate, endDate } : todayRange();
+  const stats = usePendingOfflineStats(range);
+  const total = base + stats.tickets;
   if (mode === "dashboard") {
     return <>{plural(total, "patient")} en attente ou en consultation.</>;
   }
@@ -38,8 +57,8 @@ export function LiveActivityWaitingValue({
   startDate: string;
   endDate: string;
 }) {
-  const pending = usePendingOfflineTickets({ startDate, endDate }).length;
-  return <>{base + pending}</>;
+  const stats = usePendingOfflineStats({ startDate, endDate });
+  return <>{base + stats.tickets}</>;
 }
 
 export function LiveActivityWaitingDetail({
@@ -51,8 +70,8 @@ export function LiveActivityWaitingDetail({
   startDate: string;
   endDate: string;
 }) {
-  const pending = usePendingOfflineTickets({ startDate, endDate }).length;
-  const total = base + pending;
+  const stats = usePendingOfflineStats({ startDate, endDate });
+  const total = base + stats.tickets;
   return (
     <>
       {total} ticket{total > 1 ? "s" : ""} sur la période

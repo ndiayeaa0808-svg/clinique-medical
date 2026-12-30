@@ -1,8 +1,9 @@
 export const OFFLINE_DB_NAME = "clinique-medicale-offline";
-export const OFFLINE_DB_VERSION = 2;
+export const OFFLINE_DB_VERSION = 3;
 
 export const OFFLINE_STORES = {
   queue: "queue",
+  tickets: "tickets",
   uploads: "uploads",
   uploadFiles: "uploadFiles",
   keys: "keys",
@@ -22,6 +23,11 @@ const STORE_DEFINITIONS: {
   indexes?: { name: string; keyPath: string }[];
 }[] = [
   { name: OFFLINE_STORES.queue, keyPath: "id", indexes: [{ name: "createdAt", keyPath: "createdAt" }] },
+  {
+    name: OFFLINE_STORES.tickets,
+    keyPath: "id",
+    indexes: [{ name: "createdAt", keyPath: "createdAt" }],
+  },
   {
     name: OFFLINE_STORES.uploads,
     keyPath: "id",

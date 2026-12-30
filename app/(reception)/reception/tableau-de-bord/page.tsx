@@ -13,8 +13,10 @@ import {
 
 import { AppointmentStatusBadge } from "@/components/patient/appointment-status-badge";
 import {
-  LiveActivityWaitingDetail,
-  LiveActivityWaitingValue,
+  LivePendingCountLabel,
+  LivePendingNumber,
+} from "@/components/reception/live-offline-metrics";
+import {
   LiveQueueCardDescription,
   LiveQueueCount,
 } from "@/components/reception/live-queue-summary";
@@ -34,6 +36,7 @@ import { getPendingInvoices } from "@/lib/services/billing";
 import { getQueueBoard } from "@/lib/services/queue";
 import { getReceptionDay } from "@/lib/services/reception";
 import {
+  addDaysToIsoDate,
   formatDateTime,
   formatIsoDateLong,
   formatSlotTime,
@@ -97,6 +100,7 @@ export default async function ReceptionDashboardPage({
     ACTIVE_QUEUE_STATUSES.has(ticket.status),
   );
   const totalDue = pendingInvoices.reduce((sum, invoice) => sum + invoice.balance_xof, 0);
+  const todayRange = { startDate: today, endDate: addDaysToIsoDate(today, 1) };
 
   const stats = [
     {
@@ -106,17 +110,36 @@ export default async function ReceptionDashboardPage({
     },
     {
       label: "Rendez-vous aujourd'hui",
-      value: activeDay.length,
+      value: (
+        <LivePendingNumber
+          base={activeDay.length}
+          metric="appointments"
+          range={todayRange}
+        />
+      ),
       icon: CalendarDays,
     },
     {
       label: "Dossiers à encaisser",
-      value: pendingInvoices.length,
+      value: (
+        <LivePendingNumber
+          base={pendingInvoices.length}
+          metric="openInvoices"
+          range={todayRange}
+        />
+      ),
       icon: Hourglass,
     },
     {
       label: "Reste à encaisser",
-      value: formatXof(totalDue),
+      value: (
+        <LivePendingNumber
+          base={totalDue}
+          metric="outstanding"
+          format="xof"
+          range={todayRange}
+        />
+      ),
       icon: Wallet,
     },
   ];
@@ -180,20 +203,6 @@ export default async function ReceptionDashboardPage({
         current={activity}
         outstandingTotal={outstanding.total}
         openInvoices={outstanding.openInvoices}
-        waitingValue={
-          <LiveActivityWaitingValue
-            base={activity.queue.waiting}
-            startDate={activity.startDate}
-            endDate={activity.endDate}
-          />
-        }
-        waitingDetail={
-          <LiveActivityWaitingDetail
-            base={activity.queue.total}
-            startDate={activity.startDate}
-            endDate={activity.endDate}
-          />
-        }
       />
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -228,7 +237,13 @@ export default async function ReceptionDashboardPage({
                 Rendez-vous du jour
               </CardTitle>
               <CardDescription>
-                {activeDay.length} rendez-vous actif{activeDay.length > 1 ? "s" : ""}{" "}
+                <LivePendingCountLabel
+                  base={activeDay.length}
+                  metric="appointments"
+                  range={todayRange}
+                  singular="rendez-vous actif"
+                  plural="rendez-vous actifs"
+                />{" "}
                 aujourd&apos;hui.
               </CardDescription>
             </CardHeader>
@@ -287,8 +302,21 @@ export default async function ReceptionDashboardPage({
               Dossiers en attente d&apos;encaissement
             </CardTitle>
             <CardDescription>
-              {pendingInvoices.length} dossier{pendingInvoices.length > 1 ? "s" : ""} ·{" "}
-              {formatXof(totalDue)} restant à encaisser.
+              <LivePendingCountLabel
+                base={pendingInvoices.length}
+                metric="openInvoices"
+                range={todayRange}
+                singular="dossier"
+                plural="dossiers"
+              />{" "}
+              à{" "}
+              <LivePendingNumber
+                base={totalDue}
+                metric="outstanding"
+                format="xof"
+                range={todayRange}
+              />{" "}
+              restant à encaisser.
             </CardDescription>
           </CardHeader>
           <CardContent>

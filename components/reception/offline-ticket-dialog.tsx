@@ -1,11 +1,15 @@
 "use client";
 
 import { useEffect } from "react";
-import { Clock, Printer, Ticket, WifiOff, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, Printer, RefreshCw, Ticket, WifiOff, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import type { OfflineTicket } from "@/lib/offline/tickets";
+import {
+  getOfflineTicketStatus,
+  type OfflineTicket,
+  type OfflineTicketSyncStatus,
+} from "@/lib/offline/tickets";
 import { formatIsoDateLong, formatSlotTime } from "@/lib/utils/format";
 
 const VISIT_TYPE_LABEL: Record<string, string> = {
@@ -13,17 +17,72 @@ const VISIT_TYPE_LABEL: Record<string, string> = {
   with_appointment: "Avec rendez-vous",
 };
 
+const STATUS_COPY: Record<
+  OfflineTicketSyncStatus,
+  { title: string; description: string; printLabel: string; iconClass: string }
+> = {
+  pending: {
+    title: "Ticket provisoire généré hors ligne",
+    description:
+      "Enregistré localement sur cet appareil, en attente de synchronisation. Le ticket définitif sera créé automatiquement dès le retour de la connexion.",
+    printLabel: "Hors ligne · provisoire",
+    iconClass: "bg-amber-500/10 text-amber-600",
+  },
+  syncing: {
+    title: "Synchronisation en cours…",
+    description:
+      "Le ticket provisoire est en cours de transmission au serveur. Il reste consultable et imprimable en attendant la confirmation.",
+    printLabel: "Synchronisation en cours…",
+    iconClass: "bg-sky-500/10 text-sky-600",
+  },
+  synced: {
+    title: "Ticket synchronisé avec succès",
+    description:
+      "La création du ticket a été confirmée par le serveur. Le ticket définitif prend désormais le relais dans la liste d'attente.",
+    printLabel: "Synchronisé avec succès",
+    iconClass: "bg-emerald-500/10 text-emerald-600",
+  },
+  failed: {
+    title: "Échec de synchronisation",
+    description:
+      "Le ticket local n'a pas pu être confirmé par le serveur. Il est conservé pour consultation ; vérifiez le message puis réessayez la synchronisation.",
+    printLabel: "Échec de synchronisation",
+    iconClass: "bg-rose-500/10 text-rose-600",
+  },
+};
+
+function StatusIcon({ status }: { status: OfflineTicketSyncStatus }) {
+  if (status === "syncing") {
+    return <RefreshCw className="size-4 animate-spin" aria-hidden="true" />;
+  }
+  if (status === "synced") {
+    return <CheckCircle2 className="size-4" aria-hidden="true" />;
+  }
+  if (status === "failed") {
+    return <AlertTriangle className="size-4" aria-hidden="true" />;
+  }
+  return <WifiOff className="size-4" aria-hidden="true" />;
+}
+
 export function OfflineTicketDialog({
   ticket,
+  syncState,
+  error,
   onClose,
   onNext,
   nextLabel,
 }: {
   ticket: OfflineTicket;
+  syncState?: OfflineTicketSyncStatus;
+  error?: string | null;
   onClose: () => void;
   onNext?: () => void;
   nextLabel?: string;
 }) {
+  const effectiveStatus = syncState ?? getOfflineTicketStatus(ticket);
+  const copy = STATUS_COPY[effectiveStatus];
+  const errorMessage = error ?? ticket.lastError ?? null;
+
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.offlineTicketPrint = "1";
@@ -54,15 +113,14 @@ export function OfflineTicketDialog({
           <CardContent className="grid gap-3 py-4">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-start gap-2">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-amber-500/10 text-amber-600">
-                  <WifiOff className="size-4" aria-hidden="true" />
+                <span
+                  className={`flex size-9 shrink-0 items-center justify-center rounded-full ${copy.iconClass}`}
+                >
+                  <StatusIcon status={effectiveStatus} />
                 </span>
                 <div className="grid gap-0.5">
-                  <p className="text-sm font-semibold">Ticket provisoire généré hors ligne</p>
-                  <p className="text-muted-foreground text-xs">
-                    Le numéro {ticket.number} est local à cet appareil. Le ticket définitif sera
-                    créé automatiquement à la synchronisation.
-                  </p>
+                  <p className="text-sm font-semibold">{copy.title}</p>
+                  <p className="text-muted-foreground text-xs">{copy.description}</p>
                 </div>
               </div>
               <Button
@@ -76,6 +134,14 @@ export function OfflineTicketDialog({
                 <X className="size-4" />
               </Button>
             </div>
+            {effectiveStatus === "failed" && errorMessage ? (
+              <p
+                role="alert"
+                className="rounded-md border border-rose-500/30 bg-rose-500/10 px-2.5 py-2 text-xs text-rose-700"
+              >
+                {errorMessage}
+              </p>
+            ) : null}
             <div className="flex flex-wrap gap-2">
               <Button type="button" size="sm" onClick={() => window.print()}>
                 <Printer className="size-4" />
@@ -117,7 +183,7 @@ export function OfflineTicketDialog({
                 {ticket.number}
               </p>
               <div className="flex items-center justify-center gap-2 text-xs">
-                <span className="text-muted-foreground">Hors ligne · provisoire</span>
+                <span className="text-muted-foreground">{copy.printLabel}</span>
               </div>
             </div>
 

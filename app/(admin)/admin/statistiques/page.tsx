@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import { BarChart3, Stethoscope, TrendingUp, Wallet } from "lucide-react";
 
+import { LivePendingNumber } from "@/components/reception/live-offline-metrics";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requirePermission } from "@/lib/auth/session";
 import { PAYMENT_METHOD_LABEL } from "@/lib/billing/status";
 import { getAdminStatistics } from "@/lib/services/admin-stats";
-import { formatXof } from "@/lib/utils/format";
+import { addDaysToIsoDate, formatXof, todayInDakar } from "@/lib/utils/format";
 
 export const metadata: Metadata = {
   title: "Statistiques",
@@ -16,29 +18,131 @@ const number = (value: number) => value.toLocaleString("fr-FR");
 export default async function AdminStatisticsPage() {
   await requirePermission("statistics.view");
   const stats = await getAdminStatistics();
+  const today = todayInDakar();
+  const tomorrow = addDaysToIsoDate(today, 1);
+  const todayRange = { startDate: today, endDate: tomorrow };
+  const [currentYear, currentMonth] = today.split("-").map(Number);
+  const monthStart = `${today.slice(0, 7)}-01`;
+  const nextMonthStart =
+    currentMonth === 12
+      ? `${currentYear + 1}-01-01`
+      : `${currentYear}-${String(currentMonth + 1).padStart(2, "0")}-01`;
+  const monthRange = { startDate: monthStart, endDate: nextMonthStart };
 
-  const kpis = [
+  const kpis: { label: string; value: ReactNode; hint?: ReactNode }[] = [
     {
       label: "Patients",
-      value: number(stats.patientsTotal),
-      hint: `${number(stats.patientsToday)} aujourd'hui`,
+      value: <LivePendingNumber base={stats.patientsTotal} metric="newPatients" />,
+      hint: (
+        <>
+          <LivePendingNumber
+            base={stats.patientsToday}
+            metric="newPatients"
+            range={todayRange}
+          />{" "}
+          aujourd&apos;hui
+        </>
+      ),
     },
     { label: "Médecins actifs", value: number(stats.doctorsActive) },
-    { label: "RDV aujourd'hui", value: number(stats.appointmentsToday) },
-    { label: "RDV ce mois", value: number(stats.appointmentsMonth) },
-    { label: "Consultations ce mois", value: number(stats.consultationsMonth) },
-    { label: "Recettes du mois", value: formatXof(stats.revenueMonth) },
-    { label: "Dépenses du mois", value: formatXof(stats.expensesMonth) },
-    { label: "Net du mois", value: formatXof(stats.netMonth) },
+    {
+      label: "RDV aujourd'hui",
+      value: (
+        <LivePendingNumber
+          base={stats.appointmentsToday}
+          metric="appointments"
+          range={todayRange}
+        />
+      ),
+    },
+    {
+      label: "RDV ce mois",
+      value: (
+        <LivePendingNumber
+          base={stats.appointmentsMonth}
+          metric="appointments"
+          range={monthRange}
+        />
+      ),
+    },
+    {
+      label: "Consultations ce mois",
+      value: (
+        <LivePendingNumber
+          base={stats.consultationsMonth}
+          metric="consultations"
+          range={monthRange}
+        />
+      ),
+    },
+    {
+      label: "Recettes du mois",
+      value: (
+        <LivePendingNumber
+          base={stats.revenueMonth}
+          metric="revenue"
+          format="xof"
+          range={monthRange}
+        />
+      ),
+    },
+    {
+      label: "Dépenses du mois",
+      value: (
+        <LivePendingNumber
+          base={stats.expensesMonth}
+          metric="expenses"
+          format="xof"
+          range={monthRange}
+        />
+      ),
+    },
+    {
+      label: "Net du mois",
+      value: (
+        <LivePendingNumber
+          base={stats.netMonth}
+          metric="net"
+          format="xof"
+          range={monthRange}
+        />
+      ),
+    },
     {
       label: "Impayés",
-      value: formatXof(stats.outstandingTotal),
-      hint: `${number(stats.openInvoices)} factures`,
+      value: (
+        <LivePendingNumber
+          base={stats.outstandingTotal}
+          metric="outstanding"
+          format="xof"
+        />
+      ),
+      hint: (
+        <>
+          <LivePendingNumber base={stats.openInvoices} metric="openInvoices" /> factures
+        </>
+      ),
     },
     {
       label: "Encaissé aujourd'hui",
-      value: formatXof(stats.receiptsTodayTotal),
-      hint: `${number(stats.receiptsTodayCount)} reçus`,
+      value: (
+        <LivePendingNumber
+          base={stats.receiptsTodayTotal}
+          metric="revenue"
+          format="xof"
+          range={todayRange}
+        />
+      ),
+      hint: (
+        <>
+          <LivePendingNumber
+            base={stats.receiptsTodayCount}
+            metric="paymentsCount"
+            range={todayRange}
+          />{" "}
+          reçus
+        </>
+      ),
     },
   ];
 

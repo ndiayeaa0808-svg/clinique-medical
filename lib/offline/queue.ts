@@ -15,6 +15,10 @@ import {
   type OfflineOperation,
 } from "@/lib/offline/operations";
 import { getOfflineScopeKey } from "@/lib/offline/scope";
+import {
+  markOfflineTicketFailed,
+  markOfflineTicketSynced,
+} from "@/lib/offline/tickets";
 
 const LEGACY_STORAGE_KEY = "clinique-medicale:offline-reception-queue:v1";
 const SYNC_ENDPOINT = "/api/offline/reception";
@@ -314,11 +318,31 @@ async function loadIdbRecords(epoch?: number): Promise<OfflineQueueEntry[]> {
     await Promise.all(
       unreadableIds.map(async (id) => {
         envelopeCache.delete(id);
+        markOfflineTicketFailed(id, "Données locales illisibles : synchronisation impossible.");
         await idbDelete(OFFLINE_STORES.queue, id);
       }),
     );
   }
   return sortEntries(entries);
+}
+
+function extractServerTicketId(redirectTo: string | undefined): string | null {
+  if (!redirectTo) {
+    return null;
+  }
+  try {
+    const url = new URL(redirectTo, "http://localhost");
+    const queryTicket = url.searchParams.get("ticket");
+    if (queryTicket && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(queryTicket)) {
+      return queryTicket;
+    }
+    const match = url.pathname.match(
+      /\/reception\/file-attente\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i,
+    );
+    return match ? match[1] : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -847,6 +871,9 @@ async function performFlush(force: boolean): Promise<OfflineSyncSummary> {
     results[entry.id] = result;
 
     if (result.ok) {
+      // La confirmation serveur est enregistrée avant le retrait de la file :
+      // le ticket local passe en « synchronisé » puis laisse place au ticket serveur.
+      markOfflineTicketSynced(entry.id, extractServerTicketId(result.redirectTo));
       removeOfflineQueueEntry(entry.id);
       summary.synced += 1;
       continue;
@@ -854,16 +881,18 @@ async function performFlush(force: boolean): Promise<OfflineSyncSummary> {
 
     if (result.retryable === false && result.blocked) {
       const attempts = entry.attempts + 1;
+      const blockedError = result.error ?? "Conflit de version : résolution requise.";
       updateOfflineQueueEntry(
         entry.id,
         {
           status: "blocked",
           attempts,
-          lastError: result.error ?? "Conflit de version : résolution requise.",
+          lastError: blockedError,
           nextAttemptAt: null,
         },
         { reusePayload: true },
       );
+      markOfflineTicketFailed(entry.id, blockedError);
       summary.failed += 1;
       if (result.error) {
         summary.errors.push(`${entry.label} : ${result.error}`);
@@ -872,6 +901,7 @@ async function performFlush(force: boolean): Promise<OfflineSyncSummary> {
     }
 
     if (result.retryable === false) {
+      markOfflineTicketFailed(entry.id, result.error ?? "Enregistrement refusé par le serveur.");
       removeOfflineQueueEntry(entry.id);
       summary.failed += 1;
       if (result.error) {
