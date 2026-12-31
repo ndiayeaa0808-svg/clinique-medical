@@ -28,7 +28,7 @@ const BASE_PROBE_INTERVAL_MS = 15000;
 const MAX_PROBE_INTERVAL_MS = 2 * 60 * 1000;
 const VISIBILITY_PROBE_MIN_GAP_MS = 15000;
 const BANNER_CLASS =
-  "notice-auto-dismiss fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-[100] mx-auto flex max-w-3xl items-center justify-center gap-2 rounded-lg px-4 py-2 text-center text-xs font-medium text-white shadow-lg sm:text-sm";
+  "fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-[100] mx-auto flex max-w-3xl items-center justify-center gap-2 rounded-lg px-4 py-2 text-center text-xs font-medium text-white shadow-lg sm:text-sm";
 
 function subscribeToConnectionChange(callback: () => void): () => void {
   window.addEventListener("online", callback);

@@ -23,7 +23,7 @@ test.describe("Service Worker en production", () => {
 
     const precache = await page.evaluate(async () => {
       const names = await caches.keys();
-      const staticName = names.find((name) => name.startsWith("clinique-v11-static"));
+      const staticName = names.find((name) => name.startsWith("clinique-v12-static"));
       if (!staticName) {
         return { found: false, offline: false, icons: false };
       }

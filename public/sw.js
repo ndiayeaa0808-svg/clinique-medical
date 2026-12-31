@@ -1,4 +1,5 @@
-const VERSION = "clinique-v11";
+// Toute modification de ce fichier doit incrémenter VERSION pour purger les anciens caches.
+const VERSION = "clinique-v12";
 const STATIC_CACHE = `${VERSION}-static`;
 const PAGES_CACHE = `${VERSION}-pages`;
 const MAX_PAGE_ENTRIES = 120;

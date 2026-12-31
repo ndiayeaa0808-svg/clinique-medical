@@ -300,7 +300,7 @@ exemple toutes les heures.
 - `app/manifest.ts` : manifeste PWA complet (`standalone`, icônes 192/512 `any` et `maskable`,
   raccourcis). Icônes et écrans de lancement iOS générés dans `public/icons/` et
   `public/icons/splash/` (métadonnées Apple dans `app/layout.tsx`).
-- `public/sw.js` (v11) : service worker hors ligne. Il met en cache les ressources statiques,
+- `public/sw.js` (v12) : service worker hors ligne. Il met en cache les ressources statiques,
   les pages déjà consultées et, après connexion, les écrans de la navigation des trois espaces
   (réception, médecin, administration) et les liens visibles de la page (HTML + assets) pour un
   usage sans réseau, préchauffés par lots. Le cache des pages authentifiées est effacé dès

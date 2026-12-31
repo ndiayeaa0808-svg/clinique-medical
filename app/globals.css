@@ -63,28 +63,6 @@
   --ring: oklch(0.52 0.16 255);
 }
 
-@keyframes notice-auto-dismiss {
-  0%,
-  88% {
-    opacity: 1;
-    visibility: visible;
-  }
-  100% {
-    opacity: 0;
-    visibility: hidden;
-  }
-}
-
-.notice-auto-dismiss {
-  animation: notice-auto-dismiss 6s ease-in forwards;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .notice-auto-dismiss {
-    animation: notice-auto-dismiss 6s steps(1, end) forwards;
-  }
-}
-
 .dark {
   --background: oklch(0.19 0.02 255);
   --foreground: oklch(0.97 0.005 255);
