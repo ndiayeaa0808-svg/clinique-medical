@@ -4,6 +4,10 @@ import { Banknote, FileText, ReceiptText, UserRound } from "lucide-react";
 
 import { FormAlert } from "@/components/auth/form-alert";
 import { InvoiceStatusBadge } from "@/components/reception/invoice-status-badge";
+import {
+  LiveInvoiceStats,
+  OfflinePendingInvoices,
+} from "@/components/reception/offline-invoice-panels";
 import { OfflineReceiptForm } from "@/components/reception/offline-receipt-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -73,26 +77,12 @@ export default async function ReceptionInvoicesPage({
       ) : null}
       {query.erreur ? <FormAlert variant="error" message={query.erreur} /> : null}
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Card className="gap-2 py-4">
-          <CardContent className="px-4">
-            <p className="text-muted-foreground text-xs">Factures affichées</p>
-            <p className="text-2xl font-semibold">{invoices.length}</p>
-          </CardContent>
-        </Card>
-        <Card className="gap-2 py-4">
-          <CardContent className="px-4">
-            <p className="text-muted-foreground text-xs">Solde restant dû</p>
-            <p className="text-2xl font-semibold">{formatXof(totalOutstanding)}</p>
-          </CardContent>
-        </Card>
-        <Card className="gap-2 py-4">
-          <CardContent className="px-4">
-            <p className="text-muted-foreground text-xs">Encaissé</p>
-            <p className="text-2xl font-semibold">{formatXof(totalPaid)}</p>
-          </CardContent>
-        </Card>
-      </div>
+      <LiveInvoiceStats
+        baseCount={invoices.length}
+        baseOutstanding={totalOutstanding}
+        basePaid={totalPaid}
+        filter={filter}
+      />
 
       <div className="flex flex-wrap gap-2">
         {FILTERS.map((item) => {
@@ -111,6 +101,8 @@ export default async function ReceptionInvoicesPage({
         </Button>
       </div>
 
+      <OfflinePendingInvoices filter={filter} />
+
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Liste</CardTitle>
@@ -122,9 +114,10 @@ export default async function ReceptionInvoicesPage({
         <CardContent>
           {invoices.length === 0 ? (
             <div className="bg-muted/40 rounded-lg border border-dashed p-6 text-center">
-              <p className="text-sm font-medium">Aucune facture.</p>
+              <p className="text-sm font-medium">Aucune facture synchronisée.</p>
               <p className="text-muted-foreground mt-1 text-xs">
-                Créez une facture depuis le dossier d&apos;un patient.
+                Créez une facture depuis le dossier d&apos;un patient. Les factures créées hors
+                ligne apparaissent ci-dessus jusqu&apos;à leur synchronisation.
               </p>
             </div>
           ) : (

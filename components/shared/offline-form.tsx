@@ -41,6 +41,11 @@ type OfflineFormProps = Omit<FormHTMLAttributes<HTMLFormElement>, "action" | "on
    */
   onBeforeSubmit?: (formData: FormData, operation: OfflineOperation) => void;
   /**
+   * Validation locale exécutée avant toute mise en file ou synchronisation.
+   * Retourne un message d'erreur pour bloquer l'envoi, ou null si valide.
+   */
+  validate?: (formData: FormData) => string | null;
+  /**
    * Construit le brouillon d'un ticket provisoire lorsqu'une action est mise en
    * file hors ligne (ou en attente de synchronisation), afin de l'imprimer tout de suite.
    */
@@ -74,6 +79,7 @@ export function OfflineForm({
   children,
   onQueued,
   onBeforeSubmit,
+  validate,
   buildOfflineTicket,
   onOfflineTicket,
   buildOfflineReceipt,
@@ -124,6 +130,19 @@ export function OfflineForm({
     chosenLabel?: string,
   ) {
     const resolvedLabel = chosenLabel ?? label ?? OFFLINE_OPERATION_LABELS[chosenOperation];
+    if (validate) {
+      let validationError: string | null = null;
+      try {
+        validationError = validate(formData);
+      } catch (error) {
+        console.error("Validation locale impossible", error);
+        validationError = "Veuillez vérifier les informations saisies.";
+      }
+      if (validationError) {
+        toast.error(`${resolvedLabel} impossible`, { description: validationError });
+        return;
+      }
+    }
     try {
       onBeforeSubmit?.(formData, chosenOperation);
     } catch (error) {

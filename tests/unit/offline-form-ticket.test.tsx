@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GuichetRegisterForm } from "@/components/reception/guichet-register-form";
@@ -219,6 +220,38 @@ describe("ticket provisoire hors ligne", () => {
       name: /Reçu provisoire R-001/,
     });
     expect(within(reprintDialog).getByText("Awa Diop")).toBeInTheDocument();
+  });
+
+  it("refuse un email invalide avant de mettre l'enregistrement hors ligne en file", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <GuichetRegisterForm
+        clinicName="Clinique du Plateau"
+        services={[
+          {
+            id: "service-1",
+            name: "Consultation générale",
+            price_xof: 10_000,
+            doctors: [{ id: "doctor-1", name: "Dr Fall" }],
+          },
+        ]}
+      />,
+    );
+
+    await user.type(screen.getByLabelText("Prénom *"), "Awa");
+    await user.type(screen.getByLabelText("Nom *"), "Diop");
+    await user.type(screen.getByLabelText("Email"), "emailexemple.com");
+    const serviceSelect = container.querySelector('select[name="serviceId"]');
+    expect(serviceSelect).not.toBeNull();
+    await user.selectOptions(serviceSelect as HTMLSelectElement, "service-1");
+    await user.click(screen.getByRole("button", { name: /Enregistrer et encaisser/ }));
+
+    expect(getOfflineQueueSnapshot()).toHaveLength(0);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(toast.error).toHaveBeenCalledWith(
+      "Enregistrement de l'arrivant impossible",
+      expect.objectContaining({ description: expect.stringMatching(/Email invalide/i) }),
+    );
   });
 
   it("propose le ticket provisoire depuis le formulaire de ticket d'accueil", async () => {

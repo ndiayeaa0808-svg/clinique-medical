@@ -118,6 +118,16 @@ export function GuichetRegisterForm({
     };
   }
 
+  function validateGuichetForm(formData: FormData): string | null {
+    const email = String(formData.get("email") ?? "").trim();
+    if (!email) {
+      return null;
+    }
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+      ? null
+      : "Email invalide. Saisissez une adresse comme nom@exemple.com ou laissez le champ vide.";
+  }
+
   function buildOfflineReceipt(formData: FormData) {
     if (String(formData.get("paymentOption") ?? paymentOption) !== "now") {
       return null;
@@ -199,6 +209,7 @@ export function GuichetRegisterForm({
         className="grid gap-3"
         noValidate
         onQueued={resetForm}
+        validate={validateGuichetForm}
         buildOfflineTicket={buildOfflineTicket}
         onOfflineTicket={handleOfflineTicket}
         buildOfflineReceipt={buildOfflineReceipt}

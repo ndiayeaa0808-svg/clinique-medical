@@ -86,15 +86,12 @@ export function OfflineIndicator() {
     nextPendingCount === 0 &&
     (queuedEntries.some((entry) => entry.lastError) || queuedUploads.some((entry) => entry.lastError));
   const offline = !navigatorOnline || !serverReachable || nextOffline;
-  const lastError = journal.lastError ?? queuedEntries.find((entry) => entry.lastError)?.lastError ?? queuedUploads.find((entry) => entry.lastError)?.lastError ?? null;
   // La clé remonte l'élément (et donc son animation CSS) dès que l'état change.
   const noticeKey = offline
     ? `offline:${pendingCount}`
     : pendingCount > 0
       ? `${journal.syncing ? "syncing" : "pending"}:${pendingCount}`
-      : lastError
-        ? `error:${lastError}`
-        : "idle";
+      : "idle";
 
   useEffect(() => {
     let cancelled = false;
@@ -257,19 +254,6 @@ export function OfflineIndicator() {
             </span>
           </>
         )}
-      </div>
-    );
-  }
-
-  if (lastError) {
-    return (
-      <div
-        key={noticeKey}
-        role="status"
-        aria-live="polite"
-        className={`${BANNER_CLASS} bg-rose-600`}
-      >
-        <span>Synchronisation partielle : {lastError}</span>
       </div>
     );
   }
