@@ -587,6 +587,7 @@ export type InvoiceItemRow = {
   invoice_id: string;
   service_id: string | null;
   hospitalization_id: string | null;
+  hospitalization_kind?: "care" | "accommodation" | null;
   description: string;
   quantity: number;
   unit_price_xof: number;
@@ -1907,6 +1908,24 @@ export type Database = {
           p_reason?: string | null;
         };
         Returns: HospitalizationRow;
+      };
+      sync_hospitalization: {
+        Args: {
+          p_id: string;
+          p_patient_id: string;
+          p_reason: string;
+          p_ward?: string | null;
+          p_daily_rate_xof?: number;
+          p_admitted_at?: string;
+          p_notes?: string | null;
+          p_status?: string;
+          p_discharged_at?: string | null;
+          p_discharge_reason?: string | null;
+          p_discharge_notes?: string | null;
+          p_discharge_item_id?: string | null;
+          p_charges?: Json;
+        };
+        Returns: Json;
       };
       set_clinic_pin: {
         Args: {

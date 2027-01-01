@@ -19,6 +19,7 @@ const REQUIRED_FUNCTIONS = [
   "add_hospitalization_charge",
   "discharge_hospitalization",
   "cancel_hospitalization",
+  "sync_hospitalization",
 ];
 
 describeIfDatabase("Schéma Supabase — structure et sécurité", () => {

@@ -16,6 +16,7 @@ import {
   cancelHospitalizationSchema,
   dischargeHospitalizationSchema,
   hospitalizationChargesSchema,
+  hospitalizationSnapshotSchema,
 } from "@/lib/validations/hospitalization";
 
 function read(formData: FormData, key: string): string {
@@ -56,6 +57,60 @@ function revalidateStay(patientId: string) {
   ]) {
     revalidatePath(path);
   }
+}
+
+export async function syncHospitalizationFormAction(formData: FormData): Promise<void> {
+  const redirectTo = safeStayPath(read(formData, "redirectTo"), "/reception/hospitalisations");
+
+  let rawPayload: unknown;
+  try {
+    rawPayload = JSON.parse(read(formData, "payload"));
+  } catch {
+    redirectWithError(redirectTo, "Séjour local illisible : données invalides.");
+  }
+
+  const parsed = hospitalizationSnapshotSchema.safeParse(rawPayload);
+  if (!parsed.success) {
+    redirectWithError(redirectTo, firstError(parsed.error.issues));
+  }
+
+  await requireStayManagerOrError(redirectTo);
+
+  const snapshot = parsed.data;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("sync_hospitalization", {
+    p_id: snapshot.id,
+    p_patient_id: snapshot.patientId,
+    p_reason: snapshot.reason,
+    p_ward: snapshot.ward,
+    p_daily_rate_xof: snapshot.dailyRateXof,
+    p_admitted_at: new Date(snapshot.admittedAt).toISOString(),
+    p_notes: snapshot.notes,
+    p_status: snapshot.status,
+    p_discharged_at: snapshot.dischargedAt
+      ? new Date(snapshot.dischargedAt).toISOString()
+      : null,
+    p_discharge_reason: snapshot.dischargeReason,
+    p_discharge_notes: snapshot.dischargeNotes,
+    p_discharge_item_id: snapshot.accommodationItemId,
+    p_charges: snapshot.charges.map((charge) => ({
+      id: charge.id,
+      serviceId: charge.serviceId,
+      label: charge.label,
+      note: charge.note,
+      unitPriceXof: charge.unitPriceXof,
+      quantity: charge.quantity,
+      chargedAt: new Date(charge.chargedAt).toISOString(),
+    })),
+  });
+
+  if (error) {
+    redirectWithError(redirectTo, error.message);
+  }
+
+  revalidateStay(snapshot.patientId);
+  revalidatePath("/reception/hospitalisations");
+  redirectWithSuccess(redirectTo, "sejour", "synchronise");
 }
 
 async function requireStayManagerOrError(redirectTo: string) {

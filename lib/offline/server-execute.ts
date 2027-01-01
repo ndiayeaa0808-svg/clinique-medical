@@ -14,6 +14,7 @@ import {
   admitHospitalizationFormAction,
   cancelHospitalizationFormAction,
   dischargeHospitalizationFormAction,
+  syncHospitalizationFormAction,
 } from "@/lib/actions/hospitalization";
 import { setPatientArchiveFormAction, recordHospitalizationFormAction } from "@/lib/actions/patients";
 import {
@@ -111,6 +112,7 @@ const OPERATION_HANDLERS: Record<OfflineOperation, FormAction> = {
   add_hospitalization_charge: addHospitalizationChargeFormAction,
   discharge_hospitalization: dischargeHospitalizationFormAction,
   cancel_hospitalization: cancelHospitalizationFormAction,
+  sync_hospitalization: syncHospitalizationFormAction,
   // Médecin / dossier médical
   doctor_update_appointment_status: updateAppointmentStatusFormAction,
   take_appointment_charge: takeChargeFormAction,

@@ -5,6 +5,7 @@ import {
   cancelHospitalizationSchema,
   dischargeHospitalizationSchema,
   hospitalizationChargesSchema,
+  hospitalizationSnapshotSchema,
 } from "@/lib/validations/hospitalization";
 
 const patientId = "123e4567-e89b-12d3-a456-426614174000";
@@ -163,6 +164,131 @@ describe("cancelHospitalizationSchema", () => {
       cancelHospitalizationSchema.safeParse({
         hospitalizationId: stayId,
         pin: "abcd",
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("hospitalizationSnapshotSchema", () => {
+  const chargeId = "423e4567-e89b-12d3-a456-426614174000";
+  const accommodationId = "523e4567-e89b-12d3-a456-426614174000";
+
+  function baseSnapshot() {
+    return {
+      id: stayId,
+      patientId,
+      reason: "Paludisme grave",
+      ward: "Médecine",
+      dailyRateXof: 15000,
+      admittedAt: "2026-12-31T22:30:00.000Z",
+      notes: null,
+      status: "admitted",
+      dischargedAt: null,
+      dischargeReason: null,
+      dischargeNotes: null,
+      accommodationItemId: accommodationId,
+      charges: [
+        {
+          id: chargeId,
+          serviceId,
+          label: "Perfusion",
+          note: "matin",
+          unitPriceXof: 10000,
+          quantity: 2,
+          chargedAt: "2026-12-31T23:00:00.000Z",
+        },
+      ],
+    };
+  }
+
+  it("accepte un séjour admis avec actes catalogue et montant libre", () => {
+    const result = hospitalizationSnapshotSchema.safeParse({
+      ...baseSnapshot(),
+      charges: [
+        ...baseSnapshot().charges,
+        {
+          id: "623e4567-e89b-12d3-a456-426614174000",
+          serviceId: null,
+          label: "Pansement",
+          unitPriceXof: 3000,
+          quantity: 1,
+          chargedAt: "2027-01-01T08:00:00.000Z",
+        },
+      ],
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.charges).toHaveLength(2);
+      expect(result.data.charges[1].serviceId).toBeNull();
+      expect(result.data.charges[1].note).toBeNull();
+    }
+  });
+
+  it("accepte une sortie avec date postérieure à l'admission", () => {
+    const result = hospitalizationSnapshotSchema.safeParse({
+      ...baseSnapshot(),
+      status: "discharged",
+      dischargedAt: "2027-01-02T09:00:00.000Z",
+      dischargeReason: "Amélioration",
+      dischargeNotes: "Contrôle dans une semaine",
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("rejette une sortie sans date ou antérieure à l'admission", () => {
+    expect(
+      hospitalizationSnapshotSchema.safeParse({
+        ...baseSnapshot(),
+        status: "discharged",
+      }).success,
+    ).toBe(false);
+    expect(
+      hospitalizationSnapshotSchema.safeParse({
+        ...baseSnapshot(),
+        status: "discharged",
+        dischargedAt: "2026-12-30T09:00:00.000Z",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejette un montant libre sans libellé et les identifiants d'actes en double", () => {
+    expect(
+      hospitalizationSnapshotSchema.safeParse({
+        ...baseSnapshot(),
+        charges: [
+          {
+            id: chargeId,
+            serviceId: null,
+            label: "a",
+            unitPriceXof: 1000,
+            quantity: 1,
+            chargedAt: "2026-12-31T23:00:00.000Z",
+          },
+        ],
+      }).success,
+    ).toBe(false);
+
+    const charge = baseSnapshot().charges[0];
+    expect(
+      hospitalizationSnapshotSchema.safeParse({
+        ...baseSnapshot(),
+        charges: [charge, { ...charge }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejette les quantités hors bornes et un identifiant invalide", () => {
+    const charge = baseSnapshot().charges[0];
+    expect(
+      hospitalizationSnapshotSchema.safeParse({
+        ...baseSnapshot(),
+        charges: [{ ...charge, quantity: 101 }],
+      }).success,
+    ).toBe(false);
+    expect(
+      hospitalizationSnapshotSchema.safeParse({
+        ...baseSnapshot(),
+        id: "abc",
       }).success,
     ).toBe(false);
   });

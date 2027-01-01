@@ -30,6 +30,7 @@ export const OFFLINE_OPERATIONS = [
   "add_hospitalization_charge",
   "discharge_hospitalization",
   "cancel_hospitalization",
+  "sync_hospitalization",
   // Médecin / dossier médical
   "doctor_update_appointment_status",
   "take_appointment_charge",
@@ -117,6 +118,7 @@ export const OFFLINE_OPERATION_LABELS: Record<OfflineOperation, string> = {
   add_hospitalization_charge: "Actes d'hospitalisation",
   discharge_hospitalization: "Sortie d'hospitalisation",
   cancel_hospitalization: "Annulation d'hospitalisation",
+  sync_hospitalization: "Séjour d'hospitalisation",
   doctor_update_appointment_status: "Statut du rendez-vous (médecin)",
   take_appointment_charge: "Prise en charge d'un rendez-vous",
   transfer_appointment_charge: "Transfert de prise en charge",

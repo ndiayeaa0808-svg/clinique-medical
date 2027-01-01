@@ -69,6 +69,7 @@ describe("catalogue d'opérations hors ligne étendu", () => {
       "update_clinic_settings",
       "set_user_role",
       "decide_leave",
+      "sync_hospitalization",
     ];
     for (const operation of expected) {
       expect(isOfflineOperation(operation)).toBe(true);

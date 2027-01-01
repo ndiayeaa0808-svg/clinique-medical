@@ -1,5 +1,5 @@
 export const OFFLINE_DB_NAME = "clinique-medicale-offline";
-export const OFFLINE_DB_VERSION = 3;
+export const OFFLINE_DB_VERSION = 4;
 
 export const OFFLINE_STORES = {
   queue: "queue",
@@ -8,6 +8,7 @@ export const OFFLINE_STORES = {
   uploadFiles: "uploadFiles",
   keys: "keys",
   meta: "meta",
+  hospitalizationWorkspace: "hospitalizationWorkspace",
 } as const;
 
 export type OfflineStoreName = (typeof OFFLINE_STORES)[keyof typeof OFFLINE_STORES];
@@ -36,6 +37,11 @@ const STORE_DEFINITIONS: {
   { name: OFFLINE_STORES.uploadFiles, keyPath: "id" },
   { name: OFFLINE_STORES.keys, keyPath: "scope" },
   { name: OFFLINE_STORES.meta, keyPath: "key" },
+  {
+    name: OFFLINE_STORES.hospitalizationWorkspace,
+    keyPath: "key",
+    indexes: [{ name: "updatedAt", keyPath: "updatedAt" }],
+  },
 ];
 
 export function isIndexedDbAvailable(): boolean {
