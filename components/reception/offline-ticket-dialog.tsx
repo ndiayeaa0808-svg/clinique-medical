@@ -171,6 +171,14 @@ export function OfflineTicketDialog({
         >
           <CardContent className="grid gap-4 py-6 text-center print:p-0">
             <div className="grid gap-1">
+              {ticket.logoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={ticket.logoUrl}
+                  alt={ticket.clinicName || "Logo de la clinique"}
+                  className="thermal-logo mx-auto mb-1 h-12 w-auto object-contain"
+                />
+              ) : null}
               <p className="text-sm font-semibold">{ticket.clinicName || "Clinique Médicale"}</p>
             </div>
 

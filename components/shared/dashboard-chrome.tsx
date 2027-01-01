@@ -8,6 +8,7 @@ import { BreadcrumbNav } from "@/components/shared/breadcrumb-nav";
 import { SidebarNav } from "@/components/shared/sidebar-nav";
 import { Button } from "@/components/ui/button";
 import { signOutAction } from "@/lib/auth/actions";
+import { prefetchOfflineClinicLogo } from "@/lib/offline/clinic-logo";
 import type { NavBadges, NavItem } from "@/lib/permissions/navigation";
 import { cn } from "@/lib/utils";
 
@@ -88,6 +89,10 @@ export function DashboardChrome({
     getCollapsedServerSnapshot,
   );
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    void prefetchOfflineClinicLogo(clinicLogoUrl);
+  }, [clinicLogoUrl]);
 
   useEffect(() => {
     if (!mobileOpen) {

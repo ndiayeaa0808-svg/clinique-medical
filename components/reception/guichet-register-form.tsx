@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ClipboardPlus, UserPlus } from "lucide-react";
 
 import { OfflineReceiptDialog } from "@/components/reception/offline-receipt-dialog";
@@ -17,6 +17,7 @@ import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { prefetchOfflineClinicLogo } from "@/lib/offline/clinic-logo";
 import {
   buildOfflineReceiptDraft,
   type OfflineReceipt,
@@ -51,9 +52,11 @@ const PAYMENT_METHODS = [
 export function GuichetRegisterForm({
   services,
   clinicName,
+  clinicLogoUrl,
 }: {
   services: GuichetService[];
   clinicName?: string | null;
+  clinicLogoUrl?: string | null;
 }) {
   const [items, setItems] = useState<ServiceItemDraft[]>([createServiceItemDraft()]);
   const [paymentOption, setPaymentOption] = useState<"now" | "later">("now");
@@ -62,6 +65,10 @@ export function GuichetRegisterForm({
   const [offlineReceipt, setOfflineReceipt] = useState<OfflineReceipt | null>(null);
   const [lastOfflineTicket, setLastOfflineTicket] = useState<OfflineTicket | null>(null);
   const [lastOfflineReceipt, setLastOfflineReceipt] = useState<OfflineReceipt | null>(null);
+
+  useEffect(() => {
+    void prefetchOfflineClinicLogo(clinicLogoUrl);
+  }, [clinicLogoUrl]);
 
   function handleOfflineTicket(ticket: OfflineTicket) {
     setOfflineTicket(ticket);
@@ -115,6 +122,7 @@ export function GuichetRegisterForm({
       doctorName: primaryService?.doctors[0]?.name ?? null,
       visitType: "walk_in",
       clinicName: clinicName ?? null,
+      logoUrl: clinicLogoUrl ?? null,
     };
   }
 
@@ -164,6 +172,7 @@ export function GuichetRegisterForm({
       patientName,
       doctorName: primaryService?.doctors[0]?.name ?? null,
       clinicName: clinicName ?? null,
+      logoUrl: clinicLogoUrl ?? null,
       items: receiptItems,
       totalXof: receiptTotal,
       balanceBeforeXof: receiptTotal,

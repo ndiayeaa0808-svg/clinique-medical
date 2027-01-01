@@ -192,6 +192,7 @@ export default async function ReceptionInvoicesPage({
                             patientNumber: invoice.patient?.patient_number ?? null,
                             invoiceNumber: invoice.invoice_number,
                             clinicName: clinic.name,
+                            logoUrl: clinic.logo_url,
                             totalXof: invoice.total_xof,
                             balanceBeforeXof: invoice.balance_xof,
                             amountXof: invoice.balance_xof,

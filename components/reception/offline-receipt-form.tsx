@@ -1,8 +1,9 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
 import { OfflineForm } from "@/components/shared/offline-form";
+import { prefetchOfflineClinicLogo } from "@/lib/offline/clinic-logo";
 import type { OfflineReceptionOperation } from "@/lib/offline/operations";
 import { buildOfflineReceiptDraft, type OfflineReceiptDraft } from "@/lib/offline/receipts";
 
@@ -23,6 +24,10 @@ export function OfflineReceiptForm({
   receipt: OfflineReceiptDraft;
   children: ReactNode;
 }) {
+  useEffect(() => {
+    void prefetchOfflineClinicLogo(receipt.logoUrl);
+  }, [receipt.logoUrl]);
+
   return (
     <OfflineForm
       operation={operation}

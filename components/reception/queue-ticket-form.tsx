@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { TicketPlus } from "lucide-react";
 
 import { OfflineTicketDialog } from "@/components/reception/offline-ticket-dialog";
@@ -15,6 +15,7 @@ import {
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { prefetchOfflineClinicLogo } from "@/lib/offline/clinic-logo";
 import type { OfflineTicket } from "@/lib/offline/tickets";
 
 type DoctorOption = { id: string; name: string };
@@ -23,6 +24,7 @@ export function QueueTicketForm({
   patientId,
   patientName,
   clinicName,
+  clinicLogoUrl,
   redirectTo,
   doctors,
   services,
@@ -30,6 +32,7 @@ export function QueueTicketForm({
   patientId: string;
   patientName: string;
   clinicName?: string | null;
+  clinicLogoUrl?: string | null;
   redirectTo: string;
   doctors: DoctorOption[];
   services: ServiceOption[];
@@ -37,6 +40,10 @@ export function QueueTicketForm({
   const [items, setItems] = useState<ServiceItemDraft[]>([createServiceItemDraft()]);
   const [formVersion, setFormVersion] = useState(0);
   const [offlineTicket, setOfflineTicket] = useState<OfflineTicket | null>(null);
+
+  useEffect(() => {
+    void prefetchOfflineClinicLogo(clinicLogoUrl);
+  }, [clinicLogoUrl]);
 
   function resetForm() {
     setItems([createServiceItemDraft()]);
@@ -61,6 +68,7 @@ export function QueueTicketForm({
       visitType: String(formData.get("visitType") ?? "walk_in"),
       notes: notes || null,
       clinicName: clinicName ?? null,
+      logoUrl: clinicLogoUrl ?? null,
     };
   }
 

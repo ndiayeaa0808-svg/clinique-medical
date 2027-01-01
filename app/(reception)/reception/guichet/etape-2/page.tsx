@@ -220,6 +220,7 @@ export default async function GuichetStepTwoPage({
                       invoiceNumber: invoice.invoice_number,
                       doctorName: invoiceDetail?.doctorName ?? null,
                       clinicName: clinic.name,
+                      logoUrl: clinic.logo_url,
                       items: (invoiceDetail?.items ?? []).map((item) => ({
                         label: item.description,
                         quantity: item.quantity,

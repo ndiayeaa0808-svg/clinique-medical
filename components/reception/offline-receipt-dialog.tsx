@@ -89,6 +89,14 @@ export function OfflineReceiptDialog({
         >
           <CardContent className="grid gap-4 py-6 text-sm print:p-0">
             <div className="grid gap-1 text-center">
+              {receipt.logoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={receipt.logoUrl}
+                  alt={receipt.clinicName || "Logo de la clinique"}
+                  className="thermal-logo mx-auto mb-1 h-12 w-auto object-contain"
+                />
+              ) : null}
               <p className="font-semibold">{receipt.clinicName || "Clinique Médicale"}</p>
               <p className="text-muted-foreground text-xs">Reçu de paiement</p>
             </div>

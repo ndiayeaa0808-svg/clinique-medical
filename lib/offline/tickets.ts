@@ -1,3 +1,4 @@
+import { getOfflineClinicLogo } from "@/lib/offline/clinic-logo";
 import { decryptJson, encryptJson, type Envelope } from "@/lib/offline/crypto";
 import {
   idbClear,
@@ -24,6 +25,7 @@ export type OfflineTicketDraft = {
   visitType?: string;
   notes?: string | null;
   clinicName?: string | null;
+  logoUrl?: string | null;
 };
 
 export type OfflineTicketSyncStatus = "pending" | "syncing" | "synced" | "failed";
@@ -37,6 +39,7 @@ export type OfflineTicket = {
   visitType: string;
   notes: string | null;
   clinicName: string | null;
+  logoUrl?: string | null;
   createdAt: string;
   ticketDate: string;
   queueEntryId: string | null;
@@ -545,6 +548,7 @@ export function createOfflineTicket(
     visitType: draft.visitType || "walk_in",
     notes: draft.notes?.trim() || null,
     clinicName: draft.clinicName?.trim() || null,
+    logoUrl: getOfflineClinicLogo(draft.logoUrl),
     createdAt: nowIso,
     ticketDate,
     queueEntryId,

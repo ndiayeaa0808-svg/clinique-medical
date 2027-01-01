@@ -133,6 +133,7 @@ export default async function GuichetPatientPage({
                 patientName={`${patient.first_name} ${patient.last_name}`}
                 patientNumber={patient.patient_number}
                 clinicName={clinic.name}
+                clinicLogoUrl={clinic.logo_url}
                 services={services.map((service) => ({
                   id: service.id,
                   name: service.name,
@@ -183,6 +184,7 @@ export default async function GuichetPatientPage({
                 patientId={patient.id}
                 patientName={`${patient.first_name} ${patient.last_name}`.trim()}
                 clinicName={clinic.name}
+                clinicLogoUrl={clinic.logo_url}
                 redirectTo={`/reception/guichet/${patient.id}`}
                 doctors={doctorOptions}
                 services={services.map((service) => ({

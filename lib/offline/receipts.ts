@@ -1,3 +1,4 @@
+import { getOfflineClinicLogo } from "@/lib/offline/clinic-logo";
 import { todayInDakar } from "@/lib/utils/format";
 
 const COUNTER_KEY = "clinique-medicale:offline-receipt-counter:v1";
@@ -18,6 +19,7 @@ export type OfflineReceiptDraft = {
   invoiceNumber?: string | null;
   doctorName?: string | null;
   clinicName?: string | null;
+  logoUrl?: string | null;
   items?: OfflineReceiptItem[];
   totalXof?: number | null;
   balanceBeforeXof?: number | null;
@@ -35,6 +37,7 @@ export type OfflineReceipt = {
   invoiceNumber: string | null;
   doctorName: string | null;
   clinicName: string | null;
+  logoUrl?: string | null;
   items: OfflineReceiptItem[];
   totalXof: number | null;
   balanceBeforeXof: number;
@@ -204,6 +207,7 @@ export function createOfflineReceipt(
     invoiceNumber: cleanText(draft.invoiceNumber),
     doctorName: cleanText(draft.doctorName),
     clinicName: cleanText(draft.clinicName),
+    logoUrl: getOfflineClinicLogo(draft.logoUrl),
     items,
     totalXof,
     balanceBeforeXof,

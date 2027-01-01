@@ -216,7 +216,11 @@ export default async function ReceptionHomePage({
           </CardHeader>
           <CardContent>
             {canRegister ? (
-              <GuichetRegisterForm services={serviceOptions} clinicName={clinic.name} />
+              <GuichetRegisterForm
+                services={serviceOptions}
+                clinicName={clinic.name}
+                clinicLogoUrl={clinic.logo_url}
+              />
             ) : (
               <p className="text-muted-foreground text-sm">
                 Vous n&apos;avez pas les droits nécessaires pour enregistrer un arrivant.
@@ -407,6 +411,7 @@ export default async function ReceptionHomePage({
                             patientNumber: patient?.patient_number ?? null,
                             invoiceNumber: invoice.invoice_number,
                             clinicName: clinic.name,
+                            logoUrl: clinic.logo_url,
                             totalXof: invoice.total_xof,
                             balanceBeforeXof: invoice.balance_xof,
                             amountXof: invoice.balance_xof,

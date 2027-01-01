@@ -184,6 +184,7 @@ export default async function InvoiceDetailPage({
                     invoiceNumber: invoice.invoice_number,
                     doctorName,
                     clinicName: clinic.name,
+                    logoUrl: clinic.logo_url,
                     items: items.map((item) => ({
                       label: item.description,
                       quantity: item.quantity,

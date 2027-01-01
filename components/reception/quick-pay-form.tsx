@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CreditCard } from "lucide-react";
 
 import { OfflineReceiptDialog } from "@/components/reception/offline-receipt-dialog";
@@ -16,6 +16,7 @@ import {
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { prefetchOfflineClinicLogo } from "@/lib/offline/clinic-logo";
 import {
   buildOfflineReceiptDraft,
   type OfflineReceipt,
@@ -35,12 +36,14 @@ export function QuickPayForm({
   patientName,
   patientNumber,
   clinicName,
+  clinicLogoUrl,
   services,
 }: {
   patientId: string;
   patientName?: string | null;
   patientNumber?: string | null;
   clinicName?: string | null;
+  clinicLogoUrl?: string | null;
   services: ServiceOption[];
 }) {
   const [items, setItems] = useState<ServiceItemDraft[]>([createServiceItemDraft()]);
@@ -49,6 +52,10 @@ export function QuickPayForm({
   const [offlineReceipt, setOfflineReceipt] = useState<OfflineReceipt | null>(null);
   const total = serviceItemsTotal(items);
   const amount = amountOverride ?? (total > 0 ? String(total) : "");
+
+  useEffect(() => {
+    void prefetchOfflineClinicLogo(clinicLogoUrl);
+  }, [clinicLogoUrl]);
 
   function buildOfflineReceipt(formData: FormData) {
     const receiptItems: OfflineReceiptItem[] = items.flatMap((item) => {
@@ -73,6 +80,7 @@ export function QuickPayForm({
       patientName: patientName?.trim() || "Patient",
       patientNumber: patientNumber ?? null,
       clinicName: clinicName ?? null,
+      logoUrl: clinicLogoUrl ?? null,
       items: receiptItems,
       totalXof: receiptTotal,
       balanceBeforeXof: receiptTotal,
