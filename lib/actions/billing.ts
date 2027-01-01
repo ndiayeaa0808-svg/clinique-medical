@@ -152,18 +152,8 @@ export async function quickPayFormAction(formData: FormData): Promise<void> {
     redirectWithError(redirectTo, paymentError?.message ?? "Impossible d'enregistrer le paiement.");
   }
 
-  for (const path of ["/reception", "/reception/factures", "/reception/caisse", redirectTo]) {
+  for (const path of ["/reception", "/reception/factures", redirectTo]) {
     revalidatePath(path);
-  }
-
-  const { data: receipt } = await supabase
-    .from("cash_receipts")
-    .select("id")
-    .eq("payment_id", payment.id)
-    .maybeSingle();
-
-  if (receipt?.id) {
-    redirect(`/reception/caisse/${receipt.id}?paiement=1`);
   }
 
   redirect(`/reception/factures/${invoice.id}?paiement=1`);
@@ -220,23 +210,8 @@ export async function payInvoiceBalanceFormAction(formData: FormData): Promise<v
     redirectWithError(redirectTo, paymentError?.message ?? "Paiement impossible.");
   }
 
-  for (const path of [
-    "/reception",
-    "/reception/factures",
-    "/reception/caisse",
-    redirectTo,
-  ]) {
+  for (const path of ["/reception", "/reception/factures", redirectTo]) {
     revalidatePath(path);
-  }
-
-  const { data: receipt } = await supabase
-    .from("cash_receipts")
-    .select("id")
-    .eq("payment_id", payment.id)
-    .maybeSingle();
-
-  if (receipt?.id) {
-    redirect(`/reception/caisse/${receipt.id}?paiement=1`);
   }
 
   redirect(`/reception/factures/${invoice.id}?paiement=1`);
@@ -299,7 +274,6 @@ export async function cancelInvoiceFormAction(formData: FormData): Promise<void>
   for (const path of [
     "/reception",
     "/reception/factures",
-    "/reception/caisse",
     "/admin/factures",
     "/admin/statistiques",
     redirectTo,

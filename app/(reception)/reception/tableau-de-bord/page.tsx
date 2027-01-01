@@ -3,11 +3,9 @@ import Link from "next/link";
 import {
   ArrowRight,
   CalendarDays,
-  Clock,
   Hourglass,
   ReceiptText,
   UserPlus,
-  Users,
   Wallet,
 } from "lucide-react";
 
@@ -16,11 +14,6 @@ import {
   LivePendingCountLabel,
   LivePendingNumber,
 } from "@/components/reception/live-offline-metrics";
-import {
-  LiveQueueCardDescription,
-  LiveQueueCount,
-} from "@/components/reception/live-queue-summary";
-import { LiveCompactQueueList } from "@/components/reception/live-queue-tickets";
 import { ActivityIndicatorsCard } from "@/components/shared/activity-indicators";
 import { ActivityPeriodControls } from "@/components/shared/activity-period-controls";
 import { Button } from "@/components/ui/button";
@@ -33,7 +26,6 @@ import {
   resolveActivityPeriod,
 } from "@/lib/services/admin-stats";
 import { getPendingInvoices } from "@/lib/services/billing";
-import { getQueueBoard } from "@/lib/services/queue";
 import { getReceptionDay } from "@/lib/services/reception";
 import {
   addDaysToIsoDate,
@@ -49,8 +41,6 @@ export const metadata: Metadata = {
   title: "Tableau de bord réception",
 };
 
-const ACTIVE_QUEUE_STATUSES = new Set(["waiting", "called", "in_consultation"]);
-
 export default async function ReceptionDashboardPage({
   searchParams,
 }: {
@@ -64,19 +54,16 @@ export default async function ReceptionDashboardPage({
   const selectedDate = query.date && isValidIsoDate(query.date) ? query.date : todayInDakar();
 
   const today = todayInDakar();
-  const canQueue = permissions.includes("queue.view");
   const canAppointments = permissions.includes("appointments.view");
   const canInvoices = permissions.includes("invoices.view");
 
   const [
-    queue,
     dayAppointments,
     pendingInvoices,
     activityBase,
     restrictedActivity,
     outstanding,
   ] = await Promise.all([
-    canQueue ? getQueueBoard(today) : Promise.resolve(null),
     canAppointments ? getReceptionDay(today) : Promise.resolve([]),
     canInvoices ? getPendingInvoices(50) : Promise.resolve([]),
     getPeriodActivity(period, selectedDate),
@@ -96,18 +83,10 @@ export default async function ReceptionDashboardPage({
   const activeDay = dayAppointments.filter(
     (appointment) => appointment.status !== "cancelled" && appointment.status !== "no_show",
   );
-  const activeTickets = (queue?.tickets ?? []).filter((ticket) =>
-    ACTIVE_QUEUE_STATUSES.has(ticket.status),
-  );
   const totalDue = pendingInvoices.reduce((sum, invoice) => sum + invoice.balance_xof, 0);
   const todayRange = { startDate: today, endDate: addDaysToIsoDate(today, 1) };
 
   const stats = [
-    {
-      label: "Patients dans le circuit",
-      value: canQueue ? <LiveQueueCount base={queue?.active ?? 0} /> : 0,
-      icon: Users,
-    },
     {
       label: "Rendez-vous aujourd'hui",
       value: (
@@ -172,7 +151,7 @@ export default async function ReceptionDashboardPage({
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {stats.map((stat) => {
           const Icon = stat.icon;
           return (
@@ -205,30 +184,7 @@ export default async function ReceptionDashboardPage({
         openInvoices={outstanding.openInvoices}
       />
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        {canQueue ? (
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Clock className="text-primary size-4" />
-                Patients dans le circuit
-              </CardTitle>
-              <CardDescription>
-                <LiveQueueCardDescription base={activeTickets.length} mode="dashboard" />
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <LiveCompactQueueList
-                tickets={activeTickets}
-                secondaryField="doctor"
-                emptyVariant="card"
-                emptyTitle="Aucun patient dans le circuit."
-                emptyDescription="Les patients enregistrés au guichet apparaîtront ici."
-              />
-            </CardContent>
-          </Card>
-        ) : null}
-
+      <div className="grid gap-6">
         {canAppointments ? (
           <Card>
             <CardHeader>

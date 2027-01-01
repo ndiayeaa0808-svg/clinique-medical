@@ -3,24 +3,17 @@ import Link from "next/link";
 import {
   ArrowRight,
   Banknote,
-  Clock,
   Hourglass,
   Phone,
   Search,
   UserPlus,
   UserRound,
-  Users,
   Wallet,
 } from "lucide-react";
 
 import { FormAlert } from "@/components/auth/form-alert";
 import { GuichetRegisterForm } from "@/components/reception/guichet-register-form";
 import { LivePendingNumber } from "@/components/reception/live-offline-metrics";
-import { LiveCompactQueueList } from "@/components/reception/live-queue-tickets";
-import {
-  LiveQueueCardDescription,
-  LiveQueueCount,
-} from "@/components/reception/live-queue-summary";
 import { OfflineReceiptForm } from "@/components/reception/offline-receipt-form";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { Button } from "@/components/ui/button";
@@ -35,7 +28,6 @@ import {
   getDoctorServiceMap,
   getPublicDoctors,
 } from "@/lib/services/public";
-import { getQueueBoard } from "@/lib/services/queue";
 import { searchReceptionPatients } from "@/lib/services/reception";
 import { cn } from "@/lib/utils";
 import {
@@ -58,8 +50,6 @@ type SearchParams = {
   facture?: string;
 };
 
-const ACTIVE_STATUSES = new Set(["waiting", "called", "in_consultation"]);
-
 const PAYMENT_METHODS = [
   { value: "cash", label: "Espèces" },
   { value: "wave", label: "Wave" },
@@ -77,12 +67,11 @@ export default async function ReceptionHomePage({
   const today = todayInDakar();
   const term = query.q?.trim() ?? "";
 
-  const [services, doctors, doctorIdsByService, queue, pending, patients, clinic] =
+  const [services, doctors, doctorIdsByService, pending, patients, clinic] =
     await Promise.all([
       getActiveServices(),
       getPublicDoctors(),
       getDoctorServiceMap(),
-      getQueueBoard(today),
       getPendingInvoices(50),
       session.permissions.includes("patients.view")
         ? searchReceptionPatients(term)
@@ -113,7 +102,6 @@ export default async function ReceptionHomePage({
   const canCreatePatient = session.permissions.includes("patients.create");
   const canPay = session.permissions.includes("payments.create");
 
-  const activeTickets = queue.tickets.filter((ticket) => ACTIVE_STATUSES.has(ticket.status));
   const totalDue = pending.reduce((sum, invoice) => sum + invoice.balance_xof, 0);
   const todayRange = { startDate: today, endDate: addDaysToIsoDate(today, 1) };
   const highlighted = query.facture;
@@ -151,20 +139,7 @@ export default async function ReceptionHomePage({
       ) : null}
       {query.erreur ? <FormAlert variant="error" message={query.erreur} /> : null}
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Card className="gap-2 py-4">
-          <CardContent className="flex items-center gap-3 px-4">
-            <span className="bg-primary/10 text-primary flex size-9 items-center justify-center rounded-md">
-              <Users className="size-4" />
-            </span>
-            <div className="grid">
-              <span className="text-2xl leading-none font-semibold">
-                <LiveQueueCount base={activeTickets.length} />
-              </span>
-              <span className="text-muted-foreground text-xs">Patients dans le circuit</span>
-            </div>
-          </CardContent>
-        </Card>
+      <div className="grid gap-4 sm:grid-cols-2">
         <Card className="gap-2 py-4">
           <CardContent className="flex items-center gap-3 px-4">
             <span className="bg-primary/10 text-primary flex size-9 items-center justify-center rounded-md">
@@ -304,25 +279,6 @@ export default async function ReceptionHomePage({
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Clock className="text-primary size-4" />
-                Patients dans le circuit
-              </CardTitle>
-              <CardDescription>
-                <LiveQueueCardDescription base={activeTickets.length} mode="home" />
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <LiveCompactQueueList
-                tickets={activeTickets}
-                secondaryField="service"
-                emptyVariant="text"
-                emptyTitle="Aucun patient dans le circuit pour le moment."
-              />
-            </CardContent>
-          </Card>
         </div>
       </div>
 

@@ -84,7 +84,13 @@ function itemHref(item: ArchiveItem, role: UserRole): string | null {
         ? `/admin/factures/${item.invoiceId ?? item.id}`
         : `/reception/factures/${item.invoiceId ?? item.id}`;
     case "receipts":
-      return `/reception/caisse/${item.id}`;
+      return item.invoiceId
+        ? role === "admin"
+          ? `/admin/factures/${item.invoiceId}`
+          : `/reception/factures/${item.invoiceId}`
+        : role === "admin"
+          ? "/admin/paiements"
+          : "/reception/factures";
     case "payments":
       return item.invoiceId
         ? role === "admin"

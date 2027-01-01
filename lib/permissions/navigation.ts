@@ -200,14 +200,6 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
       icon: "receipt",
       permission: "invoices.view",
       badge: "unpaidInvoices",
-      children: [
-        { href: "/reception/factures", label: "Factures et paiements" },
-        {
-          href: "/reception/caisse",
-          label: "Caisse",
-          permission: "payments.view",
-        },
-      ],
     },
   ],
   admin: [

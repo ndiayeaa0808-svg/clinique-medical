@@ -32,10 +32,7 @@ async function requirePermissionOrError(permission: string, redirectTo: string) 
 
 export async function cancelCashReceiptFormAction(formData: FormData): Promise<void> {
   const receiptId = read(formData, "receiptId");
-  const redirectTo = safeReceptionPath(
-    read(formData, "redirectTo"),
-    receiptId ? `/reception/caisse/${receiptId}` : "/reception/caisse",
-  );
+  const redirectTo = safeReceptionPath(read(formData, "redirectTo"), "/reception/factures");
   const reason = read(formData, "reason").trim();
 
   if (!receiptId) {
@@ -65,7 +62,7 @@ export async function cancelCashReceiptFormAction(formData: FormData): Promise<v
     redirectWithError(redirectTo, error.message);
   }
 
-  revalidatePath("/reception/caisse");
+  revalidatePath("/reception/factures");
   revalidatePath(redirectTo);
 
   const target = new URL(redirectTo, "http://localhost");

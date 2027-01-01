@@ -355,10 +355,6 @@ export async function guichetCheckInFormAction(formData: FormData): Promise<void
     revalidatePath(path);
   }
 
-  if (paymentOption === "now") {
-    revalidatePath("/reception/caisse");
-  }
-
   redirect(`${target.pathname}${target.search}`);
 }
 

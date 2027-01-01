@@ -9,7 +9,6 @@ export const RECEPTION_ROUTES = [
   "/reception/planning",
   "/reception/planning/nouveau",
   "/reception/factures",
-  "/reception/caisse",
   "/reception/dossiers",
   "/reception/analyses",
   "/reception/hospitalisations",
