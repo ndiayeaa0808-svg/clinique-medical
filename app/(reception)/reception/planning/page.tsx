@@ -11,9 +11,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { requirePermission } from "@/lib/auth/session";
-import { getReceptionDay } from "@/lib/services/reception";
+import {
+  getReceptionAppointments,
+  getReceptionDay,
+  type ReceptionAppointment,
+} from "@/lib/services/reception";
 import {
   addDaysToIsoDate,
+  formatDate,
   formatIsoDateLong,
   formatSlotTime,
   isValidIsoDate,
@@ -24,7 +29,21 @@ export const metadata: Metadata = {
   title: "Rendez-vous",
 };
 
-type SearchParams = { date?: string; erreur?: string; rappel?: string };
+type SearchParams = { date?: string; erreur?: string; rappel?: string; rdv?: string };
+
+function sortAllAppointments(
+  entries: ReceptionAppointment[],
+  today: string,
+): ReceptionAppointment[] {
+  const todayStart = Date.parse(`${today}T00:00:00.000Z`);
+  const upcoming = entries
+    .filter((entry) => (Date.parse(entry.starts_at) || 0) >= todayStart)
+    .sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at));
+  const past = entries
+    .filter((entry) => (Date.parse(entry.starts_at) || 0) < todayStart)
+    .sort((a, b) => Date.parse(b.starts_at) - Date.parse(a.starts_at));
+  return [...upcoming, ...past];
+}
 
 export default async function ReceptionPlanningPage({
   searchParams,
@@ -34,9 +53,14 @@ export default async function ReceptionPlanningPage({
   await requirePermission("appointments.view");
   const query = await searchParams;
   const today = todayInDakar();
-  const selectedDate = query.date && isValidIsoDate(query.date) ? query.date : today;
-  const redirectTo = `/reception/planning?date=${selectedDate}`;
-  const entries = await getReceptionDay(selectedDate);
+  const filteredDate = query.date && isValidIsoDate(query.date) ? query.date : null;
+  const selectedDate = filteredDate ?? today;
+  const redirectTo = filteredDate
+    ? `/reception/planning?date=${filteredDate}`
+    : "/reception/planning";
+  const entries = filteredDate
+    ? await getReceptionDay(filteredDate)
+    : sortAllAppointments(await getReceptionAppointments(), today);
 
   const active = entries.filter(
     (entry) => entry.status !== "cancelled" && entry.status !== "no_show",
@@ -51,7 +75,9 @@ export default async function ReceptionPlanningPage({
             Rendez-vous
           </h1>
           <p className="text-muted-foreground text-sm">
-            Tous les rendez-vous de la journée, tous praticiens confondus.
+            {filteredDate
+              ? "Tous les rendez-vous de la journée, tous praticiens confondus."
+              : "Tous les rendez-vous enregistrés, toutes dates confondues."}
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-2">
@@ -64,9 +90,14 @@ export default async function ReceptionPlanningPage({
           <form method="get" className="flex items-end gap-2">
             <div className="grid gap-1">
               <Label htmlFor="date" className="text-xs">
-                Choisir une date
+                Filtrer par date
               </Label>
-              <Input id="date" type="date" name="date" defaultValue={selectedDate} />
+              <Input
+                id="date"
+                type="date"
+                name="date"
+                defaultValue={filteredDate ?? ""}
+              />
             </div>
             <Button type="submit" variant="outline" size="sm">
               Afficher
@@ -77,36 +108,58 @@ export default async function ReceptionPlanningPage({
 
       {query.erreur ? <FormAlert variant="error" message={query.erreur} /> : null}
       {query.rappel ? <FormAlert variant="success" message="Rappel enregistré." /> : null}
+      {query.rdv ? (
+        <FormAlert variant="success" message="Le rendez-vous a été enregistré." />
+      ) : null}
 
       <Card>
         <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
           <div className="grid gap-1">
-            <CardTitle className="text-base capitalize">{formatIsoDateLong(selectedDate)}</CardTitle>
+            <CardTitle className="text-base capitalize">
+              {filteredDate ? formatIsoDateLong(filteredDate) : "Tous les rendez-vous"}
+            </CardTitle>
             <CardDescription>
               {active.length} rendez-vous actif{active.length > 1 ? "s" : ""} sur {entries.length}.
             </CardDescription>
           </div>
           <div className="flex items-center gap-1">
-            <Button asChild variant="outline" size="icon" aria-label="Jour précédent">
-              <Link href={`/reception/planning?date=${addDaysToIsoDate(selectedDate, -1)}`}>
-                <ChevronLeft className="size-4" />
-              </Link>
-            </Button>
-            <Button asChild variant="outline" size="sm">
-              <Link href={`/reception/planning?date=${today}`}>Aujourd&apos;hui</Link>
-            </Button>
-            <Button asChild variant="outline" size="icon" aria-label="Jour suivant">
-              <Link href={`/reception/planning?date=${addDaysToIsoDate(selectedDate, 1)}`}>
-                <ChevronRight className="size-4" />
-              </Link>
-            </Button>
+            {filteredDate ? (
+              <>
+                <Button asChild variant="outline" size="icon" aria-label="Jour précédent">
+                  <Link href={`/reception/planning?date=${addDaysToIsoDate(selectedDate, -1)}`}>
+                    <ChevronLeft className="size-4" />
+                  </Link>
+                </Button>
+                <Button asChild variant="outline" size="sm">
+                  <Link href={`/reception/planning?date=${today}`}>Aujourd&apos;hui</Link>
+                </Button>
+                <Button asChild variant="outline" size="icon" aria-label="Jour suivant">
+                  <Link href={`/reception/planning?date=${addDaysToIsoDate(selectedDate, 1)}`}>
+                    <ChevronRight className="size-4" />
+                  </Link>
+                </Button>
+                <Button asChild variant="outline" size="sm">
+                  <Link href="/reception/planning">Tous les rendez-vous</Link>
+                </Button>
+              </>
+            ) : (
+              <Button asChild variant="outline" size="sm">
+                <Link href={`/reception/planning?date=${today}`}>Aujourd&apos;hui</Link>
+              </Button>
+            )}
           </div>
         </CardHeader>
         <CardContent>
           {entries.length === 0 ? (
             <div className="bg-muted/40 rounded-lg border border-dashed p-6 text-center">
-              <p className="text-sm font-medium">Aucun rendez-vous ce jour.</p>
-              <p className="text-muted-foreground mt-1 text-xs">Sélectionnez une autre date.</p>
+              <p className="text-sm font-medium">
+                {filteredDate ? "Aucun rendez-vous ce jour." : "Aucun rendez-vous enregistré."}
+              </p>
+              <p className="text-muted-foreground mt-1 text-xs">
+                {filteredDate
+                  ? "Sélectionnez une autre date."
+                  : "Créez un rendez-vous avec « Nouveau rendez-vous »."}
+              </p>
             </div>
           ) : (
             <ul className="divide-y">
@@ -115,9 +168,14 @@ export default async function ReceptionPlanningPage({
                   key={entry.id}
                   className="grid gap-3 py-4 first:pt-0 last:pb-0 md:grid-cols-[auto_1fr_auto]"
                 >
-                  <span className="bg-muted h-fit w-24 rounded-md py-1 text-center text-sm font-medium tabular-nums">
-                    {formatSlotTime(entry.starts_at)} – {formatSlotTime(entry.ends_at)}
-                  </span>
+                  <div className="bg-muted grid h-fit w-32 shrink-0 gap-0.5 rounded-md py-1 text-center text-xs font-medium tabular-nums">
+                    {!filteredDate ? (
+                      <span className="text-foreground">{formatDate(entry.starts_at)}</span>
+                    ) : null}
+                    <span className="text-sm">
+                      {formatSlotTime(entry.starts_at)} – {formatSlotTime(entry.ends_at)}
+                    </span>
+                  </div>
                   <div className="grid gap-0.5">
                     <span className="text-sm font-medium">
                       {entry.patient

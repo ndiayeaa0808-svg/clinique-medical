@@ -180,7 +180,7 @@ export function OfflineForm({
       prepareOfflineDocuments(formData, entry.id);
       onQueued?.();
       toast.info("Enregistré localement", {
-        description: `${resolvedLabel} est en attente de synchronisation dès que le serveur sera joignable.`,
+        description: `${resolvedLabel} sera synchronisé dès que le serveur sera joignable.`,
       });
       return;
     }

@@ -51,7 +51,7 @@ const SYNC_BADGE: Record<
 > = {
   pending: {
     label: "Hors ligne",
-    title: "Enregistré localement · en attente de synchronisation",
+    title: "Enregistré localement · synchronisation automatique",
     className: "border-amber-500/30 bg-amber-500/10 text-amber-700",
     Icon: WifiOff,
   },

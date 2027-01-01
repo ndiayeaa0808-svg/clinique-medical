@@ -2,7 +2,7 @@ import { cn } from "@/lib/utils";
 import type { QueueTicketStatus } from "@/types/database";
 
 export const QUEUE_STATUS_LABEL: Record<QueueTicketStatus, string> = {
-  waiting: "En attente",
+  waiting: "Arrivé",
   called: "Appelé",
   in_consultation: "En consultation",
   completed: "Terminé",

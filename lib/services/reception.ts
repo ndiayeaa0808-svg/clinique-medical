@@ -115,6 +115,20 @@ export async function getReceptionDay(date: string): Promise<ReceptionAppointmen
   return enrichAppointments(appointments ?? []);
 }
 
+export async function getReceptionAppointments(
+  limit = 150,
+): Promise<ReceptionAppointment[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("appointments")
+    .select("*")
+    .is("deleted_at", null)
+    .order("starts_at", { ascending: false })
+    .limit(limit);
+
+  return enrichAppointments(data ?? []);
+}
+
 export async function getReceptionDayWithNow(
   date: string,
 ): Promise<{ entries: ReceptionAppointment[]; now: number }> {

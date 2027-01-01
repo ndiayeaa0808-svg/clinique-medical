@@ -43,7 +43,7 @@ export function LiveQueueCardDescription({
   const stats = usePendingOfflineStats(range);
   const total = base + stats.tickets;
   if (mode === "dashboard") {
-    return <>{plural(total, "patient")} en attente ou en consultation.</>;
+    return <>{plural(total, "patient")} dans le circuit.</>;
   }
   return <>{plural(total, "patient")} dans le circuit.</>;
 }

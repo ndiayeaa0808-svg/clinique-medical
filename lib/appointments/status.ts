@@ -1,7 +1,7 @@
 import type { AppointmentStatus } from "@/types/database";
 
 export const APPOINTMENT_STATUS_LABEL: Record<AppointmentStatus, string> = {
-  pending: "En attente",
+  pending: "À confirmer",
   confirmed: "Confirmé",
   checked_in: "Arrivé",
   in_consultation: "En consultation",

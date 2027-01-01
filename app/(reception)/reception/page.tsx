@@ -125,7 +125,7 @@ export default async function ReceptionHomePage({
           <h1 className="text-2xl font-semibold tracking-tight">Accueil &amp; guichet</h1>
           <p className="text-muted-foreground text-sm">
             Enregistrez un arrivant (facture + ticket), retrouvez un patient déjà enregistré ou
-            encaissez un dossier en attente.{" "}
+            encaissez une facture ouverte.{" "}
             <span className="capitalize">{formatIsoDateLong(today)}</span>
           </p>
         </div>
@@ -144,8 +144,8 @@ export default async function ReceptionHomePage({
           variant="success"
           message={
             query.existant
-              ? "Dossier existant réutilisé : une nouvelle facture a été ajoutée aux dossiers en attente."
-              : "Arrivant enregistré : le dossier est en attente d'encaissement."
+              ? "Dossier existant réutilisé : une nouvelle facture a été ajoutée aux factures à encaisser."
+              : "Arrivant enregistré : la facture et le ticket sont prêts."
           }
         />
       ) : null}
@@ -210,7 +210,7 @@ export default async function ReceptionHomePage({
               Étape 1 · Enregistrer un arrivant
             </CardTitle>
             <CardDescription>
-              Identité du patient et service souhaité. La facture et le ticket d&apos;attente sont
+              Identité du patient et service souhaité. La facture et le ticket d&apos;accueil sont
               créés immédiatement, avec encaissement immédiat ou différé.
             </CardDescription>
           </CardHeader>
@@ -308,7 +308,7 @@ export default async function ReceptionHomePage({
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <Clock className="text-primary size-4" />
-                Patients en attente
+                Patients dans le circuit
               </CardTitle>
               <CardDescription>
                 <LiveQueueCardDescription base={activeTickets.length} mode="home" />
@@ -319,7 +319,7 @@ export default async function ReceptionHomePage({
                 tickets={activeTickets}
                 secondaryField="service"
                 emptyVariant="text"
-                emptyTitle="Aucun patient en attente pour le moment."
+                emptyTitle="Aucun patient dans le circuit pour le moment."
               />
             </CardContent>
           </Card>
@@ -330,7 +330,7 @@ export default async function ReceptionHomePage({
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <Hourglass className="text-primary size-4" />
-            Dossiers en attente d&apos;encaissement
+            Factures à encaisser
           </CardTitle>
           <CardDescription>
             Encaissez maintenant ou plus tard, avant comme après la consultation.
@@ -339,7 +339,7 @@ export default async function ReceptionHomePage({
         <CardContent>
           {pending.length === 0 ? (
             <div className="bg-muted/40 rounded-lg border border-dashed p-6 text-center">
-              <p className="text-sm font-medium">Aucun dossier en attente.</p>
+              <p className="text-sm font-medium">Aucune facture à encaisser.</p>
               <p className="text-muted-foreground mt-1 text-xs">
                 Les arrivants enregistrés apparaîtront ici jusqu&apos;à leur encaissement.
               </p>

@@ -106,7 +106,7 @@ export function OfflineSupport() {
       event.stopImmediatePropagation();
 
       if (getOfflinePendingCount() > 0) {
-        toast.warning("Actions en attente de synchronisation", {
+        toast.warning("Actions enregistrées localement", {
           description:
             "Restez sur cette page jusqu'au retour du réseau pour ne pas perdre votre saisie hors ligne.",
         });

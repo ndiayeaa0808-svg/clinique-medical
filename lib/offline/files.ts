@@ -166,7 +166,7 @@ async function buildFileRecord(
 function reportStorageFailure(error: unknown) {
   console.error("[offline] stockage local des fichiers impossible", error);
   setSyncError(
-    "Stockage local chiffré indisponible : un fichier en attente n'a pas pu être sauvegardé sur l'appareil.",
+    "Stockage local chiffré indisponible : un fichier n'a pas pu être sauvegardé sur l'appareil.",
   );
 }
 
@@ -542,7 +542,7 @@ export async function enqueueOfflineFileUpload(input: {
     await hydrateOfflineUploads();
   }
   if (uploads.length >= MAX_UPLOADS) {
-    return { error: "Trop de fichiers en attente de synchronisation." };
+    return { error: "Trop de fichiers à synchroniser." };
   }
   const fileName =
     input.fileName ??
@@ -660,7 +660,7 @@ async function postUpload(entry: OfflineFileUpload, file: Blob): Promise<{ ok: b
       error:
         payload?.message ??
         (response.status === 401
-          ? "Session expirée. Reconnectez-vous pour synchroniser les fichiers en attente."
+          ? "Session expirée. Reconnectez-vous pour synchroniser les fichiers enregistrés localement."
           : `Envoi refusé (${response.status}).`),
     };
   } catch (error) {

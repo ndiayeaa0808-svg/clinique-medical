@@ -211,7 +211,7 @@ export default async function ReceptionDashboardPage({
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <Clock className="text-primary size-4" />
-                Patients en attente
+                Patients dans le circuit
               </CardTitle>
               <CardDescription>
                 <LiveQueueCardDescription base={activeTickets.length} mode="dashboard" />
@@ -299,7 +299,7 @@ export default async function ReceptionDashboardPage({
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <ReceiptText className="text-primary size-4" />
-              Dossiers en attente d&apos;encaissement
+              Factures à encaisser
             </CardTitle>
             <CardDescription>
               <LivePendingCountLabel
@@ -322,7 +322,7 @@ export default async function ReceptionDashboardPage({
           <CardContent>
             {pendingInvoices.length === 0 ? (
               <div className="bg-muted/40 rounded-lg border border-dashed p-6 text-center">
-                <p className="text-sm font-medium">Aucun dossier en attente.</p>
+                <p className="text-sm font-medium">Aucune facture à encaisser.</p>
                 <p className="text-muted-foreground mt-1 text-xs">
                   Les factures non soldées apparaîtront ici.
                 </p>

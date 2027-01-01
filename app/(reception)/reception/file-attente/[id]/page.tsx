@@ -189,7 +189,7 @@ export default async function QueueTicketPage({
 
           <p className="text-muted-foreground flex items-center justify-center gap-1 border-t border-dashed pt-3 text-[11px]">
             <Clock className="size-3" />
-            Veuillez patienter, votre numéro sera appelé.
+              Votre numéro sera appelé.
           </p>
         </CardContent>
       </Card>

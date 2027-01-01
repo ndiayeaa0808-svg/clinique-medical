@@ -89,7 +89,7 @@ export default async function ReceptionBookingPage({
             }))}
             doctors={doctorOptions}
             doctorIdsByService={doctorIdsByService}
-            redirectTo={`/reception/patients/${patient.id}`}
+            redirectTo="/reception/planning"
           />
         </CardContent>
       </Card>

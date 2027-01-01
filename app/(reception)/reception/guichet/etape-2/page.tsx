@@ -99,7 +99,7 @@ export default async function GuichetStepTwoPage({
         </Button>
         <h1 className="text-2xl font-semibold tracking-tight">Étape 2 · Ticket et reçu</h1>
         <p className="text-muted-foreground text-sm">
-          Le patient est enregistré. Imprimez son ticket d&apos;attente, encaissez le règlement puis
+          Le patient est enregistré. Imprimez son ticket d&apos;accueil, encaissez le règlement puis
           imprimez son reçu — dans l&apos;ordre que vous voulez.
         </p>
       </div>
@@ -151,7 +151,7 @@ export default async function GuichetStepTwoPage({
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <Ticket className="text-primary size-4" />
-              1. Ticket d&apos;attente
+              1. Ticket d&apos;accueil
             </CardTitle>
             <CardDescription>Remettez le ticket au patient pour son passage.</CardDescription>
           </CardHeader>

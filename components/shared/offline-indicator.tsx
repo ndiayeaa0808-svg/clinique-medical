@@ -220,7 +220,7 @@ export function OfflineIndicator() {
         className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-[100] mx-auto flex max-w-3xl items-center justify-center gap-2 rounded-lg bg-rose-700 px-4 py-2 text-center text-xs font-medium text-white shadow-lg sm:text-sm"
       >
         <span>
-          Conflit de version : {blockedEntries[0]?.label} en attente de votre décision. Ouvrez la
+          Conflit de version : {blockedEntries[0]?.label} nécessite votre décision. Ouvrez la
           fiche concernée pour comparer et choisir explicitement la version à conserver.
         </span>
       </div>
@@ -241,8 +241,8 @@ export function OfflineIndicator() {
             <WifiOff className="size-4 shrink-0" aria-hidden="true" />
             <span>
               {pendingCount} action{pendingCount > 1 ? "s" : ""} enregistrée
-              {pendingCount > 1 ? "s" : ""} sur l&apos;appareil en attente de synchronisation.
-              Nouvel essai automatique dès que le serveur sera joignable.
+              {pendingCount > 1 ? "s" : ""} sur l&apos;appareil. Nouvel essai automatique dès que le
+              serveur sera joignable.
             </span>
           </>
         ) : (

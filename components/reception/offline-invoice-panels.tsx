@@ -116,8 +116,8 @@ export function OfflinePendingInvoices({ filter }: { filter?: OfflineInvoiceFilt
         </CardTitle>
         <CardDescription>
           {pending.length} facture{pending.length > 1 ? "s" : ""} créée
-          {pending.length > 1 ? "s" : ""} sur cet appareil en attente de synchronisation. Elles
-          seront remplacées automatiquement par les factures officielles au retour de la connexion.
+          {pending.length > 1 ? "s" : ""} sur cet appareil. Elles seront synchronisées
+          automatiquement et remplacées par les factures officielles au retour de la connexion.
         </CardDescription>
       </CardHeader>
       <CardContent>

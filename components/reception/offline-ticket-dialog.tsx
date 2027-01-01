@@ -24,21 +24,21 @@ const STATUS_COPY: Record<
   pending: {
     title: "Ticket provisoire généré hors ligne",
     description:
-      "Enregistré localement sur cet appareil, en attente de synchronisation. Le ticket définitif sera créé automatiquement dès le retour de la connexion.",
+      "Enregistré localement sur cet appareil. Le ticket définitif sera créé automatiquement dès le retour de la connexion.",
     printLabel: "Hors ligne · provisoire",
     iconClass: "bg-amber-500/10 text-amber-600",
   },
   syncing: {
     title: "Synchronisation en cours…",
     description:
-      "Le ticket provisoire est en cours de transmission au serveur. Il reste consultable et imprimable en attendant la confirmation.",
+      "Le ticket provisoire est en cours de transmission au serveur. Il reste consultable et imprimable pendant la transmission.",
     printLabel: "Synchronisation en cours…",
     iconClass: "bg-sky-500/10 text-sky-600",
   },
   synced: {
     title: "Ticket synchronisé avec succès",
     description:
-      "La création du ticket a été confirmée par le serveur. Le ticket définitif prend désormais le relais dans la liste d'attente.",
+      "La création du ticket a été confirmée par le serveur. Le ticket définitif prend désormais le relais à l'accueil.",
     printLabel: "Synchronisé avec succès",
     iconClass: "bg-emerald-500/10 text-emerald-600",
   },
@@ -236,7 +236,7 @@ export function OfflineTicketDialog({
 
             <p className="text-muted-foreground flex items-center justify-center gap-1 border-t border-dashed pt-3 text-[11px]">
               <Clock className="size-3" />
-              Veuillez patienter, votre numéro sera appelé.
+              Votre numéro sera appelé.
             </p>
           </CardContent>
         </Card>

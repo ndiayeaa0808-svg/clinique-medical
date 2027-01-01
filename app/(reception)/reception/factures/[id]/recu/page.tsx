@@ -71,7 +71,7 @@ export default async function InvoiceReceiptPage({
             <Button asChild size="sm" variant="outline">
               <Link href={ticketHref}>
                 <Ticket className="size-4" />
-                Ticket d&apos;attente
+                Ticket d&apos;accueil
               </Link>
             </Button>
           ) : null}

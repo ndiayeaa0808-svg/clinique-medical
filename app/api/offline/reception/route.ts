@@ -20,7 +20,7 @@ export async function POST(request: Request) {
       {
         ok: false,
         retryable: true,
-        error: "Session expirée. Reconnectez-vous pour synchroniser les actions en attente.",
+        error: "Session expirée. Reconnectez-vous pour synchroniser les actions enregistrées localement.",
       },
       { status: 401 },
     );

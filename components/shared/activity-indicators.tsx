@@ -110,7 +110,7 @@ export function ActivityIndicatorsCard({
           </p>
         </div>
         <div className="bg-muted/40 grid gap-0.5 rounded-lg border p-3">
-          <p className="text-muted-foreground text-xs">En attente à l&apos;accueil</p>
+          <p className="text-muted-foreground text-xs">À l&apos;accueil</p>
           <p className="text-2xl font-semibold">
             {waitingValue ?? (
               <LivePendingNumber

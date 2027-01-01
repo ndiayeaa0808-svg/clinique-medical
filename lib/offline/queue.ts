@@ -182,7 +182,7 @@ function queuePersist(task: () => Promise<void>): Promise<void> {
     }
     console.error("[offline] Écriture de la file locale impossible", error);
     setSyncError(
-      "Stockage local chiffré indisponible : une action en attente n'a pas pu être sauvegardée sur l'appareil.",
+      "Stockage local chiffré indisponible : une action n'a pas pu être sauvegardée sur l'appareil.",
     );
   });
   persistWrites.push(guarded);
@@ -970,7 +970,7 @@ export async function flushOfflineQueueEntry(id: string): Promise<OfflineSyncRes
   return {
     ok: false,
     retryable: true,
-    error: entry?.lastError ?? "Synchronisation en attente.",
+      error: entry?.lastError ?? "Synchronisation reportée.",
   };
 }
 
