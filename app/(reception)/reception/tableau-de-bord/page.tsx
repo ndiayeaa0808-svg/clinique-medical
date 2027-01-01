@@ -19,6 +19,7 @@ import { ActivityPeriodControls } from "@/components/shared/activity-period-cont
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requirePermission } from "@/lib/auth/session";
+import { PAYMENT_METHOD_LABEL } from "@/lib/billing/status";
 import {
   getOutstandingInvoicesSummary,
   getPeriodActivity,
@@ -183,6 +184,34 @@ export default async function ReceptionDashboardPage({
         outstandingTotal={outstanding.total}
         openInvoices={outstanding.openInvoices}
       />
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Wallet className="text-primary size-4" />
+            Moyens de paiement
+          </CardTitle>
+          <CardDescription>
+            Montants confirmés sur la période sélectionnée.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {activity.methodTotals.length === 0 ? (
+            <p className="text-muted-foreground text-sm">Aucun paiement sur la période.</p>
+          ) : (
+            <ul className="divide-y text-sm">
+              {activity.methodTotals.map((item) => (
+                <li key={item.method} className="flex items-center justify-between py-2">
+                  <span className="text-muted-foreground">
+                    {PAYMENT_METHOD_LABEL[item.method]} · {item.count}
+                  </span>
+                  <span className="font-medium tabular-nums">{formatXof(item.total)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
 
       <div className="grid gap-6">
         {canAppointments ? (

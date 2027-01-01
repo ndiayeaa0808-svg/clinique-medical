@@ -72,7 +72,6 @@ export type NavItem = {
 export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
   patient: [],
   doctor: [
-    { href: "/medecin", label: "Tableau de bord", icon: "dashboard", permission: "dashboard.view" },
     {
       href: "/medecin/agenda",
       label: "Agenda commun",
@@ -203,19 +202,11 @@ export const NAV_BY_ROLE: Record<UserRole, readonly NavItem[]> = {
     },
   ],
   admin: [
-    { href: "/admin", label: "Tableau de bord", icon: "dashboard", permission: "dashboard.view" },
     {
       href: "/admin/statistiques",
       label: "Statistiques et rapports",
       icon: "chart",
       permission: "statistics.view",
-    },
-    {
-      href: "/admin/rendez-vous",
-      label: "Rendez-vous",
-      icon: "calendar",
-      permission: "appointments.view",
-      badge: "todayAppointments",
     },
     {
       href: "/admin/utilisateurs",
@@ -330,7 +321,7 @@ const ADMIN_SECTIONS: { section: string; role: Exclude<UserRole, "patient"> }[] 
   { section: "Médecin", role: "doctor" },
 ];
 
-const DOCTOR_DASHBOARD_ONLY_HREFS = new Set(["/medecin", "/medecin/agenda", "/medecin/rendez-vous"]);
+const DOCTOR_AGENDA_ONLY_HREFS = new Set(["/medecin/agenda", "/medecin/rendez-vous"]);
 
 export type NavOptions = {
   /**
@@ -356,13 +347,13 @@ export function navForRole(
 
     if (role === "doctor" && options.hasDoctorProfile === false) {
       items = items
-        .filter((item) => DOCTOR_DASHBOARD_ONLY_HREFS.has(item.href))
+        .filter((item) => DOCTOR_AGENDA_ONLY_HREFS.has(item.href))
         .map((item) => {
           if (!item.children) {
             return item;
           }
           const children = item.children.filter((child) =>
-            DOCTOR_DASHBOARD_ONLY_HREFS.has(child.href),
+            DOCTOR_AGENDA_ONLY_HREFS.has(child.href),
           );
           return { ...item, children: children.length > 0 ? children : undefined };
         });

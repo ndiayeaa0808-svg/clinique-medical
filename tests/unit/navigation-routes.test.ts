@@ -115,6 +115,8 @@ describe("navigation", () => {
       "/admin/contenu",
       "/admin/messages",
       "/admin/conges",
+      "/admin/rendez-vous",
+      "/medecin",
       "/medecin/conges",
       "/medecin/disponibilites",
     ]) {
@@ -123,5 +125,6 @@ describe("navigation", () => {
 
     const admin = navForRole("admin", Object.values(PERMISSIONS));
     expect(admin.some((item) => item.href === "/admin/statistiques")).toBe(true);
+    expect(admin.some((item) => item.href === "/admin")).toBe(false);
   });
 });

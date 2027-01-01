@@ -25,13 +25,13 @@ const REMOVED_ROUTES = [
   "/admin/contenu",
   "/admin/messages",
   "/admin/conges",
+  "/admin/rendez-vous",
   "/medecin/conges",
   "/medecin/disponibilites",
 ] as const;
 
 const PROTECTED_ROUTES = [
   "/admin",
-  "/admin/rendez-vous",
   "/medecin",
   "/medecin/agenda",
   "/medecin/patients",

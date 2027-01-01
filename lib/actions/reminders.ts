@@ -65,7 +65,6 @@ export async function logAppointmentReminderFormAction(formData: FormData): Prom
   }
 
   revalidatePath("/reception/planning");
-  revalidatePath("/admin/rendez-vous");
 
   const target = new URL(redirectTo, "http://localhost");
   target.searchParams.set("rappel", "1");

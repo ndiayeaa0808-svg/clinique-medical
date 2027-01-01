@@ -48,9 +48,7 @@ function toFieldErrors(error: z.ZodError): Record<string, string[]> {
 }
 
 function safeReceptionPath(value: string, fallback: string): string {
-  return value.startsWith("/reception") || value.startsWith("/admin/rendez-vous")
-    ? value
-    : fallback;
+  return value.startsWith("/reception") ? value : fallback;
 }
 
 async function requirePermissionOrError(permission: string, redirectTo: string) {
@@ -105,12 +103,7 @@ export async function receptionUpdateAppointmentStatusFormAction(
     redirectWithError(redirectTo, error.message);
   }
 
-  for (const path of [
-    "/reception",
-    "/reception/planning",
-    "/reception/file-attente",
-    "/admin/rendez-vous",
-  ]) {
+  for (const path of ["/reception", "/reception/planning", "/reception/file-attente"]) {
     revalidatePath(path);
   }
 

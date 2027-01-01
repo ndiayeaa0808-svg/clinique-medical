@@ -26,7 +26,6 @@ export const ADMIN_ROUTES = [
   "/admin/medecins/nouveau",
   "/admin/paiements",
   "/admin/parametres",
-  "/admin/rendez-vous",
   "/admin/services",
   "/admin/services/nouveau",
   "/admin/specialites",

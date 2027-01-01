@@ -42,7 +42,7 @@ export default async function ProfilePage() {
         <Button asChild variant="ghost" size="sm" className="w-fit">
           <Link href={ROLE_HOME[role]}>
             <ArrowLeft className="size-4" />
-            Retour au tableau de bord
+            Retour à mon espace
           </Link>
         </Button>
         <div className="grid gap-1">

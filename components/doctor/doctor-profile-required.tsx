@@ -39,7 +39,7 @@ export function DoctorProfileRequired({
             </p>
           </div>
           <Button asChild variant="outline" size="sm">
-            <Link href="/medecin">Retour au tableau de bord</Link>
+            <Link href="/medecin/agenda">Retour à l&apos;agenda</Link>
           </Button>
         </CardContent>
       </Card>

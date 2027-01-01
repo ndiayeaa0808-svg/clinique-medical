@@ -70,11 +70,7 @@ function itemHref(item: ArchiveItem, role: UserRole): string | null {
           : `/reception/patients/${item.patientId}`
         : null;
     case "appointments":
-      return role === "doctor"
-        ? "/medecin/agenda"
-        : role === "receptionist"
-          ? "/reception/planning"
-          : "/admin/rendez-vous";
+      return role === "doctor" ? "/medecin/agenda" : "/reception/planning";
     case "consultations":
       return `/medecin/consultations/${item.id}`;
     case "prescriptions":
