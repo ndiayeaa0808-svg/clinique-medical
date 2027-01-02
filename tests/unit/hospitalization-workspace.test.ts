@@ -4,6 +4,7 @@ import {
   estimateAccommodationXof,
   hospitalizationDays,
   mergeHospitalizationWorkspace,
+  prepareChargeDrafts,
   snapshotFromWorkspace,
   type HospitalizationSnapshot,
   type HospitalizationWorkspaceData,
@@ -53,7 +54,9 @@ function sampleCharge(overrides: Partial<WorkspaceCharge> = {}): WorkspaceCharge
   };
 }
 
-function sampleWorkspace(overrides: Partial<HospitalizationWorkspaceData> = {}): HospitalizationWorkspaceData {
+function sampleWorkspace(
+  overrides: Partial<HospitalizationWorkspaceData> = {},
+): HospitalizationWorkspaceData {
   return {
     stays: [sampleStay()],
     charges: [sampleCharge()],
@@ -108,22 +111,89 @@ describe("hospitalizationDays", () => {
 describe("estimateAccommodationXof", () => {
   it("facture les jours calendaires au tarif journalier", () => {
     expect(
-      estimateAccommodationXof(
-        "2026-12-31T22:30:00.000Z",
-        "2027-01-02T00:30:00.000Z",
-        15000,
-      ),
+      estimateAccommodationXof("2026-12-31T22:30:00.000Z", "2027-01-02T00:30:00.000Z", 15000),
     ).toBe(30000);
   });
 
   it("renvoie 0 lorsque le tarif journalier est nul", () => {
     expect(
-      estimateAccommodationXof(
-        "2026-12-31T22:30:00.000Z",
-        "2027-01-05T00:30:00.000Z",
-        0,
-      ),
+      estimateAccommodationXof("2026-12-31T22:30:00.000Z", "2027-01-05T00:30:00.000Z", 0),
     ).toBe(0);
+  });
+});
+
+describe("prepareChargeDrafts", () => {
+  const service = {
+    id: "623e4567-e89b-12d3-a456-426614174000",
+    name: "Perfusion",
+    priceXof: 10000,
+    category: "soins",
+  };
+  const emptyDraft = {
+    key: "draft-0",
+    serviceId: "",
+    label: "",
+    quantity: "1",
+    unitPriceXof: "",
+    note: "",
+  };
+
+  it("prépare plusieurs actes catalogue et montant libre en une seule liste", () => {
+    const result = prepareChargeDrafts(
+      [
+        { ...emptyDraft, key: "draft-1", serviceId: service.id },
+        {
+          ...emptyDraft,
+          key: "draft-2",
+          label: "Pansement",
+          quantity: "2",
+          unitPriceXof: "3000",
+          note: "quotidien",
+        },
+        { ...emptyDraft, key: "draft-3" },
+      ],
+      [service],
+    );
+
+    expect(result).toEqual({
+      ok: true,
+      items: [
+        {
+          serviceId: service.id,
+          label: "Perfusion",
+          note: null,
+          quantity: 1,
+          unitPriceXof: 10000,
+        },
+        {
+          serviceId: null,
+          label: "Pansement",
+          note: "quotidien",
+          quantity: 2,
+          unitPriceXof: 3000,
+        },
+      ],
+    });
+  });
+
+  it("refuse une liste sans acte", () => {
+    expect(prepareChargeDrafts([emptyDraft], [service])).toEqual({
+      ok: false,
+      error: "Ajoutez au moins un acte.",
+    });
+  });
+
+  it("refuse un libellé manquant ou une quantité invalide", () => {
+    expect(prepareChargeDrafts([{ ...emptyDraft, unitPriceXof: "2000" }], [service])).toEqual({
+      ok: false,
+      error: "Libellé de l'acte requis (2 caractères minimum).",
+    });
+    expect(
+      prepareChargeDrafts(
+        [{ ...emptyDraft, label: "Pansement", unitPriceXof: "2000", quantity: "0" }],
+        [service],
+      ),
+    ).toEqual({ ok: false, error: "Quantité invalide (1 à 100)." });
   });
 });
 

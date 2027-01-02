@@ -12,6 +12,7 @@ import {
   ReceiptText,
   RefreshCw,
   Search,
+  Trash2,
   UserRound,
   Wallet,
 } from "lucide-react";
@@ -30,15 +31,19 @@ import {
   createLocalUuid,
   estimateAccommodationXof,
   hospitalizationDays,
+  isBlankChargeDraft,
   mergeHospitalizationWorkspace,
   nowIso,
   patientDisplayName,
+  prepareChargeDrafts,
   snapshotFromWorkspace,
   stayCharges,
+  type ChargeDraft,
   type HospitalizationSnapshot,
   type HospitalizationSnapshotCharge,
   type HospitalizationWorkspaceData,
   type LocalStayOverlay,
+  type PreparedCharge,
   type WorkspaceCharge,
   type WorkspacePatient,
   type WorkspaceService,
@@ -94,6 +99,20 @@ function dateTimeLocalToIso(value: string): string | null {
   }
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+let chargeDraftCounter = 0;
+
+function createChargeDraft(service?: WorkspaceService): ChargeDraft {
+  chargeDraftCounter += 1;
+  return {
+    key: `charge-draft-${chargeDraftCounter}`,
+    serviceId: service?.id ?? "",
+    label: service?.name ?? "",
+    quantity: "1",
+    unitPriceXof: service ? String(service.priceXof) : "",
+    note: "",
+  };
 }
 
 function normalizeSearch(value: string): string {
@@ -155,17 +174,11 @@ export function HospitalizationsWorkspace({
   const [reason, setReason] = useState("");
   const [ward, setWard] = useState("");
   const [dailyRate, setDailyRate] = useState("0");
-  const [admittedAtLocal, setAdmittedAtLocal] = useState(() =>
-    toDateTimeLocalValue(new Date()),
-  );
+  const [admittedAtLocal, setAdmittedAtLocal] = useState(() => toDateTimeLocalValue(new Date()));
   const [admissionNotes, setAdmissionNotes] = useState("");
   const [admissionError, setAdmissionError] = useState<string | null>(null);
 
-  const [chargeServiceId, setChargeServiceId] = useState("");
-  const [chargeLabel, setChargeLabel] = useState("");
-  const [chargeAmount, setChargeAmount] = useState("");
-  const [chargeQuantity, setChargeQuantity] = useState("1");
-  const [chargeNote, setChargeNote] = useState("");
+  const [chargeDrafts, setChargeDrafts] = useState<ChargeDraft[]>(() => [createChargeDraft()]);
   const [chargeError, setChargeError] = useState<string | null>(null);
 
   const [showDischarge, setShowDischarge] = useState(false);
@@ -190,10 +203,7 @@ export function HospitalizationsWorkspace({
         .join("|"),
     () => "",
   );
-  const queueIds = useMemo(
-    () => new Set(queueIdsKey ? queueIdsKey.split("|") : []),
-    [queueIdsKey],
-  );
+  const queueIds = useMemo(() => new Set(queueIdsKey ? queueIdsKey.split("|") : []), [queueIdsKey]);
   const offline = !browserOnline || !serverReachable;
   const base =
     cachedBase && cachedBase.generatedAt > initialData.generatedAt ? cachedBase : initialData;
@@ -269,8 +279,7 @@ export function HospitalizationsWorkspace({
         removedIds.push(overlay.snapshot.id);
         return false;
       }
-      const queueAbsent =
-        overlay.queueEntryId !== null && !queueIds.has(overlay.queueEntryId);
+      const queueAbsent = overlay.queueEntryId !== null && !queueIds.has(overlay.queueEntryId);
       const baseRefreshed =
         overlay.baseGeneratedAt !== null
           ? base.generatedAt !== overlay.baseGeneratedAt
@@ -342,9 +351,7 @@ export function HospitalizationsWorkspace({
     activeStays[0] ??
     historyStays[0] ??
     null;
-  const selectedPatient = selectedStay
-    ? (patientById.get(selectedStay.patientId) ?? null)
-    : null;
+  const selectedPatient = selectedStay ? (patientById.get(selectedStay.patientId) ?? null) : null;
   const selectedCharges = selectedStay ? stayCharges(data, selectedStay.id) : [];
   const selectedInvoice = selectedStay?.invoiceId
     ? (invoiceById.get(selectedStay.invoiceId) ?? null)
@@ -380,24 +387,30 @@ export function HospitalizationsWorkspace({
   const filteredAdmissionPatients = data.patients
     .filter((patient) => patientMatches(patient, normalizeSearch(patientQuery)))
     .slice(0, 30);
-  const admissionPatient = selectedPatientId
-    ? (patientById.get(selectedPatientId) ?? null)
-    : null;
+  const admissionPatient = selectedPatientId ? (patientById.get(selectedPatientId) ?? null) : null;
   const admissionPatientActiveStay = selectedPatientId
     ? activeStays.find((stay) => stay.patientId === selectedPatientId)
     : undefined;
 
   const chargeServices = data.services;
-  const selectedChargeService = chargeServices.find(
-    (service) => service.id === chargeServiceId,
-  );
-  const careTotalXof = selectedCharges.reduce(
-    (sum, charge) => sum + charge.lineTotalXof,
-    0,
-  );
+  const chargeDraftCount = chargeDrafts.filter((draft) => !isBlankChargeDraft(draft)).length;
+  const chargeDraftTotal = chargeDrafts.reduce((sum, draft) => {
+    if (isBlankChargeDraft(draft)) {
+      return sum;
+    }
+    const service = draft.serviceId
+      ? chargeServices.find((candidate) => candidate.id === draft.serviceId)
+      : undefined;
+    const quantity = Number(draft.quantity);
+    const unitPrice = service ? service.priceXof : Number(draft.unitPriceXof);
+    if (!Number.isFinite(quantity) || !Number.isFinite(unitPrice)) {
+      return sum;
+    }
+    return sum + Math.max(0, Math.trunc(quantity)) * Math.max(0, Math.trunc(unitPrice));
+  }, 0);
+  const careTotalXof = selectedCharges.reduce((sum, charge) => sum + charge.lineTotalXof, 0);
   const pendingCount = overlays.filter(
-    (overlay) =>
-      pendingOverlayIds.has(overlay.snapshot.id) && !overlay.synced,
+    (overlay) => pendingOverlayIds.has(overlay.snapshot.id) && !overlay.synced,
   ).length;
 
   async function submitOverlay(
@@ -453,9 +466,7 @@ export function HospitalizationsWorkspace({
       return { kept: true, error: result.error };
     }
 
-    setOverlays((previous) =>
-      previous.filter((item) => item.snapshot.id !== snapshot.id),
-    );
+    setOverlays((previous) => previous.filter((item) => item.snapshot.id !== snapshot.id));
     await deleteHospitalizationOverlay(snapshot.id);
     return { kept: false, error: result.error };
   }
@@ -552,36 +563,28 @@ export function HospitalizationsWorkspace({
     });
   }
 
-  async function addCharge(
-    service: WorkspaceService | null,
-    input: {
-      label: string;
-      unitPriceXof: number;
-      quantity: number;
-      note: string | null;
-      chargedAt: string;
-    },
-  ) {
-    if (!selectedStay || selectedStay.status !== "admitted") {
-      return;
+  async function addCharges(prepared: PreparedCharge[]): Promise<boolean> {
+    if (!selectedStay || selectedStay.status !== "admitted" || prepared.length === 0) {
+      return false;
     }
     const baseSnapshot = baseSnapshotForStay(selectedStay, selectedCharges);
-    const charge: HospitalizationSnapshotCharge = {
+    const chargedAt = nowIso();
+    const charges: HospitalizationSnapshotCharge[] = prepared.map((item) => ({
       id: createLocalUuid(),
-      serviceId: service?.id ?? null,
-      label: service ? service.name : input.label,
-      note: input.note,
-      unitPriceXof: service ? service.priceXof : input.unitPriceXof,
-      quantity: input.quantity,
-      chargedAt: input.chargedAt,
-    };
+      serviceId: item.serviceId,
+      label: item.label,
+      note: item.note,
+      unitPriceXof: item.unitPriceXof,
+      quantity: item.quantity,
+      chargedAt,
+    }));
     const snapshot: HospitalizationSnapshot = {
       ...baseSnapshot,
       status: "admitted",
       dischargedAt: null,
       dischargeReason: null,
       dischargeNotes: null,
-      charges: [...baseSnapshot.charges, charge],
+      charges: [...baseSnapshot.charges, ...charges],
     };
     setBusy("charge");
     try {
@@ -591,30 +594,65 @@ export function HospitalizationsWorkspace({
       );
       if (!outcome.kept) {
         setChargeError(outcome.error ?? "Acte refusé.");
-        toast.error("Acte non enregistré", { description: outcome.error ?? undefined });
-        return;
+        toast.error("Actes non enregistrés", { description: outcome.error ?? undefined });
+        return false;
       }
       setChargeError(null);
+      const plural = charges.length > 1 ? "s" : "";
       if (outcome.error) {
-        toast.info("Acte enregistré localement", {
-          description: "Il sera synchronisé automatiquement.",
+        toast.info(`${charges.length} acte${plural} enregistré${plural} localement`, {
+          description: "Synchronisation automatique dès que possible.",
         });
       } else {
-        toast.success("Acte ajouté au séjour");
+        toast.success(`${charges.length} acte${plural} ajouté${plural} au séjour`);
       }
+      return true;
     } finally {
       setBusy(null);
     }
   }
 
-  async function handleQuickCharge(service: WorkspaceService) {
-    await addCharge(service, {
-      label: service.name,
-      unitPriceXof: service.priceXof,
-      quantity: 1,
-      note: null,
-      chargedAt: nowIso(),
+  function handleQuickCharge(service: WorkspaceService) {
+    setChargeError(null);
+    setChargeDrafts((previous) => {
+      const filled = previous.filter((draft) => !isBlankChargeDraft(draft));
+      if (filled.length >= 30) {
+        return previous;
+      }
+      return [...filled, createChargeDraft(service)];
     });
+  }
+
+  function updateChargeDraft(key: string, patch: Partial<ChargeDraft>) {
+    setChargeDrafts((previous) =>
+      previous.map((draft) => (draft.key === key ? { ...draft, ...patch } : draft)),
+    );
+  }
+
+  function handleChargeServiceChange(key: string, serviceId: string) {
+    const service = chargeServices.find((candidate) => candidate.id === serviceId) ?? null;
+    updateChargeDraft(key, {
+      serviceId,
+      label: service ? service.name : "",
+      unitPriceXof: service ? String(service.priceXof) : "",
+    });
+  }
+
+  function addEmptyChargeDraft() {
+    setChargeError(null);
+    setChargeDrafts((previous) => {
+      const filled = previous.filter((draft) => !isBlankChargeDraft(draft));
+      if (filled.length >= 30) {
+        return previous;
+      }
+      return [...filled, createChargeDraft()];
+    });
+  }
+
+  function removeChargeDraft(key: string) {
+    setChargeDrafts((previous) =>
+      previous.length <= 1 ? previous : previous.filter((draft) => draft.key !== key),
+    );
   }
 
   async function handleChargeSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -623,52 +661,15 @@ export function HospitalizationsWorkspace({
     if (!selectedStay || selectedStay.status !== "admitted") {
       return;
     }
-    const quantity = Number(chargeQuantity || "1");
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100) {
-      setChargeError("Quantité invalide (1 à 100).");
+    const prepared = prepareChargeDrafts(chargeDrafts, chargeServices);
+    if (!prepared.ok) {
+      setChargeError(prepared.error);
       return;
     }
-    const note = chargeNote.trim() ? chargeNote.trim() : null;
-    if (note && note.length > 300) {
-      setChargeError("Note trop longue (300 caractères max).");
-      return;
+    const saved = await addCharges(prepared.items);
+    if (saved) {
+      setChargeDrafts([createChargeDraft()]);
     }
-    const service = selectedChargeService ?? null;
-    if (service) {
-      await addCharge(service, {
-        label: service.name,
-        unitPriceXof: service.priceXof,
-        quantity,
-        note,
-        chargedAt: nowIso(),
-      });
-      setChargeLabel("");
-      setChargeAmount("");
-      setChargeQuantity("1");
-      setChargeNote("");
-      return;
-    }
-    const label = chargeLabel.trim();
-    if (label.length < 2) {
-      setChargeError("Libellé de l'acte requis (2 caractères minimum).");
-      return;
-    }
-    const amount = Number(chargeAmount);
-    if (!Number.isInteger(amount) || amount < 0 || amount > 10_000_000) {
-      setChargeError("Montant d'acte invalide.");
-      return;
-    }
-    await addCharge(null, {
-      label,
-      unitPriceXof: amount,
-      quantity,
-      note,
-      chargedAt: nowIso(),
-    });
-    setChargeLabel("");
-    setChargeAmount("");
-    setChargeQuantity("1");
-    setChargeNote("");
   }
 
   function openDischarge() {
@@ -756,37 +757,31 @@ export function HospitalizationsWorkspace({
     setShowDischarge(false);
     setDischargeError(null);
     setChargeError(null);
-    setChargeServiceId("");
-    setChargeLabel("");
-    setChargeAmount("");
-    setChargeQuantity("1");
-    setChargeNote("");
+    setChargeDrafts([createChargeDraft()]);
   }
 
   const selectedIsHistory = selectedStay ? selectedStay.status !== "admitted" : false;
   const canCancelSelected = Boolean(
     selectedStay &&
-      selectedStay.status === "admitted" &&
-      selectedStay.invoiceId &&
-      selectedInvoice &&
-      !selectedInvoice.id.startsWith("local:") &&
-      selectedInvoice.amountPaidXof <= 0 &&
-      data.canCancel &&
-      !selectedPending,
+    selectedStay.status === "admitted" &&
+    selectedStay.invoiceId &&
+    selectedInvoice &&
+    !selectedInvoice.id.startsWith("local:") &&
+    selectedInvoice.amountPaidXof <= 0 &&
+    data.canCancel &&
+    !selectedPending,
   );
 
   return (
     <div className="grid gap-4">
       {offline ? (
-        <div className="border-amber-500/40 bg-amber-500/10 flex items-start gap-2 rounded-lg border px-3 py-2 text-sm">
+        <div className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
           <CloudOff className="mt-0.5 size-4 shrink-0 text-amber-700" />
           <div>
-            <p className="font-medium text-amber-900 dark:text-amber-300">
-              Mode hors connexion
-            </p>
+            <p className="font-medium text-amber-900 dark:text-amber-300">Mode hors connexion</p>
             <p className="text-muted-foreground text-xs">
-              Admissions, actes et sorties restent disponibles : ils sont enregistrés sur
-              cet appareil puis synchronisés automatiquement.
+              Admissions, actes et sorties restent disponibles : ils sont enregistrés sur cet
+              appareil puis synchronisés automatiquement.
             </p>
           </div>
         </div>
@@ -897,9 +892,7 @@ export function HospitalizationsWorkspace({
                         Sélectionné : {admissionPatient.firstName} {admissionPatient.lastName} ·{" "}
                         {admissionPatient.patientNumber}
                         {admissionPatientActiveStay ? (
-                          <span className="text-destructive ml-2">
-                            (déjà hospitalisé)
-                          </span>
+                          <span className="text-destructive ml-2">(déjà hospitalisé)</span>
                         ) : null}
                       </p>
                     ) : null}
@@ -1046,9 +1039,7 @@ export function HospitalizationsWorkspace({
                           onClick={() => selectStay(stay.id)}
                           className={cn(
                             "grid w-full gap-1.5 rounded-lg border p-3 text-left transition-colors",
-                            isSelected
-                              ? "border-primary bg-primary/5"
-                              : "hover:bg-muted/40",
+                            isSelected ? "border-primary bg-primary/5" : "hover:bg-muted/40",
                           )}
                         >
                           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1083,9 +1074,7 @@ export function HospitalizationsWorkspace({
                                     : "border-amber-500/40 bg-amber-500/10 text-amber-700",
                                 )}
                               >
-                                {overlay.synced
-                                  ? "Synchronisé"
-                                  : "En attente de synchro"}
+                                {overlay.synced ? "Synchronisé" : "En attente de synchro"}
                               </span>
                             ) : null}
                           </div>
@@ -1131,8 +1120,7 @@ export function HospitalizationsWorkspace({
                               {formatDateTime(stay.admittedAt)}
                               {stay.dischargedAt
                                 ? ` → ${formatDateTime(stay.dischargedAt)}`
-                                : ""}{" "}
-                              · {stay.reason}
+                                : ""} · {stay.reason}
                             </span>
                           </span>
                           <StatusBadge status={stay.status} />
@@ -1217,9 +1205,7 @@ export function HospitalizationsWorkspace({
                   </div>
                   <div className="bg-muted/40 grid gap-1 rounded-md border p-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-muted-foreground text-[11px]">
-                        Tarif journalier
-                      </span>
+                      <span className="text-muted-foreground text-[11px]">Tarif journalier</span>
                       <span className="text-sm font-medium">
                         {formatXof(selectedStay.dailyRateXof)}
                       </span>
@@ -1306,9 +1292,7 @@ export function HospitalizationsWorkspace({
                     </p>
                     <p className="text-muted-foreground mt-0.5 text-[11px]">
                       Payé {formatXof(selectedInvoice?.amountPaidXof ?? 0)}
-                      {selectedInvoice
-                        ? ` · ${selectedInvoice.invoiceNumber}`
-                        : ""}
+                      {selectedInvoice ? ` · ${selectedInvoice.invoiceNumber}` : ""}
                     </p>
                   </div>
                 </div>
@@ -1355,7 +1339,7 @@ export function HospitalizationsWorkspace({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-sm font-medium">Ajouter des actes</span>
                       <span className="text-muted-foreground text-[11px]">
-                        Un clic ajoute l&apos;acte immédiatement.
+                        Préparez plusieurs actes puis validez-les en une fois.
                       </span>
                     </div>
                     {chargeServices.length === 0 ? (
@@ -1363,109 +1347,201 @@ export function HospitalizationsWorkspace({
                         Aucun acte de soin actif dans le catalogue.
                       </p>
                     ) : (
-                      <div className="flex flex-wrap gap-2">
-                        {chargeServices.slice(0, 18).map((service) => (
-                          <Button
-                            key={service.id}
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            disabled={busy !== null}
-                            onClick={() => void handleQuickCharge(service)}
-                            title={`Ajouter ${service.name} (${formatXof(service.priceXof)})`}
-                          >
-                            <Plus className="size-3.5" />
-                            {service.name}
-                            <span className="text-muted-foreground text-[11px]">
-                              {formatXof(service.priceXof)}
-                            </span>
-                          </Button>
-                        ))}
+                      <div className="grid gap-1.5">
+                        <span className="text-muted-foreground text-xs">
+                          Ajout rapide depuis le catalogue
+                        </span>
+                        <div className="flex flex-wrap gap-2">
+                          {chargeServices.slice(0, 18).map((service) => (
+                            <Button
+                              key={service.id}
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={busy !== null}
+                              onClick={() => handleQuickCharge(service)}
+                              title={`Ajouter ${service.name} à la liste (${formatXof(service.priceXof)})`}
+                            >
+                              <Plus className="size-3.5" />
+                              {service.name}
+                              <span className="text-muted-foreground text-[11px]">
+                                {formatXof(service.priceXof)}
+                              </span>
+                            </Button>
+                          ))}
+                        </div>
                       </div>
                     )}
-                    <details className="rounded-md border p-2.5">
-                      <summary className="cursor-pointer text-sm font-medium">
-                        Acte personnalisé (quantité, note ou montant libre)
-                      </summary>
-                      <form onSubmit={handleChargeSubmit} className="mt-3 grid gap-3">
-                        <div className="grid gap-3 sm:grid-cols-2">
-                          <div className="grid gap-1">
-                            <Label htmlFor="charge-service">Prestation</Label>
-                            <select
-                              id="charge-service"
-                              value={chargeServiceId}
-                              onChange={(event) => setChargeServiceId(event.target.value)}
-                              className={SELECT_CLASS}
-                            >
-                              <option value="">Montant libre</option>
-                              {chargeServices.map((service) => (
-                                <option key={service.id} value={service.id}>
-                                  {service.name} — {formatXof(service.priceXof)}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                          <div className="grid gap-1">
-                            <Label htmlFor="charge-quantity">Quantité</Label>
-                            <Input
-                              id="charge-quantity"
-                              type="number"
-                              min={1}
-                              max={100}
-                              value={chargeQuantity}
-                              onChange={(event) => setChargeQuantity(event.target.value)}
-                            />
-                          </div>
-                        </div>
-                        {!chargeServiceId ? (
-                          <div className="grid gap-3 sm:grid-cols-2">
+                    <form onSubmit={handleChargeSubmit} className="grid gap-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-sm font-medium">
+                          Actes à ajouter ({chargeDraftCount})
+                        </span>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={addEmptyChargeDraft}
+                          disabled={busy !== null || chargeDrafts.length >= 30}
+                        >
+                          <Plus className="size-3.5" />
+                          Ajouter une ligne
+                        </Button>
+                      </div>
+                      {chargeDrafts.map((draft, index) => {
+                        const service = draft.serviceId
+                          ? (chargeServices.find((candidate) => candidate.id === draft.serviceId) ??
+                            null)
+                          : null;
+                        const quantity = Number(draft.quantity);
+                        const unitPrice = service ? service.priceXof : Number(draft.unitPriceXof);
+                        const lineTotal =
+                          Number.isFinite(quantity) && Number.isFinite(unitPrice)
+                            ? Math.max(0, Math.trunc(quantity)) * Math.max(0, Math.trunc(unitPrice))
+                            : 0;
+
+                        return (
+                          <div
+                            key={draft.key}
+                            className="bg-muted/30 grid gap-2 rounded-lg border p-2.5"
+                          >
+                            <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_4.5rem_7rem_auto] sm:items-end">
+                              <div className="grid gap-1">
+                                <Label htmlFor={`charge-service-${draft.key}`}>
+                                  Acte {index + 1}
+                                </Label>
+                                <select
+                                  id={`charge-service-${draft.key}`}
+                                  value={draft.serviceId}
+                                  onChange={(event) =>
+                                    handleChargeServiceChange(draft.key, event.target.value)
+                                  }
+                                  className={SELECT_CLASS}
+                                >
+                                  <option value="">Montant libre</option>
+                                  {chargeServices.map((candidate) => (
+                                    <option key={candidate.id} value={candidate.id}>
+                                      {candidate.name} — {formatXof(candidate.priceXof)}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div className="grid gap-1">
+                                <Label htmlFor={`charge-quantity-${draft.key}`}>Qté</Label>
+                                <Input
+                                  id={`charge-quantity-${draft.key}`}
+                                  type="number"
+                                  min={1}
+                                  max={100}
+                                  step={1}
+                                  value={draft.quantity}
+                                  onChange={(event) =>
+                                    updateChargeDraft(draft.key, {
+                                      quantity: event.target.value,
+                                    })
+                                  }
+                                />
+                              </div>
+                              <div className="grid gap-1">
+                                <Label htmlFor={`charge-price-${draft.key}`}>
+                                  {service ? "Prix unitaire" : "Montant unitaire"}
+                                </Label>
+                                {service ? (
+                                  <Input
+                                    id={`charge-price-${draft.key}`}
+                                    value={formatXof(service.priceXof)}
+                                    readOnly
+                                    disabled
+                                    tabIndex={-1}
+                                  />
+                                ) : (
+                                  <Input
+                                    id={`charge-price-${draft.key}`}
+                                    type="number"
+                                    min={0}
+                                    max={10000000}
+                                    step={100}
+                                    placeholder="FCFA"
+                                    value={draft.unitPriceXof}
+                                    onChange={(event) =>
+                                      updateChargeDraft(draft.key, {
+                                        unitPriceXof: event.target.value,
+                                      })
+                                    }
+                                  />
+                                )}
+                              </div>
+                              <div className="flex items-end justify-between gap-2 sm:flex-col sm:items-end">
+                                <span className="text-sm font-medium tabular-nums">
+                                  {formatXof(lineTotal)}
+                                </span>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => removeChargeDraft(draft.key)}
+                                  disabled={chargeDrafts.length <= 1 || busy !== null}
+                                  aria-label={`Retirer l'acte ${index + 1}`}
+                                  className="text-destructive hover:text-destructive"
+                                >
+                                  <Trash2 className="size-4" />
+                                </Button>
+                              </div>
+                            </div>
+                            {!service ? (
+                              <div className="grid gap-1">
+                                <Label htmlFor={`charge-label-${draft.key}`}>
+                                  Libellé de l&apos;acte
+                                </Label>
+                                <Input
+                                  id={`charge-label-${draft.key}`}
+                                  value={draft.label}
+                                  onChange={(event) =>
+                                    updateChargeDraft(draft.key, { label: event.target.value })
+                                  }
+                                  maxLength={200}
+                                  placeholder="Ex. : pansement, oxygène…"
+                                />
+                              </div>
+                            ) : null}
                             <div className="grid gap-1">
-                              <Label htmlFor="charge-label">Libellé de l&apos;acte</Label>
+                              <Label htmlFor={`charge-note-${draft.key}`}>Note (optionnel)</Label>
                               <Input
-                                id="charge-label"
-                                value={chargeLabel}
-                                onChange={(event) => setChargeLabel(event.target.value)}
-                                maxLength={200}
-                                placeholder="Ex. : pansement, oxygène…"
+                                id={`charge-note-${draft.key}`}
+                                value={draft.note}
+                                onChange={(event) =>
+                                  updateChargeDraft(draft.key, { note: event.target.value })
+                                }
+                                maxLength={300}
                               />
                             </div>
-                            <div className="grid gap-1">
-                              <Label htmlFor="charge-amount">Montant unitaire (FCFA)</Label>
-                              <Input
-                                id="charge-amount"
-                                type="number"
-                                min={0}
-                                max={10000000}
-                                step={100}
-                                value={chargeAmount}
-                                onChange={(event) => setChargeAmount(event.target.value)}
-                              />
-                            </div>
                           </div>
-                        ) : (
-                          <p className="text-muted-foreground text-xs">
-                            Montant catalogue : {formatXof(selectedChargeService?.priceXof ?? 0)}
-                          </p>
-                        )}
-                        <div className="grid gap-1">
-                          <Label htmlFor="charge-note">Note (optionnel)</Label>
-                          <Input
-                            id="charge-note"
-                            value={chargeNote}
-                            onChange={(event) => setChargeNote(event.target.value)}
-                            maxLength={300}
-                          />
-                        </div>
-                        {chargeError ? (
-                          <p className="text-destructive text-sm">{chargeError}</p>
-                        ) : null}
-                        <div>
-                          <Button type="submit" size="sm" disabled={busy !== null}>
-                            {busy === "charge" ? "Ajout…" : "Ajouter l'acte"}
-                          </Button>
-                        </div>
-                      </form>
-                    </details>
+                        );
+                      })}
+                      {chargeError ? (
+                        <p className="text-destructive text-sm">{chargeError}</p>
+                      ) : null}
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-muted-foreground text-xs">
+                          Total à ajouter :{" "}
+                          <strong className="text-foreground">{formatXof(chargeDraftTotal)}</strong>
+                        </span>
+                        <Button
+                          type="submit"
+                          size="sm"
+                          disabled={
+                            busy !== null ||
+                            chargeDrafts.every((draft) => isBlankChargeDraft(draft))
+                          }
+                        >
+                          {busy === "charge"
+                            ? "Ajout…"
+                            : chargeDraftCount > 1
+                              ? `Ajouter les ${chargeDraftCount} actes`
+                              : "Ajouter l'acte"}
+                        </Button>
+                      </div>
+                    </form>
                   </div>
                 ) : null}
 
@@ -1522,9 +1598,7 @@ export function HospitalizationsWorkspace({
                             />
                           </div>
                           <div className="grid gap-1">
-                            <Label htmlFor="discharge-reason">
-                              Motif de sortie (optionnel)
-                            </Label>
+                            <Label htmlFor="discharge-reason">Motif de sortie (optionnel)</Label>
                             <Input
                               id="discharge-reason"
                               value={dischargeReason}
@@ -1549,9 +1623,7 @@ export function HospitalizationsWorkspace({
                         ) : null}
                         <div className="flex flex-wrap items-center gap-2">
                           <Button type="submit" size="sm" disabled={busy !== null}>
-                            {busy === "discharge"
-                              ? "Sortie…"
-                              : "Valider la sortie"}
+                            {busy === "discharge" ? "Sortie…" : "Valider la sortie"}
                           </Button>
                           <span className="text-muted-foreground text-[11px]">
                             L&apos;hébergement est ajouté à la facture du séjour.
@@ -1601,20 +1673,9 @@ export function HospitalizationsWorkspace({
                         <summary className="text-destructive cursor-pointer text-sm">
                           Annuler ce séjour et sa facture provisoire
                         </summary>
-                        <form
-                          action={cancelHospitalizationFormAction}
-                          className="mt-3 grid gap-3"
-                        >
-                          <input
-                            type="hidden"
-                            name="patientId"
-                            value={selectedStay.patientId}
-                          />
-                          <input
-                            type="hidden"
-                            name="hospitalizationId"
-                            value={selectedStay.id}
-                          />
+                        <form action={cancelHospitalizationFormAction} className="mt-3 grid gap-3">
+                          <input type="hidden" name="patientId" value={selectedStay.patientId} />
+                          <input type="hidden" name="hospitalizationId" value={selectedStay.id} />
                           <input
                             type="hidden"
                             name="redirectTo"

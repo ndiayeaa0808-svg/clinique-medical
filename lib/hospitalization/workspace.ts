@@ -68,6 +68,23 @@ export type HospitalizationWorkspaceData = {
   generatedAt: string;
 };
 
+export type ChargeDraft = {
+  key: string;
+  serviceId: string;
+  label: string;
+  quantity: string;
+  unitPriceXof: string;
+  note: string;
+};
+
+export type PreparedCharge = {
+  serviceId: string | null;
+  label: string;
+  note: string | null;
+  quantity: number;
+  unitPriceXof: number;
+};
+
 export type HospitalizationSnapshotCharge = {
   id: string;
   serviceId: string | null;
@@ -77,6 +94,80 @@ export type HospitalizationSnapshotCharge = {
   quantity: number;
   chargedAt: string;
 };
+
+export function isBlankChargeDraft(draft: ChargeDraft): boolean {
+  return (
+    !draft.serviceId && !draft.label.trim() && !draft.unitPriceXof.trim() && !draft.note.trim()
+  );
+}
+
+export function prepareChargeDrafts(
+  drafts: readonly ChargeDraft[],
+  services: readonly WorkspaceService[],
+): { ok: true; items: PreparedCharge[] } | { ok: false; error: string } {
+  const items: PreparedCharge[] = [];
+
+  for (const draft of drafts) {
+    if (isBlankChargeDraft(draft)) {
+      continue;
+    }
+
+    const quantity = Number(draft.quantity.trim() || "1");
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100) {
+      return { ok: false, error: "Quantité invalide (1 à 100)." };
+    }
+
+    const note = draft.note.trim() ? draft.note.trim() : null;
+    if (note && note.length > 300) {
+      return { ok: false, error: "Note trop longue (300 caractères max)." };
+    }
+
+    if (draft.serviceId) {
+      const service = services.find((candidate) => candidate.id === draft.serviceId);
+      if (!service) {
+        return { ok: false, error: "Prestation introuvable dans le catalogue." };
+      }
+      items.push({
+        serviceId: service.id,
+        label: service.name,
+        note,
+        quantity,
+        unitPriceXof: service.priceXof,
+      });
+      continue;
+    }
+
+    const label = draft.label.trim();
+    if (label.length < 2) {
+      return { ok: false, error: "Libellé de l'acte requis (2 caractères minimum)." };
+    }
+    if (label.length > 200) {
+      return { ok: false, error: "Libellé de l'acte trop long (200 caractères max)." };
+    }
+
+    const unitPriceXof = Number(draft.unitPriceXof.trim() || "0");
+    if (!Number.isInteger(unitPriceXof) || unitPriceXof < 0 || unitPriceXof > 10_000_000) {
+      return { ok: false, error: "Montant d'acte invalide." };
+    }
+
+    items.push({
+      serviceId: null,
+      label,
+      note,
+      quantity,
+      unitPriceXof,
+    });
+  }
+
+  if (items.length === 0) {
+    return { ok: false, error: "Ajoutez au moins un acte." };
+  }
+  if (items.length > 30) {
+    return { ok: false, error: "Sélectionnez au maximum 30 actes." };
+  }
+
+  return { ok: true, items };
+}
 
 export type HospitalizationSnapshot = {
   id: string;
@@ -307,12 +398,7 @@ function buildInvoiceForOverlay(
   const total = Math.max(0, subtotal - discount);
   const paid = existingInvoice?.amountPaidXof ?? 0;
   const balance = Math.max(0, total - paid);
-  const status: InvoiceStatus =
-    paid <= 0
-      ? "unpaid"
-      : paid >= total
-        ? "paid"
-        : "partially_paid";
+  const status: InvoiceStatus = paid <= 0 ? "unpaid" : paid >= total ? "paid" : "partially_paid";
   if (existingInvoice) {
     return {
       provisional: false,

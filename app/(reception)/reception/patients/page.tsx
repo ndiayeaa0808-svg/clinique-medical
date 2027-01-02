@@ -3,12 +3,15 @@ import Link from "next/link";
 import { Search, UserPlus, Users } from "lucide-react";
 
 import { FormAlert } from "@/components/auth/form-alert";
+import {
+  PatientsResults,
+  type ReceptionPatientListItem,
+} from "@/components/reception/patients-results";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { requirePermission } from "@/lib/auth/session";
 import { searchReceptionPatients } from "@/lib/services/reception";
-import { formatDate } from "@/lib/utils/format";
 
 export const metadata: Metadata = {
   title: "Patients",
@@ -25,6 +28,15 @@ export default async function ReceptionPatientsPage({
   const query = await searchParams;
   const term = query.q?.trim() ?? "";
   const patients = await searchReceptionPatients(term);
+  const patientItems: ReceptionPatientListItem[] = patients.map((patient) => ({
+    id: patient.id,
+    first_name: patient.first_name,
+    last_name: patient.last_name,
+    patient_number: patient.patient_number,
+    phone: patient.phone,
+    email: patient.email,
+    created_at: patient.created_at,
+  }));
 
   return (
     <div className="grid gap-6">
@@ -77,51 +89,7 @@ export default async function ReceptionPatientsPage({
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">
-            {term ? `Résultats pour « ${term} »` : "Derniers patients"}
-          </CardTitle>
-          <CardDescription>
-            {patients.length} dossier{patients.length > 1 ? "s" : ""}.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {patients.length === 0 ? (
-            <div className="bg-muted/40 rounded-lg border border-dashed p-6 text-center">
-              <p className="text-sm font-medium">Aucun patient trouvé.</p>
-              <p className="text-muted-foreground mt-1 text-xs">
-                Vérifiez l&apos;orthographe ou créez un nouveau dossier.
-              </p>
-            </div>
-          ) : (
-            <ul className="divide-y">
-              {patients.map((patient) => (
-                <li key={patient.id}>
-                  <Link
-                    href={`/reception/patients/${patient.id}`}
-                    className="hover:bg-accent -mx-2 flex flex-wrap items-center justify-between gap-2 rounded-md px-2 py-3 transition-colors"
-                  >
-                    <div className="grid gap-0.5">
-                      <span className="text-sm font-medium">
-                        {patient.first_name} {patient.last_name}
-                      </span>
-                      <span className="text-muted-foreground text-xs">
-                        {patient.patient_number}
-                        {patient.phone ? ` · ${patient.phone}` : ""}
-                        {patient.email ? ` · ${patient.email}` : ""}
-                      </span>
-                    </div>
-                    <span className="text-muted-foreground text-xs">
-                      Créé le {formatDate(patient.created_at)}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
+      <PatientsResults patients={patientItems} term={term} />
     </div>
   );
 }
